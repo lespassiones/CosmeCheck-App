@@ -116,8 +116,13 @@ Deno.serve(async (req: Request) => {
   // produits américains. Sans ce repli, un scan Android de Sol de Janeiro ou
   // Fenty Hair répondait « pas dans notre base » alors que la fiche existe
   // (9 produits touchés au 25 nov 2026, l'utilisateur les reproposait en photo).
-  if (barcode.length === 12 && !(row?.ingredients_text && looksLikeInci(row.ingredients_text))) {
-    const padded = await getCatalogByEan(`0${barcode}`);
+  // EAN-8 : même cas, le catalogue (forme OBF) le range sur 13 chiffres avec
+  // cinq 0 devant (Metal Detox 30163720 = 0000030163720, 5 fiches au 6 déc 2026).
+  if (
+    (barcode.length === 12 || barcode.length === 8) &&
+    !(row?.ingredients_text && looksLikeInci(row.ingredients_text))
+  ) {
+    const padded = await getCatalogByEan(barcode.padStart(13, "0"));
     if (padded.ok && padded.row?.ingredients_text && looksLikeInci(padded.row.ingredients_text)) {
       row = padded.row;
     }
