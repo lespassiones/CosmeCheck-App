@@ -32,6 +32,8 @@ import {
 
 import { colors } from '@/constants/colors'
 import { ROUTES } from '@/constants/routes'
+import { isHardPaywallLocked } from '@/lib/paywall/hardPaywall'
+import { isStoreEntitled, subscribeStoreEntitlement } from '@/lib/revenucat/entitlementStore'
 import { resolveAuthRoute } from '@/lib/navigation/authRoute'
 import {
   canOpenNotificationRoute,
@@ -162,8 +164,9 @@ startQueryCacheJanitor(queryClient)
  *   - sinon : on laisse passer.
  */
 function AuthGuard() {
-  const { isLoading: authLoading, isAuthenticated } = useAuth()
+  const { isLoading: authLoading, isAuthenticated, user } = useAuth()
   const {
+    profile,
     isProfileComplete,
     onboardingShown,
     paywallShown,
@@ -172,6 +175,25 @@ function AuthGuard() {
   } = useProfile()
   const segments = useSegments()
   const router = useRouter()
+
+  // Hard paywall (12/12/2026) : abonnement vu par le SDK, observable pour que la
+  // garde se rejoue dès l'achat, avant même le webhook.
+  const storeEntitled = useSyncExternalStore(
+    subscribeStoreEntitlement,
+    isStoreEntitled,
+    isStoreEntitled,
+  )
+  // Décidé seulement quand le profil est lu : sans `tier`, on ne sait pas.
+  const hardPaywallLocked =
+    isAuthenticated &&
+    !profileLoading &&
+    !profileUnavailable &&
+    !!profile &&
+    isHardPaywallLocked({
+      userCreatedAt: user?.created_at ?? null,
+      tier: profile.tier,
+      storeEntitled,
+    })
 
   // Les deux drapeaux MÉMOIRE que ce garde consulte. Ils étaient lus dans
   // l'effet sans figurer dans ses dépendances : quand le guard s'abstenait à
@@ -224,6 +246,7 @@ function AuthGuard() {
       onboardingShown,
       isProfileComplete,
       paywallShown,
+      hardPaywallLocked,
       draftPending,
       preOnbSeen,
       group,
@@ -264,7 +287,7 @@ function AuthGuard() {
         isAuthenticated,
         profileLoading,
         draftPending,
-        paywallShown,
+        paywallShown: paywallShown && !hardPaywallLocked,
         guardTarget: target,
         group,
       })
@@ -285,6 +308,7 @@ function AuthGuard() {
     onboardingShown,
     isProfileComplete,
     paywallShown,
+    hardPaywallLocked,
     draftPending,
     preOnbSeen,
     pendingNotifRoute,

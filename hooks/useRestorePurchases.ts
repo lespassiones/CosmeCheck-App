@@ -12,6 +12,7 @@ import Purchases, { type CustomerInfo } from 'react-native-purchases'
 import { useQueryClient } from '@tanstack/react-query'
 
 import { classifyPurchaseError, purchaseErrorMessage } from '@/lib/paywall/purchaseError'
+import { setStoreEntitled } from '@/lib/revenucat/entitlementStore'
 
 export function useRestorePurchases(storeName: string) {
   const queryClient = useQueryClient()
@@ -23,6 +24,7 @@ export function useRestorePurchases(storeName: string) {
     try {
       const info = await Purchases.restorePurchases()
       const restored = info.entitlements.active.premium !== undefined
+      setStoreEntitled(restored)
       if (!restored) {
         Alert.alert(
           'Aucun achat à restaurer',

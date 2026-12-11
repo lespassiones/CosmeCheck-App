@@ -7,6 +7,7 @@ import Purchases, {
 import { NativeModules, Platform } from 'react-native'
 
 import { isUserCancelled } from '@/lib/paywall/purchaseError'
+import { setStoreEntitled } from '@/lib/revenucat/entitlementStore'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Configuration du SDK (revu le 07/09/2026)
@@ -215,7 +216,9 @@ export function clearStoreDiagnostic(): void {
 export async function loginUser(userId: string): Promise<void> {
   try {
     if (!(await ensureConfigured())) return
-    await Purchases.logIn(userId)
+    const { customerInfo } = await Purchases.logIn(userId)
+    // Hard paywall : l'abonnement est connu dès la connexion, sans attendre le webhook.
+    setStoreEntitled(isPremium(customerInfo))
   } catch (err) {
     console.warn('[RevenueCat] login failed:', err)
   }
@@ -240,6 +243,7 @@ export async function shareAdIdentifiers(fbAnonymousId: string | null): Promise<
 export async function logoutUser(): Promise<void> {
   try {
     if (!(await ensureConfigured())) return
+    setStoreEntitled(false)
     await Purchases.logOut()
   } catch (err) {
     console.warn('[RevenueCat] logout failed:', err)
@@ -304,6 +308,7 @@ export async function ensurePurchaseIdentity(userId: string | null): Promise<boo
 export async function purchasePackage(pkg: PurchasesPackage): Promise<CustomerInfo | null> {
   try {
     const result = await Purchases.purchasePackage(pkg)
+    setStoreEntitled(isPremium(result.customerInfo))
     return result.customerInfo
   } catch (err) {
     if (isUserCancelled(err)) return null
@@ -315,7 +320,9 @@ export async function purchasePackage(pkg: PurchasesPackage): Promise<CustomerIn
 export async function getCustomerInfo(): Promise<CustomerInfo | null> {
   try {
     if (!(await ensureConfigured())) return null
-    return await Purchases.getCustomerInfo()
+    const info = await Purchases.getCustomerInfo()
+    setStoreEntitled(isPremium(info))
+    return info
   } catch (err) {
     noteStoreError('getCustomerInfo', err)
     return null
@@ -420,6 +427,7 @@ export async function purchaseProductDirect(
 ): Promise<CustomerInfo | null> {
   try {
     const result = await Purchases.purchaseStoreProduct(product)
+    setStoreEntitled(isPremium(result.customerInfo))
     return result.customerInfo
   } catch (err) {
     if (isUserCancelled(err)) return null

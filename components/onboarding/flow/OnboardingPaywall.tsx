@@ -6,7 +6,9 @@
  * Personnalisé avec le profil qui vient d'être écrit (prénom, peau, soucis,
  * ingrédients évités) et bâti sur la même logique d'achat que /offre
  * (`usePaywallCheckout`). Règles tenues :
- *   - « Plus tard » visible dès l'arrivée (Apple 3.1.1, paywall passable) ;
+ *   - « Plus tard » visible dès l'arrivée pour les comptes d'avant le 13/12/2026.
+ *     Hard paywall pour les autres (sans `onLater`) : pas de sortie sans payer,
+ *     pas de tableau, déconnexion et suppression du compte en bas ;
  *   - prix, durée, renouvellement et liens légaux lisibles avant l'achat
  *     (Apple 3.1.2). Formules, bouton et liens sont FIXÉS en bas (visibles sans
  *     défiler) ; le texte complet de renouvellement clôt la zone qui défile ;
@@ -200,14 +202,22 @@ export interface PaywallPerson {
 
 interface Props {
   checkout: ReturnType<typeof usePaywallCheckout>
-  onLater: () => void
+  /**
+   * « Plus tard ». ABSENT = hard paywall (12/12/2026, `lib/paywall/hardPaywall`) :
+   * aucune sortie sans payer, pas de tableau Gratuit / Premium (il n'y a pas de
+   * formule gratuite pour ces comptes), et `account` doit être fourni.
+   */
+  onLater?: () => void
+  /** Hard paywall : déconnexion et suppression du compte (Apple 5.1.1 v). */
+  account?: { onSignOut: () => void; onDelete: () => void }
   /** Réponses du parcours invité ; absent = lire le profil enregistré. */
   person?: PaywallPerson
   /** Rendu dans le parcours, qui gère déjà la zone sûre du haut. */
   embedded?: boolean
 }
 
-export const OnboardingPaywall: FC<Props> = ({ checkout, onLater, person, embedded = false }) => {
+export const OnboardingPaywall: FC<Props> = ({ checkout, onLater, account, person, embedded = false }) => {
+  const hard = !onLater
   const profile = useProfile()
   const firstName = person ? person.firstName : profile.firstName
   // Affiché en tête de titre : « brian » tapé au clavier devient « Brian ».
@@ -260,11 +270,13 @@ export const OnboardingPaywall: FC<Props> = ({ checkout, onLater, person, embedd
     <SafeAreaView style={styles.safe} edges={[]}>
       <StatusBar style="light" />
       {/* « Plus tard » reste fixe (Apple 3.1.1) ; l'en-tête sombre défile dessous. */}
-      <View style={[styles.topBar, { paddingTop: (embedded ? 0 : insets.top) + 6 }]}>
-        <Pressable onPress={onLater} hitSlop={12} accessibilityRole="button" accessibilityLabel="Plus tard">
-          <Text style={styles.later}>Plus tard</Text>
-        </Pressable>
-      </View>
+      {onLater ? (
+        <View style={[styles.topBar, { paddingTop: (embedded ? 0 : insets.top) + 6 }]}>
+          <Pressable onPress={onLater} hitSlop={12} accessibilityRole="button" accessibilityLabel="Plus tard">
+            <Text style={styles.later}>Plus tard</Text>
+          </Pressable>
+        </View>
+      ) : null}
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         {/* Nuit prolongée au-dessus : le rebond iOS ne découvre jamais de crème. */}
         <View style={styles.overscroll} pointerEvents="none" />
@@ -290,10 +302,15 @@ export const OnboardingPaywall: FC<Props> = ({ checkout, onLater, person, embedd
         </LinearGradient>
 
         <View style={[styles.column, styles.body]}>
-          <StaggerItem index={0}>
-            <ComparisonTable rows={rows} />
-          </StaggerItem>
-          {note ? <Text style={styles.note}>{note}</Text> : null}
+          {/* Hard paywall : pas de colonne « Gratuit », ces comptes n'ont pas de formule gratuite. */}
+          {hard ? null : (
+            <>
+              <StaggerItem index={0}>
+                <ComparisonTable rows={rows} />
+              </StaggerItem>
+              {note ? <Text style={styles.note}>{note}</Text> : null}
+            </>
+          )}
           {/* Preuve juste sous le tableau. */}
           <View style={styles.proof}>
             <Image source={LAUREL_L} style={styles.laurel} contentFit="contain" />
@@ -389,6 +406,17 @@ export const OnboardingPaywall: FC<Props> = ({ checkout, onLater, person, embedd
               Restaurer mes achats
             </Text>
           </Text>
+          {account ? (
+            <Text style={styles.links} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+              <Text style={styles.link} onPress={account.onSignOut} accessibilityRole="button">
+                Se déconnecter
+              </Text>
+              <Text style={styles.dot}>{'   ·   '}</Text>
+              <Text style={styles.link} onPress={account.onDelete} accessibilityRole="button">
+                Supprimer mon compte
+              </Text>
+            </Text>
+          ) : null}
         </View>
       </View>
       <LegalModal doc={legalDoc} onClose={() => setLegalDoc(null)} />

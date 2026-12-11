@@ -2,41 +2,52 @@
  * OffreScreen : paywall Premium de Cosme Check (RevenueCat).
  *
  * Depuis le 28/09/2026, UN SEUL paywall dans l'app : celui de fin d'onboarding
- * (`OnboardingPaywall`, tableau Gratuit / Premium lu dans `credit_tiers`, prix
- * du magasin, essai seulement s'il est accordé). L'ancienne vue « Plans »
- * (jauge, 6 bénéfices, « 100 crédits/mois » devenu faux) a été retirée.
+ * (`OnboardingPaywall`, prix du magasin). L'ancienne vue « Plans » (jauge,
+ * 6 bénéfices, « 100 crédits/mois » devenu faux) a été retirée.
  *
- *   - `fromOnboarding=1` : fin du parcours d'un compte connecté. « Plus tard »
- *     pose `paywall_shown` pour que l'AuthGuard ne reboucle pas (Apple §3.1.1).
+ *   - HARD PAYWALL (12/12/2026, `lib/paywall/hardPaywall.ts`) : compte créé
+ *     après la bascule et pas abonné. Aucune sortie sans payer : pas de
+ *     « Plus tard », seulement l'achat, la restauration, les documents légaux,
+ *     la déconnexion et la suppression du compte (Apple 5.1.1 v). L'AuthGuard
+ *     ramène ici depuis n'importe quelle autre page.
+ *   - `fromOnboarding=1` (comptes d'avant la bascule) : « Plus tard » pose
+ *     `paywall_shown` pour que l'AuthGuard ne reboucle pas.
  *   - Ouvert ailleurs (pastille crédits, crédits épuisés, profil, menu) :
  *     « Plus tard » revient simplement en arrière.
- *   - Membre Premium : page « Mon abonnement » (`MySubscriptionView` : formule,
- *     essai, renouvellement, crédits, gestion chez le magasin, restauration).
+ *   - Membre Premium : page « Mon abonnement » (`MySubscriptionView`).
  *     Sauf le compte de review Apple, qui doit VOIR l'offre (voir
  *     `lib/auth/reviewReplay.ts`).
  *
- * Toute la logique d'achat vit dans `usePaywallCheckout` (partagée avec le
- * paywall du parcours invité) : ne rien dupliquer ici.
+ * Toute la logique d'achat vit dans `usePaywallCheckout` : ne rien dupliquer ici.
  */
 
-import { useEffect, type FC } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore, type FC } from 'react'
+import { Alert } from 'react-native'
 import { router, useLocalSearchParams } from 'expo-router'
 
 import { ROUTES } from '@/constants/routes'
 import { usePaywallCheckout } from '@/hooks/usePaywallCheckout'
 import { OnboardingPaywall } from '@/components/onboarding/flow/OnboardingPaywall'
 import { MySubscriptionView } from '@/components/profile/MySubscriptionView'
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
+import { useAuth } from '@/hooks/useAuth'
 import { useProfile } from '@/hooks/useProfile'
 import { isReviewReplayAccount } from '@/lib/auth/reviewReplay'
+import { isHardPaywallLocked } from '@/lib/paywall/hardPaywall'
+import { isStoreEntitled, subscribeStoreEntitlement } from '@/lib/revenucat/entitlementStore'
+import { supabase } from '@/lib/supabase/client'
+import { runAfterModalClose, waitForModalClose } from '@/lib/navigation/afterModalClose'
 
 const OffreScreen: FC = () => {
   const checkout = usePaywallCheckout()
+  const { user, signOut } = useAuth()
   const { profile, updateProfile } = useProfile()
-  const isPremium = profile?.tier === 'premium'
+  const storeEntitled = useSyncExternalStore(subscribeStoreEntitlement, isStoreEntitled, isStoreEntitled)
+  const isPremium = profile?.tier === 'premium' || storeEntitled
+  const locked =
+    !!profile &&
+    isHardPaywallLocked({ userCreatedAt: user?.created_at ?? null, tier: profile.tier, storeEntitled })
 
-  // `fromOnboarding=1` : paywall post-onboarding (obligatoire mais skippable,
-  // Apple §3.1.1). On marque `paywall_shown` au choix (skip ou achat) pour que
-  // l'AuthGuard ne reboucle pas dessus.
   const params = useLocalSearchParams<{ fromOnboarding?: string }>()
   const fromOnboarding = params.fromOnboarding === '1'
 
@@ -45,14 +56,9 @@ const OffreScreen: FC = () => {
     // on part sans attendre le réseau, sinon « Plus tard » paraissait mort sur
     // un réseau lent. Un échec d'écriture affiche déjà son toast.
     void updateProfile({ paywall_shown: true }, { keepOnError: true }).catch(() => {})
-    // dismissTo : revient aux onglets existants (ou les ouvre s'il n'y en a pas),
-    // sans en empiler une 2e copie.
     router.dismissTo(ROUTES.TABS.HOME)
   }
 
-  // Compte de démonstration remis à Apple : il doit VOIR le paywall, sinon le
-  // vérificateur ne peut pas juger de l'offre. Il est premium, donc la règle
-  // ci-dessous l'aurait fait sauter. Voir `lib/auth/reviewReplay.ts`.
   const isReviewAccount = isReviewReplayAccount(
     profile?.preferences as Record<string, unknown> | null | undefined,
   )
@@ -69,8 +75,71 @@ const OffreScreen: FC = () => {
     else router.dismissTo(ROUTES.TABS.HOME)
   }
 
+  // ── Hard paywall : déconnexion et suppression du compte ──────────────────
+  const [confirm, setConfirm] = useState<'signout' | 'delete' | null>(null)
+  const [deleting, setDeleting] = useState(false)
+
+  const doSignOut = useCallback(async () => {
+    setConfirm(null)
+    await waitForModalClose()
+    await signOut()
+  }, [signOut])
+
+  const doDelete = useCallback(async () => {
+    if (deleting) return
+    setDeleting(true)
+    try {
+      const { error } = await supabase.functions.invoke('delete-account', { body: {} })
+      if (error) throw error
+      setConfirm(null)
+      await waitForModalClose()
+      await signOut()
+    } catch {
+      setDeleting(false)
+      setConfirm(null)
+      runAfterModalClose(() =>
+        Alert.alert('Suppression impossible', 'Vérifie ta connexion et réessaie.'),
+      )
+    }
+  }, [deleting, signOut])
+
   if (!isPremium || isReviewAccount) {
-    return <OnboardingPaywall checkout={checkout} onLater={leave} />
+    return (
+      <>
+        <OnboardingPaywall
+          checkout={checkout}
+          onLater={locked ? undefined : leave}
+          account={
+            locked
+              ? { onSignOut: () => setConfirm('signout'), onDelete: () => setConfirm('delete') }
+              : undefined
+          }
+        />
+        <ConfirmDialog
+          visible={confirm === 'signout'}
+          title="Se déconnecter ?"
+          message="Tu pourras te reconnecter avec le même compte."
+          confirmLabel="Se déconnecter"
+          cancelLabel="Annuler"
+          centered
+          onConfirm={() => void doSignOut()}
+          onCancel={() => setConfirm(null)}
+        />
+        <ConfirmDialog
+          visible={confirm === 'delete'}
+          title="Supprimer ton compte ?"
+          message="Ton compte, ton profil et tes réponses seront supprimés. C'est définitif."
+          confirmLabel="Supprimer"
+          loadingLabel="Suppression"
+          loading={deleting}
+          cancelLabel="Annuler"
+          destructive
+          centered
+          onConfirm={() => void doDelete()}
+          onCancel={() => setConfirm(null)}
+        />
+      </>
+    )
   }
 
   return <MySubscriptionView initialCustomerInfo={checkout.customerInfo} onClose={leave} />
