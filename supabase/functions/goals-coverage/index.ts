@@ -255,7 +255,7 @@ async function judge(productBlock: string, goals: GoalInput[], userId: string): 
 
   let map1: RatingMap = {};
   try {
-    map1 = parseRatings(await callJson("gpt-5-mini", PROPOSE_SYS, `${productBlock}\n\nOBJECTIFS (clé => intitulé) :\n${goalsList}`), keys);
+    map1 = parseRatings(await callJson("gpt-5.4-mini", PROPOSE_SYS, `${productBlock}\n\nOBJECTIFS (clé => intitulé) :\n${goalsList}`), keys);
   } catch { /* dégrade */ }
 
   // Relecture gpt-5-mini (rapide) : un 2ᵉ passage critique corrige les erreurs.
@@ -265,7 +265,7 @@ async function judge(productBlock: string, goals: GoalInput[], userId: string): 
   try {
     const cur = keys.map((k) => `- ${k}: ${map1[k]?.c ?? 0}`).join("\n");
     map2 = parseRatings(
-      await callJson("gpt-5-mini", REVIEW_SYS, `${productBlock}\n\nOBJECTIFS (clé => intitulé) :\n${goalsList}\n\nNOTES ACTUELLES :\n${cur}`),
+      await callJson("gpt-5.4-mini", REVIEW_SYS, `${productBlock}\n\nOBJECTIFS (clé => intitulé) :\n${goalsList}\n\nNOTES ACTUELLES :\n${cur}`),
       keys,
     );
   } catch { /* dégrade */ }
@@ -283,14 +283,14 @@ async function judge(productBlock: string, goals: GoalInput[], userId: string): 
         })
         .join("\n");
       const m3 = parseRatings(
-        await callJson("gpt-5-mini", ADJUDICATE_SYS, `${productBlock}\n\nDÉSACCORDS (donne la note finale) :\n${dl}`),
+        await callJson("gpt-5.4-mini", ADJUDICATE_SYS, `${productBlock}\n\nDÉSACCORDS (donne la note finale) :\n${dl}`),
         disputed,
       );
       for (const k of disputed) if (m3[k]) merged[k] = m3[k];
     } catch { /* garde merged */ }
   }
 
-  logAI({ feature: "goals_coverage", provider: "openai", status: "success", model: "gpt-5-mini", duration_ms: Date.now() - t0, user_id: userId });
+  logAI({ feature: "goals_coverage", provider: "openai", status: "success", model: "gpt-5.4-mini", duration_ms: Date.now() - t0, user_id: userId });
   return merged;
 }
 

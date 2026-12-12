@@ -243,7 +243,7 @@ serve(async (req) => {
           // gpt-5 : pas de temperature/max_tokens (params non supportés), effort bas.
           // deno-lint-ignore no-explicit-any
           const args: any = {
-            model: "gpt-5-mini",
+            model: "gpt-5.4-mini",
             reasoning_effort: "low",
             response_format: { type: "json_object" },
             messages: [
@@ -254,8 +254,8 @@ serve(async (req) => {
           const r = await openai().chat.completions.create(args);
           return r.choices?.[0]?.message?.content ?? null;
         };
-        reviewers.push({ name: "gpt-5-mini", call: gpt5 });
-        reviewers.push({ name: "gpt-5-mini", call: gpt5 }); // passe finale conditionnelle
+        reviewers.push({ name: "gpt-5.4-mini", call: gpt5 });
+        reviewers.push({ name: "gpt-5.4-mini", call: gpt5 }); // passe finale conditionnelle
       } else if (hasMistral()) {
         // SECOURS UNIQUEMENT : OpenAI indisponible → une relecture Mistral vaut
         // mieux que zéro vérification. Jamais utilisé quand OpenAI répond.

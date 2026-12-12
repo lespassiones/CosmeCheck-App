@@ -593,12 +593,14 @@ Deno.serve(async (req: Request): Promise<Response> => {
   // verify_jwt=false) : un JWT « service_role » forgé passerait `isAdminCaller`.
   // verifyServiceKey fait valider la clé par l'API Auth admin.
   const evalCaller = await verifyServiceKey(req.headers.get("x-admin-key"));
-  const model = evalCaller && typeof body.model === "string" && body.model.trim() ? body.model.trim() : "gpt-5-mini";
+  const model = evalCaller && typeof body.model === "string" && body.model.trim() ? body.model.trim() : "gpt-5.4-mini";
   const doCharge = !(evalCaller && body.charge === false); // par défaut on débite
-  // Effort de raisonnement (GPT-5 family) : défaut "low". Surchargable pour éval.
+  // Effort de raisonnement (GPT-5 family) : défaut "none". gpt-5-mini a été
+  // retiré par OpenAI le 11/12/2026 (404) ; gpt-5.4-mini refuse les outils avec
+  // un effort autre que "none" sur /v1/chat/completions (400). Surchargable pour éval.
   const reasoningEffort = evalCaller && typeof (body as { reasoning_effort?: unknown }).reasoning_effort === "string"
     ? (body as { reasoning_effort?: string }).reasoning_effort
-    : "low";
+    : "none";
   // EAN déjà montrés dans la conversation → exclus des recherches pour que
   // « montre-m'en d'autres » renvoie de NOUVEAUX produits (pas les mêmes).
   const seenEans = new Set<string>(

@@ -56,7 +56,7 @@ function clientIp(headers: Headers): string {
 async function callJson(system: string, user: string): Promise<string | null> {
   const r = await openai().chat.completions.create(
     {
-      model: "gpt-5-mini",
+      model: "gpt-5.4-mini",
       reasoning_effort: "low",
       response_format: { type: "json_object" },
       messages: [
@@ -169,10 +169,10 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
   try {
     const [ratings, custom, suggested] = await Promise.all([ratingsTask, customTask, suggestTask]);
-    logAI({ feature: "goals_coverage", provider: "openai", status: "success", model: "gpt-5-mini", duration_ms: Date.now() - t0 });
+    logAI({ feature: "goals_coverage", provider: "openai", status: "success", model: "gpt-5.4-mini", duration_ms: Date.now() - t0 });
     return jsonResponse({ ratings, custom, suggested, version: V });
   } catch (e) {
-    logAI({ feature: "goals_coverage", provider: "openai", status: "error", model: "gpt-5-mini", duration_ms: Date.now() - t0 });
+    logAI({ feature: "goals_coverage", provider: "openai", status: "error", model: "gpt-5.4-mini", duration_ms: Date.now() - t0 });
     return jsonResponse({ error: e instanceof Error ? e.message : "Erreur IA." }, { status: 502 });
   }
 });
