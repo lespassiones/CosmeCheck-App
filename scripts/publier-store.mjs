@@ -136,7 +136,7 @@ async function soumettreApple() {
   if (!detail) throw new Error('fiche de verification absente')
   const section = /IN-APP PURCHASE\n[\s\S]*?\n(?=\nEXTERNAL SERVICES)/
   if (!section.test(avant)) throw new Error('section IN-APP PURCHASE introuvable dans les notes : a relire a la main')
-  const notes = avant.replace(section, NOTES_ACHAT).replace('so no purchase is needed to review the whole app. One account type only.', 'so no purchase is needed to review the whole app.')
+  const notes = avant.replace(section, NOTES_ACHAT).replace('An account is required from the first screen. ', '').replace('so no purchase is needed to review the whole app. One account type only.', 'so no purchase is needed to review the whole app.')
   if (notes.length > 4000) throw new Error(`notes au verificateur : ${notes.length} / 4000`)
   if (notes !== avant) {
     await asc('PATCH', `appStoreReviewDetails/${detail.id}`, { data: { type: 'appStoreReviewDetails', id: detail.id, attributes: { notes } } })
