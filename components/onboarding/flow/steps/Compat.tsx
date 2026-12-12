@@ -10,7 +10,7 @@
  *      et que le besoin se sente au moment où l'attention est la plus forte ;
  *   3. « Ce qui va bien » : l'écran reste juste, pas alarmiste (une app qui ne
  *      dit que du mal ne serait pas crue) ;
- *   4. la promesse : je te trouve mieux.
+ *   4. la promesse : je te trouve mieux (ou, dès 70 %, je vérifie le reste).
  * Chaque ligne cite un fait vérifié dans la liste du produit.
  *
  * Tout est monté dès l'arrivée (place réservée), puis entre à son heure : rien
@@ -358,7 +358,12 @@ export const CompatStep: FC<StepProps> = ({ draft, next, update, firstName }) =>
               // Court : la carte dit déjà pour qui le score est calculé, la promesse finit l'écran.
               <>
                 Ce score n'existe que pour toi.{'\n'}
-                <Text style={styles.promise}>Et je te trouve mieux pour ta peau.</Text>
+                {/* Bonne note : « mieux » sonnerait faux, la promesse passe au reste de la routine. */}
+                <Text style={styles.promise}>
+                  {compat.score >= 70
+                    ? 'Et je vérifie le reste de ta routine.'
+                    : 'Et je te trouve mieux pour ta peau.'}
+                </Text>
               </>
             ) : (
               <>

@@ -167,7 +167,7 @@ export function triedReaction(tried: readonly TriedKey[]): string | null {
   if (tried.includes('rien')) return "Parfait, on commence par le plus simple : lire ce qu'il y a vraiment dedans."
   if (tried.length === 1)
     return "Il te reste la piste la plus simple : lire ce qu'il y a vraiment dedans. C'est exactement mon métier."
-  return `${tried.length} pistes essayées, sauf une : lire ce qu'il y a vraiment dedans. C'est exactement mon métier.`
+  return `${tried.length} pistes essayées. Il en reste une : lire ce qu'il y a vraiment dedans. C'est exactement mon métier.`
 }
 
 // ── E et G : l'engagement, et la transparence sur l'abonnement ───────────

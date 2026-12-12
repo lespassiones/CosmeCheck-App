@@ -34,7 +34,7 @@
  */
 
 import { useEffect, useState, type FC } from 'react'
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
 import Animated, { useAnimatedProps, useSharedValue, withDelay, withTiming } from 'react-native-reanimated'
@@ -81,6 +81,8 @@ const NIGHT_GRADIENT = ['#120D12', '#2A1520'] as const
 /** Rose éclairci : `rose` pur manque de contraste sur la nuit. */
 const ROSE_ON_NIGHT = '#FB7185'
 const PRIX_INCONNU = '…'
+/** En dessous (en dp), les formules du hard paywall se resserrent. */
+const COMPACT_HEIGHT = 740
 /** Espace insécable : « 50 % » ne se coupe jamais. */
 const NBSP = String.fromCharCode(0xa0)
 
@@ -451,6 +453,10 @@ interface Props {
 
 export const OnboardingPaywall: FC<Props> = ({ checkout, onLater, account, person, embedded = false }) => {
   const hard = !onLater
+  // Petit écran (iPhone SE) : le pied fixe prenait 60 % de la hauteur et cachait
+  // « Ton diagnostic ». Formules resserrées, prix et durée restent lisibles.
+  const { height: windowHeight } = useWindowDimensions()
+  const compact = hard && windowHeight < COMPACT_HEIGHT
   const profile = useProfile()
   const firstName = person ? person.firstName : profile.firstName
   // Affiché en tête de titre : « brian » tapé au clavier devient « Brian ».
@@ -534,6 +540,11 @@ export const OnboardingPaywall: FC<Props> = ({ checkout, onLater, account, perso
             <Text style={styles.later}>Plus tard</Text>
           </Pressable>
         </View>
+      ) : null}
+      {/* Sans « Plus tard », le contenu passait sous l'heure et la batterie
+          (icônes blanches sur crème) : bandeau nuit fixe, invisible au repos. */}
+      {hard && !embedded ? (
+        <View style={[styles.statusStrip, { height: insets.top }]} pointerEvents="none" />
       ) : null}
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         {/* Nuit prolongée au-dessus : le rebond iOS ne découvre jamais de crème. */}
@@ -637,9 +648,9 @@ export const OnboardingPaywall: FC<Props> = ({ checkout, onLater, account, perso
       {/* Fixé en bas (28/09/2026) : les formules, le bouton et les liens se
           voient sans faire défiler. Prix et durée restent sur les cartes. */}
       {/* Pied sombre (03/11/2026), comme l'en-tête, coins hauts arrondis. */}
-      <View style={[styles.footer, { paddingBottom: insets.bottom + 6 }]}>
+      <View style={[styles.footer, compact && styles.footerCompact, { paddingBottom: insets.bottom + 6 }]}>
         <View style={styles.column}>
-          <View style={styles.plans} accessibilityRole="radiogroup">
+          <View style={[styles.plans, compact && styles.plansCompact]} accessibilityRole="radiogroup">
             {/* Annuel en haut, présélectionné, mis en avant subtilement. */}
             <AnnualCard
               selected={selected === 'yearly'}
@@ -648,12 +659,14 @@ export const OnboardingPaywall: FC<Props> = ({ checkout, onLater, account, perso
               billed={yearlyPrice}
               perDay={labels.yearlyPerDay}
               loading={isLoadingPrices && !yearly}
+              compact={compact}
             />
             <MonthlyCard
               selected={selected === 'monthly'}
               onPress={() => setSelected('monthly')}
               price={monthlyPrice}
               loading={isLoadingPrices && !monthly}
+              compact={compact}
             />
           </View>
 
@@ -712,7 +725,8 @@ const AnnualCard: FC<{
   billed: string
   perDay: string | null
   loading: boolean
-}> = ({ selected, onPress, savePercent, billed, perDay, loading }) => {
+  compact?: boolean
+}> = ({ selected, onPress, savePercent, billed, perDay, loading, compact = false }) => {
   const badge = savePercent ? `Économise ${savePercent}${NBSP}%` : null
   return (
     <PressableScale
@@ -724,21 +738,32 @@ const AnnualCard: FC<{
       accessibilityLabel={['Annuel', badge, `${billed} facturés par an`, perDay ? `soit ${perDay} par jour` : null]
         .filter(Boolean)
         .join(', ')}
-      style={[styles.plan, selected && styles.planOn]}
+      style={[styles.plan, compact && styles.planCompact, selected && styles.planOn]}
     >
       <View style={styles.flex}>
-        {badge ? (
+        {badge && !compact ? (
           <View style={styles.save}>
             <Text style={styles.saveText}>{badge}</Text>
           </View>
         ) : null}
-        <Text style={styles.planTitle}>Annuel</Text>
+        {compact ? (
+          <View style={styles.planTitleRow}>
+            <Text style={styles.planTitle}>Annuel</Text>
+            {savePercent ? (
+              <View style={[styles.save, styles.saveInline]}>
+                <Text style={styles.saveText}>{`-${savePercent}${NBSP}%`}</Text>
+              </View>
+            ) : null}
+          </View>
+        ) : (
+          <Text style={styles.planTitle}>Annuel</Text>
+        )}
         {loading ? (
           <ActivityIndicator color={colors.rose} style={styles.planLoading} />
         ) : (
           <Text style={styles.billed}>{`${billed} facturés par an`}</Text>
         )}
-        {badge ? <Text style={styles.compare}>comparé à 12 paiements mensuels</Text> : null}
+        {badge && !compact ? <Text style={styles.compare}>comparé à 12 paiements mensuels</Text> : null}
       </View>
       {!loading ? (
         <View style={styles.side}>
@@ -759,7 +784,8 @@ const MonthlyCard: FC<{
   onPress: () => void
   price: string
   loading: boolean
-}> = ({ selected, onPress, price, loading }) => (
+  compact?: boolean
+}> = ({ selected, onPress, price, loading, compact = false }) => (
   <PressableScale
     onPress={onPress}
     scaleTo={0.985}
@@ -767,7 +793,7 @@ const MonthlyCard: FC<{
     accessibilityRole="radio"
     accessibilityState={{ checked: selected }}
     accessibilityLabel={`Mensuel, sans engagement, ${price} par mois`}
-    style={[styles.plan, selected && styles.planOn]}
+    style={[styles.plan, compact && styles.planCompact, selected && styles.planOn]}
   >
     <View style={styles.flex}>
       <Text style={styles.planTitle}>Mensuel</Text>
@@ -799,6 +825,7 @@ const styles = StyleSheet.create({
   // Discret à la demande (03/11/2026) mais PAS en dessous de 0,25 : Apple 3.1.1
   // veut une sortie visible, un « Plus tard » invisible fait refuser la review.
   later: { fontFamily: fontFamilies.medium, fontSize: 16, color: 'rgba(255,255,255,0.25)', paddingVertical: 6 },
+  statusStrip: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 5, backgroundColor: NIGHT_GRADIENT[0] },
   scroll: { paddingBottom: 28 },
   column: { width: '100%', maxWidth: FLOW_MAX_WIDTH, alignSelf: 'center' },
   overscroll: {
@@ -925,7 +952,9 @@ const styles = StyleSheet.create({
     // Place pour la pastille « Le plus choisi », posée à cheval sur la carte.
     paddingTop: 22,
   },
+  footerCompact: { paddingTop: 12 },
   plans: { gap: 10 },
+  plansCompact: { gap: 8 },
   // Cartes du modèle (10/11/2026) : sombres, l'annuel choisi d'office.
   plan: {
     flexDirection: 'row',
@@ -938,6 +967,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
   },
+  planCompact: { paddingVertical: 6 },
+  planTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  saveInline: { alignSelf: 'center', marginBottom: 0, paddingHorizontal: 8, paddingVertical: 2 },
   planOn: { borderColor: colors.rose, backgroundColor: 'rgba(244,63,94,0.10)' },
   planTitle: { fontFamily: fontFamilies.bold, fontSize: 19, color: colors.surface },
   planSub: { fontFamily: fontFamilies.regular, fontSize: 14, color: 'rgba(255,255,255,0.6)', marginTop: 2 },
