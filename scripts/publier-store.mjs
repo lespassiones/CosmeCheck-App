@@ -39,9 +39,9 @@ const NOTES_PLAY = `• Corrigé : après la connexion, le questionnaire pouvait
  */
 const NOTES_ACHAT = `IN-APP PURCHASE
 Two mutually exclusive auto-renewable subscriptions: Premium Monthly and Premium Yearly. No free trial: the subscription starts at purchase.
-NEW IN THIS VERSION, SUBSCRIPTION REQUIRED FOR NEW USERS. A new user answers the onboarding questions, scans ONE product for free, is told that the app then needs a subscription, and reaches the offer screen. No account is needed to subscribe: the user subscribes first, then creates an account (Apple, Google or email) and the subscription is linked to it automatically. The offer screen also has Restore Purchases, Terms, Privacy Policy and "J'ai déjà un compte" (sign in). Accounts created before this version keep their free access.
+NEW IN THIS VERSION, SUBSCRIPTION REQUIRED FOR NEW USERS. A new user answers the onboarding questions, scans ONE product for free, then reaches the offer screen. No account is needed to subscribe: the user subscribes first, then creates an account (Apple, Google or email) and the subscription is linked to it automatically. The offer screen also has Restore Purchases, Terms, Privacy Policy and "J'ai déjà un compte" (sign in). Accounts created before this version keep their free access.
 To sign in with the demo account, tap "Se connecter" on the first screen. It is already Premium, so it can close the offer ("Plus tard"). To see the offer as a new user does, go through the onboarding signed out; a sandbox purchase unlocks the app.
-Prices come from StoreKit. Before purchase, the screen shows each plan title, length, price (the yearly plan also shows its price per day and the amount billed per year), Restore Purchases, the Terms of Use (https://cosme-check.com/cgu) and Privacy Policy (https://cosme-check.com/privacy).
+Prices come from StoreKit. The screen shows each plan title, length and price, and links to the Terms of Use (https://cosme-check.com/cgu) and Privacy Policy (https://cosme-check.com/privacy).
 `
 
 const b64url = (b) => Buffer.from(b).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
