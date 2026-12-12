@@ -1,4 +1,6 @@
 /**
+ * (`apple-annuler` puis `apple-renommer` : remplacer une version pas encore verifiee.)
+ *
  * Envoi d'une version aux magasins, par leurs API.
  *
  *   node scripts/publier-store.mjs play <fichier.aab>   depose l'AAB et le met en
@@ -25,10 +27,9 @@ const BUILD_IOS = EXPO.ios.buildNumber
 const CODE_ANDROID = EXPO.android.versionCode
 
 /** 500 caracteres au plus. */
-const NOTES_PLAY = `Un diagnostic de peau plus complet, dès l'ouverture.
-• De meilleures questions : ce qui t'est déjà arrivé, depuis quand, ce que tu as déjà essayé.
-• Ton score de compatibilité te dit aussi ce qui est à surveiller pour toi.
-• Le premier scan est offert. Pour les nouveaux comptes, la suite fonctionne avec l'abonnement Premium. Si tu as déjà un compte, rien ne change.`
+const NOTES_PLAY = `• Corrigé : après la connexion, le questionnaire pouvait recommencer depuis le début.
+• Plus simple : tu choisis ton abonnement à la fin du diagnostic, puis tu crées ton compte. L'abonnement y est rattaché automatiquement, avec Google ou ton e-mail.
+• Si tu as déjà un compte, rien ne change : touche « J'ai déjà un compte ».`
 
 /**
  * Section « IN-APP PURCHASE » des notes au verificateur, remplacee a chaque envoi
@@ -38,8 +39,8 @@ const NOTES_PLAY = `Un diagnostic de peau plus complet, dès l'ouverture.
  */
 const NOTES_ACHAT = `IN-APP PURCHASE
 Two mutually exclusive auto-renewable subscriptions: Premium Monthly and Premium Yearly. No free trial: the subscription starts at purchase.
-NEW IN 1.0.8, SUBSCRIPTION REQUIRED FOR NEW ACCOUNTS. A new user answers the onboarding questions, scans ONE product for free, is told on the last onboarding screen that the app then needs a subscription, creates an account, and reaches the offer screen. There the user can subscribe, restore purchases, read the Terms and Privacy Policy, sign out or delete the account. Accounts created before 1.0.8 keep their free access.
-The demo account already exists and is Premium, so it can close the offer ("Plus tard"). To see it exactly as a new user does, create a new account at the end of the onboarding; a sandbox purchase unlocks the app.
+NEW IN THIS VERSION, SUBSCRIPTION REQUIRED FOR NEW USERS. A new user answers the onboarding questions, scans ONE product for free, is told that the app then needs a subscription, and reaches the offer screen. No account is needed to subscribe: the user subscribes first, then creates an account (Apple, Google or email) and the subscription is linked to it automatically. The offer screen also has Restore Purchases, Terms, Privacy Policy and "J'ai déjà un compte" (sign in). Accounts created before this version keep their free access.
+To sign in with the demo account, tap "Se connecter" on the first screen. It is already Premium, so it can close the offer ("Plus tard"). To see the offer as a new user does, go through the onboarding signed out; a sandbox purchase unlocks the app.
 Prices come from StoreKit. Before purchase, the screen shows each plan title, length, price (the yearly plan also shows its price per day and the amount billed per year), Restore Purchases, the Terms of Use (https://cosme-check.com/cgu) and Privacy Policy (https://cosme-check.com/privacy).
 `
 
@@ -151,8 +152,30 @@ async function soumettreApple() {
   console.log(`OK : soumise, etat ${fin.data.attributes.state}`)
 }
 
+/** Retire de la file de verification la version en attente ; la version redevient modifiable. */
+async function annulerApple() {
+  const subs = (await asc('GET', `reviewSubmissions?filter[app]=${ASC_APP}&filter[platform]=IOS&filter[state]=WAITING_FOR_REVIEW,IN_REVIEW,UNRESOLVED_ISSUES`)).data
+  if (!subs.length) return console.log('rien en attente de verification')
+  for (const s of subs) {
+    const r = await asc('PATCH', `reviewSubmissions/${s.id}`, { data: { type: 'reviewSubmissions', id: s.id, attributes: { canceled: true } } })
+    console.log(`annulee : ${s.attributes.state} -> ${r.data.attributes.state}`)
+  }
+}
+
+/** Reprend la version annulee sous le numero d'app.json (une seule version modifiable a la fois). */
+async function renommerApple() {
+  const versions = (await asc('GET', `apps/${ASC_APP}/appStoreVersions?limit=5`)).data
+  if (versions.some((v) => v.attributes.versionString === VERSION)) return console.log(`${VERSION} existe deja`)
+  const v = versions.find((x) => ['DEVELOPER_REJECTED', 'PREPARE_FOR_SUBMISSION', 'REJECTED', 'METADATA_REJECTED'].includes(x.attributes.appStoreState))
+  if (!v) return console.log('aucune version modifiable : fiches-store.mjs en creera une')
+  await asc('PATCH', `appStoreVersions/${v.id}`, { data: { type: 'appStoreVersions', id: v.id, attributes: { versionString: VERSION } } })
+  console.log(`${v.attributes.versionString} renommee ${VERSION}`)
+}
+
 const [commande, arg] = process.argv.slice(2)
 if (commande === 'play' && arg) await play(arg)
 else if (commande === 'apple-lire') await lireApple()
 else if (commande === 'apple-soumettre') await soumettreApple()
+else if (commande === 'apple-annuler') await annulerApple()
+else if (commande === 'apple-renommer') await renommerApple()
 else console.log('usage : play <aab> | apple-lire | apple-soumettre')

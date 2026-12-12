@@ -91,7 +91,7 @@ const BREVE_PLAY = champ(
 )
 
 const NOUVEAUTES = champ(
-  'nouveautés 1.0.8 (Apple)',
+  'nouveautés 1.0.9 (Apple)',
   `Un diagnostic de peau plus complet, dès l'ouverture.
 
 • Perle te pose de meilleures questions : ce qui t'est déjà arrivé, depuis quand, et ce que tu as déjà essayé.
@@ -343,7 +343,7 @@ function ecrireDoc() {
   bloc('sous-titre (Apple)', 'Sous-titre')
   bloc('mots-clés (Apple)', 'Mots-clés')
   bloc('texte promotionnel (Apple)', 'Texte promotionnel (modifiable sans vérification)')
-  bloc('nouveautés 1.0.8 (Apple)', 'Nouveautés de la 1.0.8 (à relire)')
+  bloc('nouveautés 1.0.9 (Apple)', 'Nouveautés de la 1.0.9 (à relire)')
   bloc('description (Apple)', 'Description')
   A('> ⚠️ **Aucun prix dans la description.** Les prix vivent dans les magasins et')
   A('> changent sans republication ; un montant recopié finit faux. La règle 3.1.2')

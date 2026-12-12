@@ -127,7 +127,7 @@ cosmecheck,routine,crème,visage,beauté,peau,bio,naturelle,allergène,ingrédie
 Une crème, un shampoing, un déo : scanne-le, lis sa composition INCI en clair, et vois s'il convient à ta peau et si ses promesses tiennent.
 ```
 
-### Nouveautés de la 1.0.8 (à relire)  ·  538 / 4000
+### Nouveautés de la 1.0.9 (à relire)  ·  538 / 4000
 
 ```
 Un diagnostic de peau plus complet, dès l'ouverture.
