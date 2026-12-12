@@ -93,6 +93,16 @@ analyser, advisor-chat, coherence-analyze, compare-insights, deep-fetch, ecommer
 
 ---
 
+## Hard paywall (12 déc 2026, version 1.0.8) : PRIME sur tout ce qui est écrit plus bas sur le paywall
+
+- **On ne paie pas, on ne passe pas**, pour les comptes ouverts avec la 1.0.8 et après. Ordre : parcours invité (un scan offert) → engagement (`commit`, annonce l'abonnement) → compte → `/offre` SANS « Plus tard » ni tableau Gratuit/Premium. Restent : achat, restauration, documents légaux, déconnexion, suppression du compte (Apple 5.1.1 v). Pas d'essai gratuit (choix de Brian).
+- **Les comptes existants ne sont JAMAIS bloqués.** Le verrou = marque `preferences.hard_paywall` posée par `buildOnboardingPreferences` sur un compte neuf ET créé après `HARD_PAYWALL_FROM` ET pas abonné (`lib/paywall/hardPaywall.ts`, testé). Ne pas revenir à la date seule : elle enfermerait dehors, à la mise à jour, quelqu'un inscrit sur une ancienne version.
+- Abonné = `tier === 'premium'` OU droit vu par le SDK (`lib/revenucat/entitlementStore.ts`), pour les secondes avant le webhook.
+- Qualification (`lib/onboarding/qualify.ts`) : douleurs en choix multiple, `since`, `tried`, `price` (euros perdus = produits arrêtés × prix moyen), points à surveiller dans `compat`. Chaque chiffre vient des réponses. Repris au paywall par `paywallDiagnostic.ts`.
+- Envoi aux magasins : `scripts/publier-store.mjs` (Play, puis Apple) et `scripts/fiches-store.mjs --appliquer --sans-fr-ca`. Monter la version aussi dans `android/app/build.gradle` ET `expo_runtime_version` de `android/app/src/main/res/values/strings.xml`.
+
+---
+
 ## Onboarding « Le diagnostic de Perle » (28 sept 2026)
 
 Remplace le carrousel `PreOnboardingCarousel`, l'ancien wizard 12 étapes et l'écran `/consent` (supprimés). Mascotte **Perle** (goutte 3D), assets optimisés dans `assets/images/onboarding/` (sources lourdes dans `assets/New Onboarding/`, non référencées).
