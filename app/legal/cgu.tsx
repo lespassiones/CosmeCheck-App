@@ -36,7 +36,8 @@ const CGU_SECTIONS: LegalSection[] = [
         {
           title: '4. Crédits et abonnement Premium',
           paragraphs: [
-            "L'Application est gratuite à l'usage et inclut un quota quotidien d'analyses. Au-delà du quota, l'accès aux analyses peut être limité jusqu'au renouvellement quotidien (à minuit UTC) ou via l'abonnement Premium.",
+            "Le téléchargement de l'Application est gratuit et un premier scan est offert pendant le parcours de découverte. L'accès à l'Application nécessite ensuite un abonnement Premium, mensuel ou annuel, dont le prix et la durée sont affichés avant tout achat. L'abonnement inclut un quota de crédits pour les fonctions d'intelligence artificielle, indiqué dans l'Application.",
+            "Les comptes créés avant cette évolution conservent leur accès gratuit, avec un quota de crédits limité.",
             `L'abonnement Premium est facturé via ${STORE_NAME_LONG}. Les conditions de facturation, renouvellement automatique et remboursement sont régies par les conditions de ce magasin.`,
             "Pour un abonnement souscrit directement sur le site (hors stores), tu disposes d'un droit de rétractation de 14 jours. En cas de rétractation dans ce délai après avoir commencé à utiliser Premium, seul le temps d'abonnement non utilisé est remboursé.",
           ],
@@ -95,7 +96,7 @@ const CGU_SECTIONS: LegalSection[] = [
 
 export const CGU_CONTENT = {
   title: "Conditions d'utilisation",
-  subtitle: 'Dernière mise à jour : 2 juin 2026',
+  subtitle: 'Dernière mise à jour : 12 décembre 2026',
   sections: CGU_SECTIONS,
 }
 

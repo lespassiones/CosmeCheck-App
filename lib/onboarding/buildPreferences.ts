@@ -37,6 +37,7 @@ function joinPrecision(...parts: (string | null | undefined)[]): string | undefi
 }
 import type { OnboardingDraft } from '@/lib/onboarding/draft'
 import { wastedEuros } from '@/lib/onboarding/qualify'
+import { HARD_PAYWALL_PREF, shouldMarkHardPaywall } from '@/lib/paywall/hardPaywall'
 
 export const ONBOARDING_CONSENT_VERSION = 1
 
@@ -85,6 +86,10 @@ export function buildOnboardingPreferences(
 ): Record<string, unknown> {
   const next: Record<string, unknown> = { ...current, onboardingShown: true }
   const granted = d.consent?.granted === true
+
+  // Compte neuf ouvert avec cette version : hard paywall (12/12/2026). Un
+  // compte qui a déjà servi n'est jamais marqué.
+  if (shouldMarkHardPaywall(current)) next[HARD_PAYWALL_PREF] = true
 
   if (granted) {
     const skin = readSkinProfile(current)

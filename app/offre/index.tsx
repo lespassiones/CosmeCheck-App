@@ -5,8 +5,8 @@
  * (`OnboardingPaywall`, prix du magasin). L'ancienne vue « Plans » (jauge,
  * 6 bénéfices, « 100 crédits/mois » devenu faux) a été retirée.
  *
- *   - HARD PAYWALL (12/12/2026, `lib/paywall/hardPaywall.ts`) : compte créé
- *     après la bascule et pas abonné. Aucune sortie sans payer : pas de
+ *   - HARD PAYWALL (12/12/2026, `lib/paywall/hardPaywall.ts`) : compte ouvert
+ *     avec la nouvelle version et pas abonné. Aucune sortie sans payer : pas de
  *     « Plus tard », seulement l'achat, la restauration, les documents légaux,
  *     la déconnexion et la suppression du compte (Apple 5.1.1 v). L'AuthGuard
  *     ramène ici depuis n'importe quelle autre page.
@@ -39,14 +39,33 @@ import { supabase } from '@/lib/supabase/client'
 import { runAfterModalClose, waitForModalClose } from '@/lib/navigation/afterModalClose'
 
 const OffreScreen: FC = () => {
-  const checkout = usePaywallCheckout()
+  const baseCheckout = usePaywallCheckout()
+  // Achat lancé ICI : le SDK annonce l'abonnement avant que `handlePurchase` ait
+  // fini. Sans ce drapeau, l'écran se croyait « déjà abonné » et partait vers
+  // l'accueil, par-dessus la bienvenue Premium ouverte dans la foulée. Il reste
+  // posé après un achat réussi : c'est `handlePurchase` qui quitte l'écran.
+  const [buying, setBuying] = useState(false)
+  const checkout = {
+    ...baseCheckout,
+    handlePurchase: async () => {
+      setBuying(true)
+      const ok = await baseCheckout.handlePurchase()
+      if (!ok) setBuying(false)
+      return ok
+    },
+  }
   const { user, signOut } = useAuth()
   const { profile, updateProfile } = useProfile()
   const storeEntitled = useSyncExternalStore(subscribeStoreEntitlement, isStoreEntitled, isStoreEntitled)
-  const isPremium = profile?.tier === 'premium' || storeEntitled
+  const isPremium = !buying && (profile?.tier === 'premium' || storeEntitled)
   const locked =
     !!profile &&
-    isHardPaywallLocked({ userCreatedAt: user?.created_at ?? null, tier: profile.tier, storeEntitled })
+    isHardPaywallLocked({
+      preferences: profile.preferences,
+      userCreatedAt: user?.created_at ?? null,
+      tier: buying ? 'free' : profile.tier,
+      storeEntitled: !buying && storeEntitled,
+    })
 
   const params = useLocalSearchParams<{ fromOnboarding?: string }>()
   const fromOnboarding = params.fromOnboarding === '1'

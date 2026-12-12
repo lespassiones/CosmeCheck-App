@@ -91,12 +91,13 @@ const BREVE_PLAY = champ(
 )
 
 const NOUVEAUTES = champ(
-  'nouveautés 1.0.6 (Apple)',
-  `Un départ encore plus personnel, pensé pour ta peau.
+  'nouveautés 1.0.8 (Apple)',
+  `Un diagnostic de peau plus complet, dès l'ouverture.
 
-• À la fin du questionnaire, Perle te montre la routine qu'elle va chercher pour toi, d'après tes soucis de peau et tes objectifs.
-• Tes objectifs sont mieux mis en avant : tu vois d'un coup d'œil ce que ton produit couvre et ce qui reste à trouver.
-• Un vocabulaire plus juste : on parle de la composition d'un produit.
+• Perle te pose de meilleures questions : ce qui t'est déjà arrivé, depuis quand, et ce que tu as déjà essayé.
+• Ton score de compatibilité te dit aussi ce qui est à surveiller pour toi, en plus de ce qui va bien.
+• Tu vois ce que tes produits ratés t'ont coûté cette année.
+• Le premier scan est offert. Pour les nouveaux comptes, la suite de l'app fonctionne avec l'abonnement Premium. Si tu as déjà un compte, rien ne change pour toi.
 • Corrections et améliorations de performance.`,
   4000,
 )
@@ -130,8 +131,8 @@ Pose tes questions sur tes produits et ta routine, et reçois des réponses adap
 • Recherche dans le catalogue
 • Photo ou copier-coller de la liste d'ingrédients
 
-GRATUIT ET PREMIUM
-Cosme Check s'utilise gratuitement. L'abonnement Premium, mensuel ou annuel, débloque l'usage illimité des scans et le score de compatibilité détaillé. Son tarif s'affiche dans l'app avant tout achat. ${gestionAbonnement}
+TON PREMIER SCAN EST OFFERT
+Tu télécharges l'app, tu réponds à quelques questions et tu scannes un premier produit sans rien payer. Pour continuer, Cosme Check demande un abonnement Premium, mensuel ou annuel. Il débloque les scans par code-barres et par recherche, le score de compatibilité, la routine et les conseils de Perle. Son tarif s'affiche dans l'app avant tout achat. ${gestionAbonnement}
 Conditions d'utilisation : https://cosme-check.com/cgu
 Politique de confidentialité : https://cosme-check.com/privacy
 
@@ -342,7 +343,7 @@ function ecrireDoc() {
   bloc('sous-titre (Apple)', 'Sous-titre')
   bloc('mots-clés (Apple)', 'Mots-clés')
   bloc('texte promotionnel (Apple)', 'Texte promotionnel (modifiable sans vérification)')
-  bloc('nouveautés 1.0.6 (Apple)', 'Nouveautés de la 1.0.6 (à relire)')
+  bloc('nouveautés 1.0.8 (Apple)', 'Nouveautés de la 1.0.8 (à relire)')
   bloc('description (Apple)', 'Description')
   A('> ⚠️ **Aucun prix dans la description.** Les prix vivent dans les magasins et')
   A('> changent sans republication ; un montant recopié finit faux. La règle 3.1.2')

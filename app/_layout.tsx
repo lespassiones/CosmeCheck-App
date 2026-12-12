@@ -190,6 +190,7 @@ function AuthGuard() {
     !profileUnavailable &&
     !!profile &&
     isHardPaywallLocked({
+      preferences: profile.preferences,
       userCreatedAt: user?.created_at ?? null,
       tier: profile.tier,
       storeEntitled,
