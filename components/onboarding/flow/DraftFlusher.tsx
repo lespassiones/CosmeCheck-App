@@ -12,6 +12,7 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 
+import { withRetries } from '@/lib/utils/withRetries'
 import { useAuth } from '@/hooks/useAuth'
 import { applyOnboardingDraft } from '@/lib/onboarding/applyDraft'
 import {
@@ -21,6 +22,8 @@ import {
   markDraftFlushFailed,
   subscribeDraft,
 } from '@/lib/onboarding/draft'
+
+const FLUSH_DELAYS_MS = [600, 1500, 3500]
 
 export function OnboardingDraftFlusher(): null {
   const { user, isAuthenticated } = useAuth()
@@ -36,7 +39,9 @@ export function OnboardingDraftFlusher(): null {
     const draft = getDraft()
     if (!isAuthenticated || !user?.id || !pending || !draft || inFlight.current) return
     inFlight.current = true
-    void applyOnboardingDraft({ userId: user.id, draft, queryClient })
+    // Plusieurs essais : au retour du navigateur Google, la première requête
+    // échoue souvent, et abandonner renvoyait la personne dans le parcours.
+    void withRetries(() => applyOnboardingDraft({ userId: user.id, draft, queryClient }), FLUSH_DELAYS_MS)
       .catch(() => markDraftFlushFailed())
       .finally(() => {
         inFlight.current = false

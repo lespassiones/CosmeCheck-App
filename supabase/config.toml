@@ -86,6 +86,9 @@ verify_jwt = false
 verify_jwt = false
 
 # ── Webhooks / cron : auth par secret partagé fail-closed dans le code ───────
+# subscription-sync : getUserFromRequest() valide le Bearer (12 déc 2026).
+[functions.subscription-sync]
+verify_jwt = true
 [functions.revenucat-webhook]
 verify_jwt = false
 [functions.push-dispatch]

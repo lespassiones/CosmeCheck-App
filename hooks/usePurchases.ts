@@ -51,6 +51,7 @@ import {
   storeDiagnostic,
   withTimeout,
 } from '@/lib/revenucat/client'
+import { markPurchaseToLink } from '@/lib/paywall/pendingPurchase'
 import { buildFallbackPlans } from '@/lib/paywall/fallbackPrices'
 import { deviceStoreContext } from '@/lib/paywall/deviceStore'
 import {
@@ -388,6 +389,10 @@ export function usePurchases() {
           setState((prev) => ({ ...prev, isPurchasing: false }))
           return false
         }
+
+        // Payé : noté sur l'appareil AVANT toute navigation. C'est ce qui garantit
+        // le rattachement au compte, même si l'app est fermée juste après.
+        await markPurchaseToLink()
 
         setState((prev) => ({
           ...prev,

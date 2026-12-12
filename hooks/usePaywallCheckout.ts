@@ -33,6 +33,7 @@ import {
   trialLabel,
   type PlanId,
 } from '@/lib/paywall/prices'
+import { isPremium } from '@/lib/revenucat/client'
 import { classifyPurchaseError, purchaseErrorMessage } from '@/lib/paywall/purchaseError'
 
 /** Le magasin qui encaisse. Une app iOS qui parle de Google Play se fait remarquer. */
@@ -80,6 +81,14 @@ export function usePaywallCheckout(options?: {
     }
   }
 
+  const { restore } = useRestorePurchases(STORE_NAME)
+  /** `true` si un abonnement actif a été retrouvé. */
+  const handleRestore = async (): Promise<boolean> => {
+    const ok = isPremium(await restore())
+    if (ok && options?.guest) options.onPurchased?.()
+    return ok
+  }
+
   /** `true` seulement si l'achat a abouti. */
   const handlePurchase = async (): Promise<boolean> => {
     if (!canPurchase) {
@@ -111,16 +120,16 @@ export function usePaywallCheckout(options?: {
       router.replace(ROUTES.PREMIUM.WELCOME as never)
       return true
     } catch (err) {
-      const msg = purchaseErrorMessage(classifyPurchaseError(err), STORE_NAME)
+      const outcome = classifyPurchaseError(err)
+      // Le magasin dit « déjà abonné » (réinstallation, changement de compte) :
+      // on récupère l'abonnement au lieu d'envoyer chercher le bon lien.
+      if (outcome === 'already_owned') return handleRestore()
+      const msg = purchaseErrorMessage(outcome, STORE_NAME)
       if (msg) Alert.alert(msg.title, msg.body)
       return false
     }
   }
 
-  const { restore } = useRestorePurchases(STORE_NAME)
-  const handleRestore = async () => {
-    await restore()
-  }
 
   return {
     ...purchases,

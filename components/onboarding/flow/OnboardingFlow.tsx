@@ -11,6 +11,7 @@
  *   - la liste des écrans visibles est recalculée à chaque pas
  *     (`visibleSteps`), car elle dépend des réponses (consentement refusé,
  *     produit scanné ou non) ;
+ *   - un invité paie AVANT le compte (étape `paywall`, sans sortie) ;
  *   - en fin de parcours invité, on marque le parcours comme terminé et on
  *     ouvre l'écran de compte ; l'écriture dans le profil se fera à
  *     l'inscription (`OnboardingDraftFlusher`) ;
@@ -38,7 +39,8 @@ import { useAndroidBack } from '@/hooks/useAndroidBack'
 import { useAuth } from '@/hooks/useAuth'
 import { useProfile } from '@/hooks/useProfile'
 import { askAdsConsentOnce } from '@/lib/ads/metaAds'
-import { markPreOnboardingDone } from '@/lib/storage/preOnboarding'
+import { getPendingPurchase, loadPendingPurchase } from '@/lib/paywall/pendingPurchase'
+import { hasSeenPreOnboardingThisLaunch, markPreOnboardingDone } from '@/lib/storage/preOnboarding'
 import { applyOnboardingDraft } from '@/lib/onboarding/applyDraft'
 import {
   emptyDraft,
@@ -82,6 +84,7 @@ import { VerdictStep } from '@/components/onboarding/flow/steps/Verdict'
 import { MontageStep, NotificationsStep } from '@/components/onboarding/flow/steps/Final'
 import { CompatStep } from '@/components/onboarding/flow/steps/Compat'
 import { GoalsCoverageStep } from '@/components/onboarding/flow/steps/GoalsCoverage'
+import { PaywallStep } from '@/components/onboarding/flow/steps/Paywall'
 import { CommitStep } from '@/components/onboarding/flow/steps/Commit'
 import { hasGoalBasis } from '@/lib/onboarding/goalsCoverage'
 import type { StepProps } from '@/components/onboarding/flow/types'
@@ -131,6 +134,7 @@ export const OnboardingFlow: FC<{ mode: FlowMode }> = ({ mode }) => {
       hasScannedProduct: Boolean(d.scanned),
       hasProductScore: typeof d.scanned?.score === 'number',
       hasGoalBasis: hasGoalBasis(d),
+      hasPaid: Boolean(d.purchased || getPendingPurchase()),
       hasConcerns: d.concerns.length > 0,
       hasAbandoned: Boolean(d.abandoned && d.abandoned !== 'aucun'),
     }),
@@ -158,22 +162,22 @@ export const OnboardingFlow: FC<{ mode: FlowMode }> = ({ mode }) => {
   useEffect(() => {
     let alive = true
     void (async () => {
-      const loaded = (await loadDraft()) ?? emptyDraft()
+      await loadPendingPurchase()
+      let loaded = (await loadDraft()) ?? emptyDraft()
       if (!alive) return
-      // Brouillon d'une version précédente arrêté sur l'ancien paywall invité
-      // (retiré le 10/11/2026) : le parcours est fini, on passe au compte, et
-      // le paywall s'affichera juste après l'inscription.
-      if (mode === 'guest' && !loaded.completed && loaded.step === 'paywall') {
-        saveDraft({ ...loaded, completed: true })
-        markPreOnboardingDone()
-        router.replace(ROUTES.AUTH.WELCOME)
-        return
-      }
-      if (mode === 'guest' && loaded.completed) {
-        // Réponses déjà données, compte pas encore créé : on reprend au compte.
-        markPreOnboardingDone()
-        router.replace(ROUTES.AUTH.WELCOME)
-        return
+      const paid = Boolean(loaded.purchased || getPendingPurchase())
+      const atEnd = loaded.completed || loaded.step === 'paywall'
+      if (mode === 'guest' && atEnd) {
+        // Payé, ou déjà parti se connecter pendant CE lancement (le retour de
+        // Google repasse par ici) : on reprend au compte.
+        if (paid || (loaded.completed && hasSeenPreOnboardingThisLaunch())) {
+          saveDraft({ ...loaded, completed: true, purchased: paid })
+          markPreOnboardingDone()
+          router.replace(ROUTES.AUTH.WELCOME)
+          return
+        }
+        // Parcours fini mais pas payé : on reprend au paywall.
+        loaded = { ...loaded, step: 'paywall' }
       }
       let d = { ...loaded, completed: false }
       if (mode === 'member' && !d.consent) {
@@ -241,6 +245,8 @@ export const OnboardingFlow: FC<{ mode: FlowMode }> = ({ mode }) => {
     if (!current) return false
     // Montage et score ne se rejouent pas en arrière.
     if (current === 'montage' || current === 'compat' || current === 'goalsCoverage' || current === 'commit') return true
+    // Paywall : le retour Android quitte l'app, il ne contourne rien.
+    if (current === 'paywall') return false
     const steps = visibleSteps(contextFor(draftRef.current))
     const target = previousStep(current, steps)
     if (!target) return false
@@ -274,6 +280,22 @@ export const OnboardingFlow: FC<{ mode: FlowMode }> = ({ mode }) => {
     // dessous) : retour Android avalé, geste retour iPhone qui ramenait ici,
     // animations qui tournaient dessous. Le retour de la connexion y revient.
     router.replace(ROUTES.AUTH.SIGN_IN)
+  }
+
+  // Plein écran : le paywall gère lui-même la barre d'état (en-tête sombre).
+  if (step === 'paywall') {
+    return (
+      <PaywallStep
+        {...props}
+        onPaid={() => void finish()}
+        onSignIn={() => {
+          const done = { ...draftRef.current, completed: true }
+          draftRef.current = done
+          saveDraft(done)
+          signIn()
+        }}
+      />
+    )
   }
 
   const renderStep = () => {

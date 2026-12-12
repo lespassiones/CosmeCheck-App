@@ -7,7 +7,7 @@ import Purchases, {
 import { NativeModules, Platform } from 'react-native'
 
 import { isUserCancelled } from '@/lib/paywall/purchaseError'
-import { setStoreEntitled } from '@/lib/revenucat/entitlementStore'
+import { isStoreEntitled, setStoreEntitled } from '@/lib/revenucat/entitlementStore'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Configuration du SDK (revu le 07/09/2026)
@@ -221,6 +221,29 @@ export async function loginUser(userId: string): Promise<void> {
     setStoreEntitled(isPremium(customerInfo))
   } catch (err) {
     console.warn('[RevenueCat] login failed:', err)
+  }
+}
+
+/**
+ * Rattache à CE compte l'achat fait sur l'appareil, et dit s'il donne accès.
+ *
+ * Compte neuf : `logIn` fusionne l'identifiant anonyme, l'achat suit. Compte
+ * déjà connu de RevenueCat : il ne fusionne pas toujours, l'achat reste alors
+ * sur l'anonyme ; `syncPurchases` renvoie le reçu du magasin et le transfère.
+ * Contrairement à « Restaurer », n'affiche jamais de fenêtre de connexion.
+ */
+export async function attachPurchasesTo(userId: string): Promise<boolean> {
+  try {
+    if (!(await ensureConfigured())) return isStoreEntitled()
+    if ((await Purchases.getAppUserID()) !== userId) await Purchases.logIn(userId)
+    await Purchases.invalidateCustomerInfoCache()
+    let info = await Purchases.getCustomerInfo()
+    if (!isPremium(info)) info = (await Purchases.syncPurchasesForResult()).customerInfo
+    setStoreEntitled(isPremium(info))
+    return isPremium(info)
+  } catch (err) {
+    noteStoreError('attachPurchasesTo', err)
+    return isStoreEntitled()
   }
 }
 

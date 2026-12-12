@@ -2,6 +2,7 @@ import { serve } from 'https://deno.land/std@0.208.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 
 import { decideRevenueCatAction, type RcEventInput } from './decide.ts'
+import { decideFromSubscriber, fetchSubscriber } from '../_shared/rcSubscriber.ts'
 
 const supabaseUrl = Deno.env.get('SUPABASE_URL') || ''
 const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || ''
@@ -41,7 +42,43 @@ interface RevenueCatEvent {
     product_id?: string | null
     product_identifier?: string | null
     store?: string | null
+    transferred_from?: string[] | null
+    transferred_to?: string[] | null
   }
+}
+
+/**
+ * Un abonnement change de compte (restauration, ou achat fait avant de se
+ * connecter à un compte déjà connu). Un abonnement = UN compte Premium : celui
+ * qui le reçoit l'obtient, celui qui le perd redevient gratuit. RevenueCat fait
+ * foi pour chacun. Un Premium offert à la main (sans date de fin) n'est jamais
+ * retiré. Lève en cas d'échec : RevenueCat renverra l'événement.
+ */
+async function handleTransfer(event: RevenueCatEvent['event']): Promise<string[]> {
+  const secret = Deno.env.get('REVENUECAT_SECRET_API_KEY') || ''
+  if (!secret) throw new Error('REVENUECAT_SECRET_API_KEY absente')
+  const db = createClient(supabaseUrl, supabaseServiceKey)
+  const ids = [...new Set([...(event.transferred_to ?? []), ...(event.transferred_from ?? [])])]
+  const done: string[] = []
+  for (const id of ids.filter((i) => UUID_RE.test(i))) {
+    const profiles = () => db.schema('cosme_check').from('user_profiles')
+    const { data: row, error } = await profiles().select('tier, current_period_end').eq('id', id).maybeSingle()
+    if (error) throw error
+    if (!row) continue
+    const d = decideFromSubscriber(await fetchSubscriber(id, secret), Date.now())
+    if (d.reason === 'bac_a_sable') continue
+    const lost = !d.active && row.tier === 'premium' && row.current_period_end !== null
+    if (!d.active && !lost) continue
+    const tier = d.active ? 'premium' : 'free'
+    const { error: e1 } = await db.rpc('cosme_check_update_tier_with_credits', { p_user_id: id, p_new_tier: tier })
+    if (e1) throw e1
+    const { error: e2 } = await profiles()
+      .update(d.patch ?? { subscription_status: 'transferred', current_period_end: null, trial_end: null })
+      .eq('id', id)
+    if (e2) throw e2
+    done.push(`${id}:${tier}`)
+  }
+  return done
 }
 
 /**
@@ -101,6 +138,14 @@ serve(async (req) => {
     }
 
     const eventType = rc.type
+    if (eventType === 'TRANSFER') {
+      const done = await handleTransfer(rc)
+      console.log(`[RevenueCat Webhook] TRANSFER : ${done.join(', ') || 'rien à changer'}`)
+      return new Response(JSON.stringify({ ok: true, event: eventType, done }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    }
     const userId = resolveUserId(rc)
 
     console.log(

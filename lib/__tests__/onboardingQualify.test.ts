@@ -46,9 +46,9 @@ describe('écrans conditionnels', () => {
     expect(s[s.indexOf('abandoned') + 1]).toBe('price')
     expect(s[s.indexOf('price') + 1]).toBe('plan')
   })
-  it("l'engagement est toujours le dernier écran, même sans scan", () => {
+  it("l'engagement est toujours le dernier écran avant le paywall, même sans scan", () => {
     const s = visibleSteps({ ...guest, hasScannedProduct: false })
-    expect(s[s.length - 1]).toBe('commit')
+    expect(s.slice(-2)).toEqual(['commit', 'paywall'])
   })
 })
 

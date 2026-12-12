@@ -33,6 +33,7 @@ import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { useAuth } from '@/hooks/useAuth'
 import { useProfile } from '@/hooks/useProfile'
 import { isReviewReplayAccount } from '@/lib/auth/reviewReplay'
+import { getPendingPurchase, subscribePendingPurchase } from '@/lib/paywall/pendingPurchase'
 import { isHardPaywallLocked } from '@/lib/paywall/hardPaywall'
 import { isStoreEntitled, subscribeStoreEntitlement } from '@/lib/revenucat/entitlementStore'
 import { supabase } from '@/lib/supabase/client'
@@ -56,7 +57,9 @@ const OffreScreen: FC = () => {
   }
   const { user, signOut } = useAuth()
   const { profile, updateProfile } = useProfile()
-  const storeEntitled = useSyncExternalStore(subscribeStoreEntitlement, isStoreEntitled, isStoreEntitled)
+  const inStore = useSyncExternalStore(subscribeStoreEntitlement, isStoreEntitled, isStoreEntitled)
+  const pendingPurchase = useSyncExternalStore(subscribePendingPurchase, getPendingPurchase, getPendingPurchase)
+  const storeEntitled = inStore || pendingPurchase !== null
   const isPremium = !buying && (profile?.tier === 'premium' || storeEntitled)
   const locked =
     !!profile &&

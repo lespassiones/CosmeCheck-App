@@ -49,11 +49,11 @@ const WelcomeScreen: FC = () => {
             />
           </Animated.View>
           <Text style={styles.title} accessibilityRole="header">
-            {hasCard ? 'On garde tout ça ?' : 'Bienvenue sur CosmeCheck'}
+            {purchased ? 'Ton abonnement est actif' : hasCard ? 'On garde tout ça ?' : 'Bienvenue sur CosmeCheck'}
           </Text>
           <Text style={styles.subtitle}>
             {purchased
-              ? `Ton abonnement Premium est activé${name ? `, ${name}` : ''}. Crée ton compte pour le garder avec ta carte de peau.`
+              ? `Dernière étape${name ? `, ${name}` : ''} : crée ton compte. Ton abonnement et ta carte de peau y sont rattachés automatiquement.`
               : hasCard
                 ? `Ta carte de peau t'attend${name ? `, ${name}` : ''}.`
                 : 'Connecte-toi pour retrouver tes analyses et ta routine.'}

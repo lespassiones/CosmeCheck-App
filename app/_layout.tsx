@@ -32,6 +32,12 @@ import {
 
 import { colors } from '@/constants/colors'
 import { ROUTES } from '@/constants/routes'
+import { PurchaseLinker } from '@/components/paywall/PurchaseLinker'
+import {
+  getPendingPurchase,
+  isPendingPurchaseReady,
+  subscribePendingPurchase,
+} from '@/lib/paywall/pendingPurchase'
 import { isHardPaywallLocked } from '@/lib/paywall/hardPaywall'
 import { isStoreEntitled, subscribeStoreEntitlement } from '@/lib/revenucat/entitlementStore'
 import { resolveAuthRoute } from '@/lib/navigation/authRoute'
@@ -183,9 +189,22 @@ function AuthGuard() {
     isStoreEntitled,
     isStoreEntitled,
   )
+  // Achat fait avant le compte, pas encore confirmé par le serveur : la personne
+  // a PAYÉ, elle ne revoit jamais le paywall.
+  const pendingPurchase = useSyncExternalStore(
+    subscribePendingPurchase,
+    getPendingPurchase,
+    getPendingPurchase,
+  )
+  const purchaseReady = useSyncExternalStore(
+    subscribePendingPurchase,
+    isPendingPurchaseReady,
+    isPendingPurchaseReady,
+  )
   // Décidé seulement quand le profil est lu : sans `tier`, on ne sait pas.
   const hardPaywallLocked =
     isAuthenticated &&
+    purchaseReady &&
     !profileLoading &&
     !profileUnavailable &&
     !!profile &&
@@ -193,7 +212,7 @@ function AuthGuard() {
       preferences: profile.preferences,
       userCreatedAt: user?.created_at ?? null,
       tier: profile.tier,
-      storeEntitled,
+      storeEntitled: storeEntitled || pendingPurchase !== null,
     })
 
   // Les deux drapeaux MÉMOIRE que ce garde consulte. Ils étaient lus dans
@@ -461,6 +480,7 @@ export default function RootLayout() {
             <BackgroundPollers />
             <OnboardingDraftFlusher />
             <RevenueCatInit />
+            <PurchaseLinker />
             <NotificationsInit />
             <AuthGuard />
             <RootNavigator />

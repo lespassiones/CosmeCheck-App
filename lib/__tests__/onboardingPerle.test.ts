@@ -68,18 +68,19 @@ function draft(patch: Partial<OnboardingDraft> = {}): OnboardingDraft {
 const NOW = '2026-09-28T10:05:00.000Z'
 
 describe('étapes visibles', () => {
-  it('parcours invité complet : accroche, consentement, questions, scan, montage (paywall après le compte)', () => {
+  it('parcours invité complet : accroche, consentement, questions, scan, montage, paywall avant le compte', () => {
     const steps = visibleSteps({ ...guest, consentGranted: true, hasScannedProduct: true, hasProductScore: true, hasGoalBasis: true, hasConcerns: true, hasAbandoned: true })
     expect(steps[0]).toBe('hook1')
     expect(steps).toContain('consent')
     expect(steps).toContain('bodySkin')
     expect(steps).toContain('goals')
-    // Score de compatibilité juste après le montage ; le paywall vient APRÈS
-    // l'inscription, par /offre (10/11/2026), plus dans le parcours.
+    // Score de compatibilité juste après le montage ; paywall sans sortie en
+    // dernier, AVANT le compte (12/12/2026).
     // Engagement en dernier, juste avant le compte (12/12/2026).
-    expect(steps.slice(-4)).toEqual(['montage', 'compat', 'goalsCoverage', 'commit'])
-    expect(steps).not.toContain('paywall')
-    expect(steps).toEqual(STEP_ORDER.filter((s) => s !== 'paywall'))
+    expect(steps.slice(-5)).toEqual(['montage', 'compat', 'goalsCoverage', 'commit', 'paywall'])
+    expect(steps).toEqual([...STEP_ORDER])
+    // Déjà payé sur cet appareil : on ne redemande pas.
+    expect(visibleSteps({ ...guest, consentGranted: true, hasPaid: true })).not.toContain('paywall')
   })
 
   it("le score de compatibilité n'apparaît qu'avec un produit noté", () => {
@@ -138,7 +139,8 @@ describe('étapes visibles', () => {
     expect(previousStep('hook2', steps)).toBe('hook1')
     expect(previousStep('hook1', steps)).toBeNull()
     expect(nextStep('montage', steps)).toBe('commit')
-    expect(nextStep('commit', steps)).toBeNull()
+    expect(nextStep('commit', steps)).toBe('paywall')
+    expect(nextStep('paywall', steps)).toBeNull()
   })
 })
 

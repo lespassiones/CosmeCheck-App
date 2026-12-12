@@ -12,6 +12,7 @@ import Purchases, { type CustomerInfo } from 'react-native-purchases'
 import { useQueryClient } from '@tanstack/react-query'
 
 import { classifyPurchaseError, purchaseErrorMessage } from '@/lib/paywall/purchaseError'
+import { markPurchaseToLink } from '@/lib/paywall/pendingPurchase'
 import { setStoreEntitled } from '@/lib/revenucat/entitlementStore'
 
 export function useRestorePurchases(storeName: string) {
@@ -32,6 +33,7 @@ export function useRestorePurchases(storeName: string) {
         )
         return info
       }
+      await markPurchaseToLink()
       void queryClient.invalidateQueries({ queryKey: ['profile'] })
       void queryClient.invalidateQueries({ queryKey: ['credits'] })
       Alert.alert('Achats restaurés', 'Ton abonnement Premium est de nouveau actif.')

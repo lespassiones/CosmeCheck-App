@@ -6,6 +6,11 @@
  *     alors qu'un parcours invité est terminé ;
  *   - la fin du parcours en mode `member` (déjà connecté).
  *
+ * ⚠️ Une lecture du profil est presque toujours EN VOL à cet instant (`useProfile`
+ * vient de voir la session). Elle rapporte l'état d'avant : arrivée après nous,
+ * elle effaçait `onboardingShown` du cache et le questionnaire recommençait
+ * (12/12/2026, `onboardingFlushRace.test.ts`). D'où les `cancelQueries`.
+ *
  * Le cache React Query du profil est mis à jour de façon OPTIMISTE et
  * SYNCHRONE avant l'écriture réseau : l'AuthGuard voit `onboardingShown` dans
  * le même tick et enchaîne vers le paywall sans renvoyer au questionnaire.
@@ -24,12 +29,7 @@ function asPrefs(p: unknown): Record<string, unknown> {
   return p && typeof p === 'object' && !Array.isArray(p) ? (p as Record<string, unknown>) : {}
 }
 
-async function readProfile(
-  userId: string,
-  queryClient: QueryClient,
-): Promise<UserProfileRow | null> {
-  const cached = queryClient.getQueryData<UserProfileRow | null>(['profile', userId])
-  if (cached) return cached
+async function readProfile(userId: string): Promise<UserProfileRow | null> {
   const { data, error } = await db()
     .from('user_profiles')
     .select('*')
@@ -47,7 +47,7 @@ export async function applyOnboardingDraft(params: {
   queryClient: QueryClient
 }): Promise<void> {
   const { userId, draft, queryClient } = params
-  const row = await readProfile(userId, queryClient)
+  const row = await readProfile(userId)
   const next = buildOnboardingPreferences(
     asPrefs(row?.preferences),
     draft,
@@ -56,18 +56,21 @@ export async function applyOnboardingDraft(params: {
   const firstName = draft.firstName?.trim() || null
   const nextPreferences = next as UserProfileRow['preferences']
 
+  await queryClient.cancelQueries({ queryKey: ['profile', userId] })
   const previous = queryClient.getQueryData<UserProfileRow | null>(['profile', userId])
   queryClient.setQueryData<UserProfileRow | null>(['profile', userId], (old) =>
-    old
-      ? { ...old, preferences: nextPreferences, first_name: firstName ?? old.first_name }
+    old || row
+      ? ({ ...row, ...old, preferences: nextPreferences, first_name: firstName ?? old?.first_name ?? row?.first_name ?? null } as UserProfileRow)
       : ({ id: userId, preferences: nextPreferences, first_name: firstName } as UserProfileRow),
   )
 
   const payload: Record<string, unknown> = { id: userId, preferences: next }
   if (firstName) payload.first_name = firstName
-  const { error } = await db()
+  const { data: saved, error } = await db()
     .from('user_profiles')
     .upsert(payload as never)
+    .select('*')
+    .single()
   if (error) {
     // Écriture ratée : on retire l'optimisme. Sinon le cache disait « parcours
     // fait » et le serveur non, et la relecture suivante du profil renvoyait la
@@ -77,6 +80,11 @@ export async function applyOnboardingDraft(params: {
     else void queryClient.invalidateQueries({ queryKey: ['profile', userId] })
     throw error
   }
+
+  // Une relecture partie PENDANT l'écriture ne compte pas : la ligne enregistrée
+  // fait foi, et elle est en cache avant que le brouillon ne s'efface.
+  await queryClient.cancelQueries({ queryKey: ['profile', userId] })
+  if (saved) queryClient.setQueryData<UserProfileRow | null>(['profile', userId], saved as UserProfileRow)
 
   // Effets de bord best-effort : aucun ne doit faire échouer la fin du parcours.
   if (draft.notifications === 'granted') void registerPushToken().catch(() => {})

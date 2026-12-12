@@ -433,6 +433,8 @@ export interface PaywallPerson {
   concerns: readonly SkinConcern[]
   goals: readonly ProfileGoal[]
   restrictionFamilies: readonly string[]
+  /** Trace du parcours, même forme que `preferences.onboarding`. */
+  onboarding?: unknown
 }
 
 interface Props {
@@ -440,18 +442,20 @@ interface Props {
   /**
    * « Plus tard ». ABSENT = hard paywall (12/12/2026, `lib/paywall/hardPaywall`) :
    * aucune sortie sans payer, pas de tableau Gratuit / Premium (il n'y a pas de
-   * formule gratuite pour ces comptes), et `account` doit être fourni.
+   * formule gratuite pour ces comptes), et `account` ou `onSignIn` est fourni.
    */
   onLater?: () => void
   /** Hard paywall : déconnexion et suppression du compte (Apple 5.1.1 v). */
   account?: { onSignOut: () => void; onDelete: () => void }
+  /** Paywall du parcours, avant le compte : « J'ai déjà un compte ». */
+  onSignIn?: () => void
   /** Réponses du parcours invité ; absent = lire le profil enregistré. */
   person?: PaywallPerson
   /** Rendu dans le parcours, qui gère déjà la zone sûre du haut. */
   embedded?: boolean
 }
 
-export const OnboardingPaywall: FC<Props> = ({ checkout, onLater, account, person, embedded = false }) => {
+export const OnboardingPaywall: FC<Props> = ({ checkout, onLater, account, onSignIn, person, embedded = false }) => {
   const hard = !onLater
   // Petit écran (iPhone SE) : le pied fixe prenait 60 % de la hauteur et cachait
   // « Ton diagnostic ». Formules resserrées, prix et durée restent lisibles.
@@ -503,7 +507,7 @@ export const OnboardingPaywall: FC<Props> = ({ checkout, onLater, account, perso
   const prefs = profile.profile?.preferences as unknown as Record<string, unknown> | null | undefined
   const diag = hard
     ? buildPaywallDiagnostic({
-        onboarding: person ? null : prefs?.onboarding,
+        onboarding: person ? person.onboarding : prefs?.onboarding,
         yearlyPerDay: isFallbackPrice ? null : labels.yearlyPerDay,
         yearlyPrice: isFallbackPrice ? null : labels.yearlyPrice,
         fallbackGoals: promise.pills,
@@ -687,6 +691,13 @@ export const OnboardingPaywall: FC<Props> = ({ checkout, onLater, account, perso
               Restaurer mes achats
             </Text>
           </Text>
+          {onSignIn ? (
+            <Text style={styles.links}>
+              <Text style={styles.link} onPress={onSignIn} accessibilityRole="link">
+                J'ai déjà un compte
+              </Text>
+            </Text>
+          ) : null}
           {account ? (
             <Text style={styles.links} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
               <Text style={styles.link} onPress={account.onSignOut} accessibilityRole="button">

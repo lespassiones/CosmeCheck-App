@@ -3,10 +3,9 @@
  *
  * Deux modes partagent le même parcours :
  *   - `guest`  : personne non connectée. Le parcours commence par l'accroche,
- *     se termine par le montage, puis l'écran de compte (/(auth)/welcome)
- *     enregistre les réponses. Le paywall (/offre) s'affiche JUSTE APRÈS
- *     l'inscription (demande de Brian du 10/11/2026) : l'achat est rattaché au
- *     bon compte dès le départ.
+ *     se termine par l'engagement puis le paywall sans sortie (12/12/2026) ;
+ *     une fois payé, l'écran de compte (/(auth)/welcome) enregistre les
+ *     réponses et l'abonnement est rattaché au compte (PurchaseLinker).
  *   - `member` : personne déjà connectée qui n'a pas de profil (ancien compte,
  *     compte de démonstration Apple rejoué). Pas d'accroche, pas de prénom si
  *     on l'a déjà, et les réponses sont écrites directement à la fin.
@@ -88,9 +87,8 @@ export const STEP_ORDER: readonly StepId[] = [
   // Engagement et transparence sur l'abonnement, dernier écran avant le compte
   // (12/12/2026, hard paywall juste après l'inscription).
   'commit',
-  // Ancien paywall invité, AVANT le compte (28/09/2026). Retiré du parcours le
-  // 10/11/2026 : le paywall vient désormais juste APRÈS l'inscription, par
-  // /offre. L'identifiant reste pour relire un brouillon enregistré dessus.
+  // Paywall sans sortie, AVANT le compte (demande de Brian du 12/12/2026) : on
+  // paie, on se connecte, et l'abonnement est rattaché au compte ouvert.
   'paywall',
 ]
 
@@ -141,6 +139,8 @@ export interface StepContext {
   hasGoalBasis?: boolean
   /** Au moins un souci coché (écrans « depuis quand » et « déjà essayé »). */
   hasConcerns?: boolean
+  /** Abonnement pris sur cet appareil, en attente d'un compte. */
+  hasPaid?: boolean
   /** Au moins un produit arrêté cette année (écran du prix). */
   hasAbandoned?: boolean
 }
@@ -154,9 +154,9 @@ export function visibleSteps(ctx: StepContext): StepId[] {
     if (id === 'verdict' && !ctx.hasScannedProduct) return false
     if (id === 'compat' && (!ctx.hasScannedProduct || !ctx.hasProductScore)) return false
     if (id === 'goalsCoverage' && (!ctx.hasScannedProduct || !ctx.hasGoalBasis)) return false
-    // Le paywall n'est plus une étape du parcours : il vient après le compte,
-    // via /offre (AuthGuard), dans les deux modes (10/11/2026).
-    if (id === 'paywall') return false
+    // Paywall AVANT le compte pour un invité (12/12/2026), sauf s'il a déjà
+    // payé. Déjà connecté : il vient ensuite, via /offre (AuthGuard).
+    if (id === 'paywall') return ctx.mode === 'guest' && !ctx.hasPaid
     if ((id === 'since' || id === 'tried') && !ctx.hasConcerns) return false
     if (id === 'price' && !ctx.hasAbandoned) return false
     return true

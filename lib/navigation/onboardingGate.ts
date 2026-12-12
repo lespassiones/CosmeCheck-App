@@ -53,6 +53,11 @@ export interface OnboardingGateInput {
   profileUnavailable: boolean
   onboardingShown: boolean
   paywallShown: boolean
+  /**
+   * Les réponses du parcours invité s'écrivent : le profil lu est celui d'avant.
+   * Sans ça, le retour de Google (lien profond sur `/`) montait le questionnaire.
+   */
+  draftPending?: boolean
   /** Le plafond d'attente du composant est atteint : il faut trancher. */
   waitedTooLong: boolean
 }
@@ -67,6 +72,7 @@ export function resolveOnboardingGate(
     profileUnavailable,
     onboardingShown,
     paywallShown,
+    draftPending = false,
     waitedTooLong,
   } = input
 
@@ -91,6 +97,7 @@ export function resolveOnboardingGate(
   // 5. Profil en vol → on patiente. Surtout pas le questionnaire : on ne sait
   //    pas encore s'il y a quelque chose à remplir.
   if (profileLoading) return 'loader'
+  if (draftPending && !onboardingShown && !waitedTooLong) return 'loader'
 
   // 6. Onboarding déjà terminé → destination immédiate, décidée ICI.
   //

@@ -25,8 +25,18 @@ import { colors } from '@/constants/colors'
 import { fontFamilies } from '@/constants/typography'
 import { ROUTES } from '@/constants/routes'
 import { SignInForm } from '@/components/auth/SignInForm'
+import { resetPreOnboarding } from '@/lib/storage/preOnboarding'
 import { ProviderButtons } from '@/components/auth/AuthProviders'
 import { FLOW_MAX_WIDTH } from '@/components/onboarding/flow/ui'
+
+/**
+ * Retour au parcours. Le drapeau retombe d'abord : le parcours rouvre alors là
+ * où la personne en était (paywall compris), au lieu de filer vers le compte.
+ */
+function backToFlow(): void {
+  resetPreOnboarding()
+  router.replace(ROUTES.PREONBOARDING.INDEX)
+}
 
 const SignInScreen: FC = () => {
   const insets = useSafeAreaInsets()
@@ -37,7 +47,7 @@ const SignInScreen: FC = () => {
   useAndroidBack(
     useCallback(() => {
       if (router.canGoBack()) return false
-      router.replace(ROUTES.PREONBOARDING.INDEX)
+      backToFlow()
       return true
     }, []),
   )
@@ -58,7 +68,7 @@ const SignInScreen: FC = () => {
             hitSlop={8}
             // Sans écran dessous (ouverte par replace depuis les accroches du
             // parcours invité) : retour aux accroches, pas à « On garde tout ça ? ».
-            onPress={() => (router.canGoBack() ? router.back() : router.replace(ROUTES.PREONBOARDING.INDEX))}
+            onPress={() => (router.canGoBack() ? router.back() : backToFlow())}
             accessibilityRole="button"
             accessibilityLabel="Retour"
             style={styles.back}

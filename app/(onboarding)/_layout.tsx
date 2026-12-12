@@ -34,7 +34,7 @@
  * components/onboarding/flow/OnboardingFlow.tsx (index.tsx, mode « member »).
  */
 
-import { useEffect, useState, type FC } from 'react'
+import { useEffect, useState, useSyncExternalStore, type FC } from 'react'
 import { ActivityIndicator, StyleSheet, View } from 'react-native'
 import { Redirect, Stack, router } from 'expo-router'
 
@@ -42,6 +42,7 @@ import { useAuth } from '@/hooks/useAuth'
 import { useProfile } from '@/hooks/useProfile'
 import { colors } from '@/constants/colors'
 import { ROUTES } from '@/constants/routes'
+import { isDraftPendingFlush, subscribeDraft } from '@/lib/onboarding/draft'
 import { resolveOnboardingGate } from '@/lib/navigation/onboardingGate'
 
 /**
@@ -84,6 +85,8 @@ const OnboardingLayout: FC = () => {
     isLoading: profileLoading,
   } = useProfile()
 
+  const draftPending = useSyncExternalStore(subscribeDraft, isDraftPendingFlush, isDraftPendingFlush)
+
   const [waitedTooLong, setWaitedTooLong] = useState(false)
   useEffect(() => {
     const t = setTimeout(() => setWaitedTooLong(true), LOADER_MAX_MS)
@@ -97,6 +100,7 @@ const OnboardingLayout: FC = () => {
     profileUnavailable,
     onboardingShown,
     paywallShown,
+    draftPending,
     waitedTooLong,
   })
 
