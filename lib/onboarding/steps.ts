@@ -26,12 +26,15 @@ export type StepId =
   | 'skinReveal'
   | 'bodySkin'
   | 'concerns'
+  | 'since'
+  | 'tried'
   | 'truth'
   | 'goals'
   | 'restrictions'
   | 'volume'
   | 'projection'
   | 'abandoned'
+  | 'price'
   | 'plan'
   | 'scan'
   | 'verdict'
@@ -40,6 +43,7 @@ export type StepId =
   | 'montage'
   | 'compat'
   | 'goalsCoverage'
+  | 'commit'
   | 'paywall'
 
 export type FlowMode = 'guest' | 'member'
@@ -55,12 +59,19 @@ export const STEP_ORDER: readonly StepId[] = [
   'skinReveal',
   'bodySkin',
   'concerns',
+  // Qualification (12/12/2026) : depuis quand, et ce qui a déjà été essayé,
+  // juste avant « La vérité ». Seulement s'il y a un souci.
+  'since',
+  'tried',
   'truth',
   'goals',
   'restrictions',
   'volume',
   'projection',
   'abandoned',
+  // Prix d'un soin (12/12/2026) : les euros perdus, repris au plan et au
+  // paywall. Seulement si un produit a été arrêté.
+  'price',
   'plan',
   'scan',
   'verdict',
@@ -74,6 +85,9 @@ export const STEP_ORDER: readonly StepId[] = [
   // Couverture des objectifs par ce produit, puis le paywall : le bouton de
   // cet écran est l'élan vers l'abonnement (demande du 24/10/2026).
   'goalsCoverage',
+  // Engagement et transparence sur l'abonnement, dernier écran avant le compte
+  // (12/12/2026, hard paywall juste après l'inscription).
+  'commit',
   // Ancien paywall invité, AVANT le compte (28/09/2026). Retiré du parcours le
   // 10/11/2026 : le paywall vient désormais juste APRÈS l'inscription, par
   // /offre. L'identifiant reste pour relire un brouillon enregistré dessus.
@@ -94,6 +108,8 @@ export const HEALTH_STEPS: ReadonlySet<StepId> = new Set<StepId>([
   'restrictions',
   'hair',
   'goalsCoverage',
+  'since',
+  'tried',
 ])
 
 /** Écrans plein cadre, sans en-tête ni barre de progression. */
@@ -105,6 +121,7 @@ export const NO_CHROME: ReadonlySet<StepId> = new Set<StepId>([
   'montage',
   'compat',
   'goalsCoverage',
+  'commit',
   'paywall',
 ])
 
@@ -122,6 +139,10 @@ export interface StepContext {
   hasProductScore?: boolean
   /** Un objectif coché, ou un profil (peau, soucis, cheveux) dont on peut en tirer. */
   hasGoalBasis?: boolean
+  /** Au moins un souci coché (écrans « depuis quand » et « déjà essayé »). */
+  hasConcerns?: boolean
+  /** Au moins un produit arrêté cette année (écran du prix). */
+  hasAbandoned?: boolean
 }
 
 export function visibleSteps(ctx: StepContext): StepId[] {
@@ -136,6 +157,8 @@ export function visibleSteps(ctx: StepContext): StepId[] {
     // Le paywall n'est plus une étape du parcours : il vient après le compte,
     // via /offre (AuthGuard), dans les deux modes (10/11/2026).
     if (id === 'paywall') return false
+    if ((id === 'since' || id === 'tried') && !ctx.hasConcerns) return false
+    if (id === 'price' && !ctx.hasAbandoned) return false
     return true
   })
 }

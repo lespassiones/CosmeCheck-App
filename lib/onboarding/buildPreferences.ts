@@ -36,6 +36,7 @@ function joinPrecision(...parts: (string | null | undefined)[]): string | undefi
   return text ? text.slice(0, PRECISION_MAX) : undefined
 }
 import type { OnboardingDraft } from '@/lib/onboarding/draft'
+import { wastedEuros } from '@/lib/onboarding/qualify'
 
 export const ONBOARDING_CONSENT_VERSION = 1
 
@@ -125,6 +126,23 @@ export function buildOnboardingPreferences(
     productsPerDay: d.productsPerDay ?? null,
     abandoned: d.abandoned ?? null,
     painAck: d.painAck ?? null,
+    // Qualification et récapitulatif du paywall (12/12/2026). `since` et
+    // `tried` parlent du souci de peau : écrits seulement avec consentement.
+    pains: [...(d.pains ?? [])],
+    productPrice: d.productPrice ?? null,
+    wastedEuros: wastedEuros(d.abandoned, d.productPrice),
+    since: granted ? (d.since ?? null) : null,
+    tried: granted ? [...(d.tried ?? [])] : [],
+    committed: d.committed === true,
+    scannedProduct: d.scanned
+      ? {
+          brand: d.scanned.brand,
+          name: d.scanned.name,
+          compatScore: d.compatSummary?.score ?? null,
+          compatLabel: d.compatSummary?.label ?? null,
+          watch: d.compatSummary?.watch ?? 0,
+        }
+      : null,
     scannedEan: d.scanned?.ean ?? null,
     purchasedBeforeAccount: d.purchased === true,
     consent: granted ? 'granted' : d.consent ? 'refused' : 'unknown',

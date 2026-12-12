@@ -9,7 +9,7 @@ import {
 } from '@/lib/paywall/hardPaywall'
 import { resolveAuthRoute, type AuthRouteInput } from '@/lib/navigation/authRoute'
 
-const NEW = '2026-12-14T10:00:00.000Z'
+const NEW = '2026-12-12T10:00:00.000Z'
 const OLD = '2026-11-20T10:00:00.000Z'
 
 describe('isHardPaywallLocked', () => {

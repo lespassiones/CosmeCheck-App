@@ -69,6 +69,9 @@ import {
   MotivationStep,
   NameStep,
   PainStep,
+  PriceStep,
+  SinceStep,
+  TriedStep,
   RestrictionsStep,
   SkinTestStep,
   VolumeStep,
@@ -79,6 +82,7 @@ import { VerdictStep } from '@/components/onboarding/flow/steps/Verdict'
 import { MontageStep, NotificationsStep } from '@/components/onboarding/flow/steps/Final'
 import { CompatStep } from '@/components/onboarding/flow/steps/Compat'
 import { GoalsCoverageStep } from '@/components/onboarding/flow/steps/GoalsCoverage'
+import { CommitStep } from '@/components/onboarding/flow/steps/Commit'
 import { hasGoalBasis } from '@/lib/onboarding/goalsCoverage'
 import type { StepProps } from '@/components/onboarding/flow/types'
 
@@ -127,6 +131,8 @@ export const OnboardingFlow: FC<{ mode: FlowMode }> = ({ mode }) => {
       hasScannedProduct: Boolean(d.scanned),
       hasProductScore: typeof d.scanned?.score === 'number',
       hasGoalBasis: hasGoalBasis(d),
+      hasConcerns: d.concerns.length > 0,
+      hasAbandoned: Boolean(d.abandoned && d.abandoned !== 'aucun'),
     }),
     [mode, consentAlreadyGiven, knownName],
   )
@@ -234,7 +240,7 @@ export const OnboardingFlow: FC<{ mode: FlowMode }> = ({ mode }) => {
     const current = stepRef.current
     if (!current) return false
     // Montage et score ne se rejouent pas en arrière.
-    if (current === 'montage' || current === 'compat' || current === 'goalsCoverage') return true
+    if (current === 'montage' || current === 'compat' || current === 'goalsCoverage' || current === 'commit') return true
     const steps = visibleSteps(contextFor(draftRef.current))
     const target = previousStep(current, steps)
     if (!target) return false
@@ -299,6 +305,10 @@ export const OnboardingFlow: FC<{ mode: FlowMode }> = ({ mode }) => {
         return <BodySkinStep {...props} />
       case 'concerns':
         return <ConcernsStep {...props} />
+      case 'since':
+        return <SinceStep {...props} />
+      case 'tried':
+        return <TriedStep {...props} />
       case 'truth':
         return <TruthStep {...props} />
       case 'goals':
@@ -311,6 +321,8 @@ export const OnboardingFlow: FC<{ mode: FlowMode }> = ({ mode }) => {
         return <ProjectionStep {...props} />
       case 'abandoned':
         return <AbandonedStep {...props} />
+      case 'price':
+        return <PriceStep {...props} />
       case 'plan':
         return <PlanStep {...props} />
       case 'scan':
@@ -327,6 +339,8 @@ export const OnboardingFlow: FC<{ mode: FlowMode }> = ({ mode }) => {
         return <CompatStep {...props} />
       case 'goalsCoverage':
         return <GoalsCoverageStep {...props} />
+      case 'commit':
+        return <CommitStep {...props} />
       default:
         return null
     }

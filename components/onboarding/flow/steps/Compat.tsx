@@ -2,16 +2,26 @@
  * « Ton score de compatibilité » : après le montage, juste avant le paywall.
  *
  * Le profil est complet (peau, soucis, objectifs, cheveux, ingrédients à
- * éviter) : on rend le produit scanné noté POUR la personne. L'anneau se
- * remplit et le chiffre compte, puis seuls les bons points arrivent un par un,
- * et Perle conclut sur ce qui fait CosmeCheck : un score personnel.
+ * éviter) : on rend le produit scanné noté POUR la personne. C'est le moment
+ * fort du parcours, raconté dans cet ordre :
+ *   1. l'anneau se remplit et le chiffre compte, le verdict tombe ;
+ *   2. « À surveiller pour toi » (12/12/2026) : ce qui fait baisser le score,
+ *      juste sous le verdict, pour que le chiffre s'explique d'un coup d'œil
+ *      et que le besoin se sente au moment où l'attention est la plus forte ;
+ *   3. « Ce qui va bien » : l'écran reste juste, pas alarmiste (une app qui ne
+ *      dit que du mal ne serait pas crue) ;
+ *   4. la promesse : je te trouve mieux.
+ * Chaque ligne cite un fait vérifié dans la liste du produit.
+ *
+ * Tout est monté dès l'arrivée (place réservée), puis entre à son heure : rien
+ * ne bouge pendant les entrées. Le score part dans le brouillon
+ * (`compatSummary`) pour le paywall.
  *
  * Calcul : `buildOnboardingCompat` (pur, testé), même moteur que l'app.
  */
 
-import { useEffect, useMemo, useState, type FC } from 'react'
+import { useEffect, useMemo, useRef, useState, type FC, type ReactNode } from 'react'
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
-import { Image } from 'expo-image'
 import { Ionicons } from '@expo/vector-icons'
 import Animated, { Easing, useAnimatedProps, useSharedValue, withDelay, withTiming } from 'react-native-reanimated'
 import Svg, { Circle } from 'react-native-svg'
@@ -21,9 +31,11 @@ import { fontFamilies } from '@/constants/typography'
 import { useCountUp } from '@/components/design/motion'
 import { haptic } from '@/lib/haptics'
 import { buildOnboardingCompat, type OnboardingCompat } from '@/lib/onboarding/compat'
+import { SKIN_TYPE_SHORT } from '@/lib/onboarding/content'
 import { matchIngredients } from '@/lib/onboarding/productLookup'
 import { prefetchGoalsCoverage } from '@/lib/onboarding/goalsCoverageFetch'
 import type { MatchedIngredient } from '@/lib/onboarding/verdict'
+import type { ScannedProduct } from '@/lib/onboarding/draft'
 import { RM, fade, fadeUp, softScaleIn } from '@/components/onboarding/flow/motion'
 import {
   Eyebrow,
@@ -45,21 +57,46 @@ const TONE: Record<OnboardingCompat['tone'], { fg: string; bg: string }> = {
   rouge: { fg: colors.rating.rouge.DEFAULT, bg: colors.rating.rouge.bg },
 }
 
+/** À surveiller : orange doux (pas de rouge partout) ; bons points : le vert unique. */
+const KIND = {
+  bad: { icon: 'alert' as const, fg: colors.rating.orange.DEFAULT, bg: colors.rating.orange.bg, title: colors.rating.orange.text },
+  good: { icon: 'checkmark' as const, fg: colors.rating.vert.DEFAULT, bg: colors.rating.vert.bg, title: colors.rating.vert.text },
+}
+type PointKind = keyof typeof KIND
+
 // Déroulé, en ms depuis l'arrivée sur l'écran.
-const PRODUCT_AT = 350
+const HERO_AT = 350
 const RING_AT = 650
 const FILL_MS = 1600
 const RING_DONE = RING_AT + FILL_MS
-const POINTS_AT = RING_DONE + 350
-const POINT_STEP = 160
+const LIST_AT = RING_DONE + 400
+/** Après le titre d'une liste, avant sa première ligne. */
+const HEAD_LEAD = 120
+/** Chaque point à surveiller a le temps d'être lu. */
+const BAD_STEP = 260
+const GOOD_STEP = 160
+const SECTION_PAUSE = 250
+
+function timeline(bad: number, good: number) {
+  const badAt = LIST_AT
+  const badEnd = bad > 0 ? badAt + HEAD_LEAD + bad * BAD_STEP : badAt
+  const goodAt = bad > 0 ? badEnd + SECTION_PAUSE : LIST_AT
+  const end = good > 0 ? goodAt + HEAD_LEAD + good * GOOD_STEP : bad > 0 ? badEnd : RING_DONE
+  return { badAt, goodAt, closingAt: end + 300 }
+}
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle)
 
 /** Anneau qui se remplit de 0 au score pendant que le chiffre compte. */
-const ScoreRing: FC<{ score: number; tone: OnboardingCompat['tone'] }> = ({ score, tone }) => {
+const ScoreRing: FC<{ score: number; label: string; tone: OnboardingCompat['tone']; heavy: boolean }> = ({
+  score,
+  label,
+  tone,
+  heavy,
+}) => {
   const fit = useFit()
-  const size = fitSize(172, fit)
-  const stroke = Math.max(10, fitSize(14, fit))
+  const size = fitSize(124, fit)
+  const stroke = Math.max(9, fitSize(11, fit))
   const r = (size - stroke) / 2
   const c = 2 * Math.PI * r
   const progress = useSharedValue(0)
@@ -69,17 +106,18 @@ const ScoreRing: FC<{ score: number; tone: OnboardingCompat['tone'] }> = ({ scor
       RING_AT,
       withTiming(score / 100, { duration: FILL_MS, easing: Easing.out(Easing.cubic), reduceMotion: RM }),
     )
-    const t = setTimeout(haptic.success, RING_DONE)
+    // Le chiffre tombe : un coup sourd s'il y a des choses à surveiller, une réussite sinon.
+    const t = setTimeout(heavy ? haptic.thud : haptic.success, RING_DONE)
     return () => clearTimeout(t)
-  }, [progress, score])
+  }, [progress, score, heavy])
   const arc = useAnimatedProps(() => ({ strokeDashoffset: c * (1 - progress.value) }))
-  const num = fitFont(50, fit)
+  const num = fitFont(40, fit)
   return (
     <Animated.View
       entering={softScaleIn(RING_AT - 150, 0.92, 420)}
       style={[styles.ring, { width: size, height: size }]}
       accessible
-      accessibilityLabel={`Score de compatibilité : ${score} sur 100`}
+      accessibilityLabel={`Score de compatibilité : ${score} sur 100, ${label}`}
     >
       <Svg width={size} height={size} style={styles.ringSvg}>
         <Circle cx={size / 2} cy={size / 2} r={r} stroke={colors.gray200} strokeWidth={stroke} fill="none" />
@@ -95,30 +133,104 @@ const ScoreRing: FC<{ score: number; tone: OnboardingCompat['tone'] }> = ({ scor
           animatedProps={arc}
         />
       </Svg>
-      <View style={styles.ringCenter}>
-        <Text style={[styles.ringNum, { fontSize: num, lineHeight: Math.round(num * 1.1) }]}>
-          {shown}
-          <Text style={[styles.ringPct, { fontSize: Math.round(num * 0.42) }]}> %</Text>
-        </Text>
-      </View>
+      <Text style={[styles.ringNum, { fontSize: num, lineHeight: Math.round(num * 1.12) }]}>
+        {shown}
+        <Text style={[styles.ringPct, { fontSize: Math.round(num * 0.42) }]}> %</Text>
+      </Text>
     </Animated.View>
   )
 }
 
-const GoodPoint: FC<{ text: string; delay: number }> = ({ text, delay }) => {
+/** La carte du verdict : l'anneau, le produit, le palier, et pour qui il est calculé. */
+const ScoreCard: FC<{ compat: OnboardingCompat; product: ScannedProduct; forWho: string }> = ({
+  compat,
+  product,
+  forWho,
+}) => {
   const fit = useFit()
-  const size = fitFont(15.5, fit)
+  const tone = TONE[compat.tone]
+  const name = fitFont(16, fit)
   return (
-    <Animated.View entering={fadeUp(delay, 12, 420)} style={[styles.point, { paddingVertical: fitSize(7, fit) }]}>
-      <View style={styles.pointDot}>
-        <Ionicons name="checkmark" size={14} color={colors.surface} />
+    <Animated.View
+      entering={fadeUp(HERO_AT, 12, 440)}
+      style={[styles.card, { padding: fitSize(16, fit), gap: fitSize(14, fit) }]}
+    >
+      <ScoreRing score={compat.score} label={compat.label} tone={compat.tone} heavy={compat.badPoints.length > 0} />
+      <View style={styles.cardSide}>
+        {product.brand ? (
+          <Text style={[styles.brand, { fontSize: fitFont(11.5, fit) }]} numberOfLines={1}>
+            {product.brand}
+          </Text>
+        ) : null}
+        <Text style={[styles.productName, { fontSize: name, lineHeight: Math.round(name * 1.25) }]} numberOfLines={2}>
+          {product.name}
+        </Text>
+        <Animated.View entering={fade(RING_DONE - 100, 400)} style={[styles.verdict, { marginTop: fitSize(10, fit) }]}>
+          {/* « Totalement compatible » sur un iPhone SE : le texte se réduit plutôt que de casser la pastille. */}
+          <View style={[styles.labelChip, { backgroundColor: tone.bg }]}>
+            <Text
+              style={[styles.labelText, { color: tone.fg, fontSize: fitFont(13.5, fit) }]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.75}
+            >
+              {compat.label}
+            </Text>
+          </View>
+          <Text style={[styles.forWho, { fontSize: fitFont(12.5, fit) }]} numberOfLines={2}>
+            {forWho}
+          </Text>
+        </Animated.View>
       </View>
-      <Text style={[styles.pointText, { fontSize: size, lineHeight: Math.round(size * 1.35) }]}>{text}</Text>
     </Animated.View>
   )
 }
 
-export const CompatStep: FC<StepProps> = ({ draft, next, firstName }) => {
+const SectionHead: FC<{ kind: PointKind; delay: number; children: string }> = ({ kind, delay, children }) => (
+  <Animated.View entering={fade(delay, 350)}>
+    <Eyebrow align="left" color={KIND[kind].title}>
+      {children}
+    </Eyebrow>
+  </Animated.View>
+)
+
+const PointRow: FC<{ text: string; kind: PointKind; delay: number; onShown?: () => void }> = ({
+  text,
+  kind,
+  delay,
+  onShown,
+}) => {
+  const fit = useFit()
+  const size = fitFont(15, fit)
+  const line = Math.round(size * 1.34)
+  const dot = Math.max(18, fitSize(22, fit))
+  const k = KIND[kind]
+  useEffect(() => {
+    if (!onShown) return
+    const t = setTimeout(onShown, delay + 150)
+    return () => clearTimeout(t)
+  }, [onShown, delay])
+  return (
+    <Animated.View entering={fadeUp(delay, 10, 400)} style={[styles.point, { paddingVertical: fitSize(6, fit) }]}>
+      <View
+        style={[
+          styles.pointDot,
+          { width: dot, height: dot, borderRadius: dot / 2, backgroundColor: k.bg, marginTop: Math.max(0, (line - dot) / 2) },
+        ]}
+      >
+        <Ionicons name={k.icon} size={Math.round(dot * 0.64)} color={k.fg} />
+      </View>
+      <Text style={[styles.pointText, { fontSize: size, lineHeight: line }]}>{text}</Text>
+    </Animated.View>
+  )
+}
+
+const Closing: FC<{ children: ReactNode }> = ({ children }) => {
+  const size = fitFont(15, useFit())
+  return <Text style={[styles.closing, { fontSize: size, lineHeight: Math.round(size * 1.45) }]}>{children}</Text>
+}
+
+export const CompatStep: FC<StepProps> = ({ draft, next, update, firstName }) => {
   const p = draft.scanned
   const [read, setRead] = useState<{ matches: MatchedIngredient[]; count: number; ok: boolean } | null>(null)
 
@@ -161,6 +273,14 @@ export const CompatStep: FC<StepProps> = ({ draft, next, firstName }) => {
     })
   }, [p, read, draft.skinTest, draft.restrictions, draft.restrictionIngredients, draft.skinSensitive, draft.goals, draft.consent?.granted])
 
+  // Le paywall reprend ce score : écrit une fois, dès qu'il est calculé.
+  const saved = useRef(false)
+  useEffect(() => {
+    if (!compat || saved.current) return
+    saved.current = true
+    update({ compatSummary: { score: compat.score, label: compat.label, watch: compat.badPoints.length } })
+  }, [compat, update])
+
   if (!p) return null
 
   if (!compat) {
@@ -175,9 +295,15 @@ export const CompatStep: FC<StepProps> = ({ draft, next, firstName }) => {
   }
 
   const who = firstName ? `, ${firstName}` : ''
-  const points = compat.goodPoints
-  const closingAt = POINTS_AT + points.length * POINT_STEP + 300
-  const tone = TONE[compat.tone]
+  const bad = compat.badPoints
+  const good = compat.goodPoints
+  const { badAt, goodAt, closingAt } = timeline(bad.length, good.length)
+  const skin = draft.skinTest && draft.skinTest !== 'inconnu' ? SKIN_TYPE_SHORT[draft.skinTest] : null
+  const forWho = !compat.personal
+    ? 'Sur sa composition seule'
+    : skin
+      ? `Pour ta peau ${skin}${draft.skinSensitive && draft.skinTest !== 'sensible' ? ' et sensible' : ''}`
+      : 'Pour ton profil'
 
   return (
     <StepLayout
@@ -186,7 +312,7 @@ export const CompatStep: FC<StepProps> = ({ draft, next, firstName }) => {
       footerDelay={closingAt + 500}
       footer={<PrimaryButton label="Continuer" onPress={next} />}
     >
-      <Gap h={14} />
+      <Gap h={12} />
       <RevealAt delay={0}>
         <PerleBubble>
           {compat.personal
@@ -194,92 +320,103 @@ export const CompatStep: FC<StepProps> = ({ draft, next, firstName }) => {
             : `Voilà le score de sa composition${who}.`}
         </PerleBubble>
       </RevealAt>
-      <Gap h={20} />
-      <Animated.View entering={fadeUp(PRODUCT_AT, 10, 400)} style={styles.product}>
-        {p.imageUrl ? (
-          <Image source={{ uri: p.imageUrl }} style={styles.productImage} contentFit="cover" cachePolicy="memory-disk" />
-        ) : null}
-        <View style={styles.productTexts}>
-          {p.brand ? (
-            <Text style={styles.productBrand} numberOfLines={1}>
-              {p.brand}
-            </Text>
-          ) : null}
-          <Text style={styles.productName} numberOfLines={1}>
-            {p.name}
-          </Text>
-        </View>
-      </Animated.View>
       <Gap h={18} />
-      <ScoreRing score={compat.score} tone={compat.tone} />
-      <Gap h={12} />
-      <Animated.View entering={fade(RING_DONE - 100, 400)} style={styles.labelRow}>
-        <View style={[styles.labelChip, { backgroundColor: tone.bg }]}>
-          <Text style={[styles.labelText, { color: tone.fg }]}>{compat.label}</Text>
-        </View>
-      </Animated.View>
-      {points.length > 0 ? (
+      <ScoreCard compat={compat} product={p} forWho={forWho} />
+      {bad.length > 0 ? (
         <>
           <Gap h={22} />
-          <Animated.View entering={fade(POINTS_AT - 150, 350)}>
-            <Eyebrow align="left" color={colors.inkMuted}>
-              {compat.personal ? 'CE QUI VA BIEN POUR TOI' : 'CE QUI VA BIEN'}
-            </Eyebrow>
-          </Animated.View>
-          {points.map((t, i) => (
-            <GoodPoint key={t} text={t} delay={POINTS_AT + i * POINT_STEP} />
+          <SectionHead kind="bad" delay={badAt}>
+            {compat.personal ? 'À SURVEILLER POUR TOI' : 'À SURVEILLER'}
+          </SectionHead>
+          {bad.map((t, i) => (
+            <PointRow
+              key={t}
+              text={t}
+              kind="bad"
+              delay={badAt + HEAD_LEAD + i * BAD_STEP}
+              onShown={i === 0 ? haptic.warning : undefined}
+            />
           ))}
         </>
       ) : null}
-      <Gap h={22} />
+      {good.length > 0 ? (
+        <>
+          <Gap h={bad.length > 0 ? 14 : 22} />
+          <SectionHead kind="good" delay={goodAt}>
+            {compat.personal ? 'CE QUI VA BIEN POUR TOI' : 'CE QUI VA BIEN'}
+          </SectionHead>
+          {good.map((t, i) => (
+            <PointRow key={t} text={t} kind="good" delay={goodAt + HEAD_LEAD + i * GOOD_STEP} />
+          ))}
+        </>
+      ) : null}
+      <Gap h={20} />
       <Animated.View entering={fadeUp(closingAt, 10, 480)}>
-        <Text style={styles.closing}>
+        <Closing>
           {compat.personal ? (
+            bad.length > 0 ? (
+              // Court : la carte dit déjà pour qui le score est calculé, la promesse finit l'écran.
+              <>
+                Ce score n'existe que pour toi.{'\n'}
+                <Text style={styles.promise}>Et je te trouve mieux pour ta peau.</Text>
+              </>
+            ) : (
+              <>
+                Ce score n'existe que pour toi : il dépend de ta peau, de tes objectifs et de ce que tu évites. C'est ça,{' '}
+                <Text style={styles.brandWord}>CosmeCheck</Text>.
+              </>
+            )
+          ) : bad.length > 0 ? (
             <>
-              Ce score n'existe que pour toi : il dépend de ta peau, de tes objectifs et de ce que tu évites. C'est ça,{' '}
-              <Text style={styles.brand}>CosmeCheck</Text>.
+              Avec ton profil, <Text style={styles.brandWord}>CosmeCheck</Text> calcule ce score pour ta peau à toi.{'\n'}
+              <Text style={styles.promise}>Et je te trouve des produits mieux notés.</Text>
             </>
           ) : (
             <>
-              Avec ton profil, <Text style={styles.brand}>CosmeCheck</Text> calcule ce score pour ta peau à toi.
+              Avec ton profil, <Text style={styles.brandWord}>CosmeCheck</Text> calcule ce score pour ta peau à toi.
             </>
           )}
-        </Text>
+        </Closing>
       </Animated.View>
     </StepLayout>
   )
 }
 
 const styles = StyleSheet.create({
-  product: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12 },
-  productImage: { width: 44, height: 44, borderRadius: 12, backgroundColor: colors.gray100 },
-  productTexts: { flexShrink: 1, alignItems: 'flex-start' },
-  productBrand: { fontFamily: fontFamilies.regular, fontSize: 13, color: colors.inkMuted },
-  productName: { fontFamily: fontFamilies.semiBold, fontSize: 15.5, color: colors.ink },
-  ring: { alignSelf: 'center', alignItems: 'center', justifyContent: 'center' },
+  card: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: colors.border,
+    shadowColor: colors.ink,
+    shadowOpacity: 0.06,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 3,
+  },
+  cardSide: { flex: 1, alignItems: 'flex-start' },
+  brand: {
+    fontFamily: fontFamilies.semiBold,
+    color: colors.inkMuted,
+    letterSpacing: 1,
+    textTransform: 'uppercase',
+    marginBottom: 2,
+  },
+  productName: { fontFamily: fontFamilies.semiBold, color: colors.ink },
+  verdict: { alignSelf: 'stretch', alignItems: 'flex-start', gap: 6 },
+  ring: { alignItems: 'center', justifyContent: 'center' },
   ringSvg: { position: 'absolute', transform: [{ rotate: '-90deg' }] },
-  ringCenter: { alignItems: 'center', justifyContent: 'center' },
   ringNum: { fontFamily: fontFamilies.bold, color: colors.ink, letterSpacing: -1.5, fontVariant: ['tabular-nums'] },
   ringPct: { fontFamily: fontFamilies.semiBold, color: colors.inkMuted, letterSpacing: 0 },
-  labelRow: { alignItems: 'center' },
-  labelChip: { borderRadius: 999, paddingHorizontal: 16, paddingVertical: 7 },
-  labelText: { fontFamily: fontFamilies.semiBold, fontSize: 15 },
-  point: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  pointDot: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: colors.rating.vert.DEFAULT,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  labelChip: { maxWidth: '100%', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5 },
+  labelText: { fontFamily: fontFamilies.bold },
+  forWho: { fontFamily: fontFamilies.medium, color: colors.inkMuted },
+  point: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  pointDot: { alignItems: 'center', justifyContent: 'center' },
   pointText: { flex: 1, fontFamily: fontFamilies.medium, color: colors.ink },
-  closing: {
-    fontFamily: fontFamilies.regular,
-    fontSize: 15,
-    lineHeight: 22,
-    color: colors.inkMuted,
-    textAlign: 'center',
-  },
-  brand: { fontFamily: fontFamilies.bold, color: colors.rose },
+  closing: { fontFamily: fontFamilies.regular, color: colors.inkMuted, textAlign: 'center' },
+  promise: { fontFamily: fontFamilies.bold, color: colors.rose },
+  brandWord: { fontFamily: fontFamilies.bold, color: colors.rose },
 })

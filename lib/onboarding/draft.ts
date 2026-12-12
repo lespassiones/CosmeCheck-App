@@ -23,6 +23,7 @@ import type {
   SkinTestAnswer,
 } from '@/lib/onboarding/content'
 import type { StepId } from '@/lib/onboarding/steps'
+import type { PainKey, SinceKey, TriedKey } from '@/lib/onboarding/qualify'
 
 export const DRAFT_STORAGE_KEY = 'cosmecheck:onboarding_draft:v1'
 
@@ -50,6 +51,8 @@ export interface OnboardingDraft {
   /** `granted: false` = « Passer » sur l'écran de consentement. */
   consent?: { granted: boolean; at: string; version: number }
   painAck?: boolean
+  /** Situations vécues cochées (12/12/2026). */
+  pains: PainKey[]
   motivations: MotivationKey[]
   /** Réponses cochées au petit test visage (choix multiple). */
   skinTests: SkinTestAnswer[]
@@ -78,6 +81,16 @@ export interface OnboardingDraft {
   allergiesFreeform?: string
   productsPerDay?: number
   abandoned?: AbandonedKey
+  /** Prix moyen d'un soin, en euros (12/12/2026). */
+  productPrice?: number
+  /** Depuis quand dure le souci (12/12/2026, donnée de santé). */
+  since?: SinceKey
+  /** Ce qui a déjà été essayé (12/12/2026, donnée de santé). */
+  tried: TriedKey[]
+  /** Score de compatibilité calculé à l'écran compat, repris au paywall. */
+  compatSummary?: { score: number; label: string; watch: number }
+  /** Engagement gardé appuyé en fin de parcours. */
+  committed?: boolean
   scanned?: ScannedProduct | null
   hair: HairConcern[]
   hairOk?: boolean
@@ -95,6 +108,8 @@ export function emptyDraft(now = new Date()): OnboardingDraft {
     step: null,
     completed: false,
     motivations: [],
+    pains: [],
+    tried: [],
     skinTests: [],
     bodySkins: [],
     concerns: [],
@@ -117,6 +132,8 @@ export function parseDraft(raw: string | null, now = Date.now()): OnboardingDraf
       ...emptyDraft(new Date(saved)),
       ...d,
       motivations: Array.isArray(d.motivations) ? d.motivations : [],
+      pains: Array.isArray(d.pains) ? d.pains : [],
+      tried: Array.isArray(d.tried) ? d.tried : [],
       skinTests: Array.isArray(d.skinTests) ? d.skinTests : d.skinTest ? [d.skinTest] : [],
       bodySkins: Array.isArray(d.bodySkins) ? d.bodySkins : d.bodySkin ? [d.bodySkin] : [],
       restrictionIngredients: Array.isArray(d.restrictionIngredients)

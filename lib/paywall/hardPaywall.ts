@@ -20,7 +20,7 @@
  */
 
 /** Comptes créés à partir de cet instant : hard paywall. Avant : gratuits. */
-export const HARD_PAYWALL_FROM = '2026-12-13T00:00:00+01:00'
+export const HARD_PAYWALL_FROM = '2026-12-12T00:00:00+01:00'
 
 const CUTOFF_MS = Date.parse(HARD_PAYWALL_FROM)
 

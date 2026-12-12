@@ -12,11 +12,36 @@
  */
 
 import { useEffect, useRef, useState, type FC, type ReactNode } from 'react'
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  type LayoutChangeEvent,
+  type StyleProp,
+  type TextStyle,
+} from 'react-native'
 import { Image } from 'expo-image'
 import { Ionicons } from '@expo/vector-icons'
-import Animated, { FadeOut, LinearTransition } from 'react-native-reanimated'
-import { fadeUp, softScaleIn } from '@/components/onboarding/flow/motion'
+import Animated, {
+  Easing,
+  FadeOut,
+  LinearTransition,
+  interpolateColor,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withDelay,
+  withTiming,
+  type EntryAnimationsValues,
+  type LayoutAnimation,
+  type SharedValue,
+} from 'react-native-reanimated'
+import Svg, { Line } from 'react-native-svg'
+import { EASE_OUT, RM, fade, fadeUp, softScaleIn } from '@/components/onboarding/flow/motion'
+import { useCountUp } from '@/components/design/motion'
 
 import { colors } from '@/constants/colors'
 import { fontFamilies } from '@/constants/typography'
@@ -46,9 +71,32 @@ import {
   type SkinTestAnswer,
 } from '@/lib/onboarding/content'
 import { searchIngredients, type IngredientSuggestion } from '@/lib/onboarding/productLookup'
+import {
+  PAIN_KEYS,
+  PAIN_NONE_LABEL,
+  PRICE_OPTIONS,
+  PRICE_PROMISE,
+  PRICE_QUESTION,
+  SINCE_OPTIONS,
+  TRIED_MISSING,
+  TRIED_OPTIONS,
+  TRIED_QUESTION,
+  WASTE_STAMP,
+  WASTE_TICKET_TITLE,
+  euroLabel,
+  painQuestion,
+  painReaction,
+  sinceQuestion,
+  triedReaction,
+  wasteReceipt,
+  type SinceKey,
+  type TriedKey,
+  type WasteReceipt,
+} from '@/lib/onboarding/qualify'
 import { prettyInci } from '@/lib/onboarding/verdict'
 import type { HairConcern, ProfileGoal, SkinConcern } from '@/lib/skin/profile'
 import { ConcernIcon } from '@/components/onboarding/flow/icons'
+import { HapticPressable } from '@/components/shared/HapticPressable'
 import {
   Cascade,
   Chip,
@@ -58,12 +106,15 @@ import {
   OptionCard,
   PerleBubble,
   PrimaryButton,
+  RevealAt,
   StepLayout,
   TextLink,
   fitFont,
   fitSize,
+  selfAnimated,
   useFieldFocus,
   useFit,
+  useRevealDelay,
 } from '@/components/onboarding/flow/ui'
 import type { StepProps } from '@/components/onboarding/flow/types'
 
@@ -134,18 +185,32 @@ const OtherInput: FC<{
   )
 }
 
-/** Une bulle de réaction de Perle, qui se pose avec un petit tap haptique, sous la dernière réponse. */
-const Reaction: FC<{ text: string }> = ({ text }) => {
+/**
+ * Une bulle de réaction de Perle, qui se pose avec un petit tap haptique, sous
+ * la dernière réponse. `delay` la fait attendre la fin d'une animation de
+ * l'écran (frise qui se remplit, ticket qui tombe) : sa place est prise dès le
+ * montage, elle reste seulement invisible jusque-là.
+ */
+const Reaction: FC<{ text: string; delay?: number }> = ({ text, delay = 0 }) => {
   const fit = useFit()
+  const base = useRevealDelay()
   useEffect(() => {
-    haptic.tick()
+    if (delay <= 0) {
+      haptic.tick()
+      return
+    }
+    const t = setTimeout(haptic.tick, delay)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [text])
   return (
-    <Animated.View key={text} entering={fadeUp(0, 16, 380)} style={{ marginTop: fitSize(14, fit) }}>
-      <PerleBubble size={46} highlight>
-        {text}
-      </PerleBubble>
-    </Animated.View>
+    <RevealAt delay={base + delay}>
+      <Animated.View key={text} entering={fadeUp(delay, 16, 380)} style={{ marginTop: fitSize(14, fit) }}>
+        <PerleBubble size={46} highlight>
+          {text}
+        </PerleBubble>
+      </Animated.View>
+    </RevealAt>
   )
 }
 
@@ -164,9 +229,13 @@ const Reserved: FC<{ children: ReactNode }> = ({ children }) => (
 )
 
 /** Réaction de Perle, avec sa place réservée tant que la personne n'a pas répondu. */
-const ReactionSlot: FC<{ text: string | null; candidates: readonly string[] }> = ({ text, candidates }) => {
+const ReactionSlot: FC<{ text: string | null; candidates: readonly string[]; delay?: number }> = ({
+  text,
+  candidates,
+  delay,
+}) => {
   const fit = useFit()
-  if (text) return <Reaction key={text} text={text} />
+  if (text) return <Reaction key={text} text={text} delay={delay} />
   return (
     <Reserved>
       <View style={{ marginTop: fitSize(14, fit) }}>
@@ -178,19 +247,116 @@ const ReactionSlot: FC<{ text: string | null; candidates: readonly string[] }> =
   )
 }
 
-/** Une carte « ça t'est déjà arrivé ? ». */
-const PainCard: FC<(typeof PAIN_CARDS)[number]> = ({ icon, title, sub }) => {
+// ── Choix animés des écrans de qualification (12/12/2026) ────────────────
+//
+// Cocher ne fait plus « sauter » la carte d'un état à l'autre : le fond, le
+// liseré, la pastille d'icône et la case passent au rose en fondu court
+// (timing, jamais de ressort, « réduire les animations » respecté). Le liseré
+// garde la même épaisseur dans les deux états : rien ne bouge d'un pixel.
+
+type IconName = keyof typeof Ionicons.glyphMap
+
+const SURFACE = colors.surface
+const ROSE = colors.rose
+const ROSE_SOFT = colors.roseSoft
+const LINE = colors.border
+const BOX = colors.gray300
+
+/** Version pleine d'une icône « -outline » : la pastille se remplit quand on coche. */
+const filledIcon = (name: IconName): IconName =>
+  name.endsWith('-outline') ? (name.slice(0, -'-outline'.length) as IconName) : name
+
+/** 0 → 1 quand l'élément est choisi, en fondu court. */
+function useSelectProgress(selected: boolean, duration = 220): SharedValue<number> {
+  const p = useSharedValue(selected ? 1 : 0)
+  useEffect(() => {
+    p.value = withTiming(selected ? 1 : 0, { duration, easing: EASE_OUT, reduceMotion: RM })
+  }, [selected, duration, p])
+  return p
+}
+
+/** Fond et liseré d'une carte : blanc → rose pâle, gris → rose. */
+function useCardColors(p: SharedValue<number>) {
+  return useAnimatedStyle(() => ({
+    backgroundColor: interpolateColor(p.value, [0, 1], [SURFACE, ROSE_SOFT]),
+    borderColor: interpolateColor(p.value, [0, 1], [LINE, ROSE]),
+  }))
+}
+
+/** Pastille ronde : icône au trait sur rose pâle, puis icône pleine blanche sur rose. */
+const IconBadge: FC<{ icon: IconName; progress: SharedValue<number>; size: number }> = ({ icon, progress, size }) => {
+  const bg = useAnimatedStyle(() => ({
+    backgroundColor: interpolateColor(progress.value, [0, 1], [ROSE_SOFT, ROSE]),
+  }))
+  const off = useAnimatedStyle(() => ({ opacity: 1 - progress.value }))
+  const on = useAnimatedStyle(() => ({
+    opacity: progress.value,
+    transform: [{ scale: 0.75 + 0.25 * progress.value }],
+  }))
+  const glyph = Math.round(size * 0.52)
+  return (
+    <Animated.View style={[styles.badge, { width: size, height: size, borderRadius: size / 2 }, bg]}>
+      <Animated.View style={off}>
+        <Ionicons name={icon} size={glyph} color={ROSE} />
+      </Animated.View>
+      <Animated.View style={[StyleSheet.absoluteFill, styles.center, on]}>
+        <Ionicons name={filledIcon(icon)} size={glyph} color={SURFACE} />
+      </Animated.View>
+    </Animated.View>
+  )
+}
+
+/** Case carrée, toujours visible, qui se remplit en fondu. */
+const AnimatedCheck: FC<{ progress: SharedValue<number>; size: number }> = ({ progress, size }) => {
+  const box = useAnimatedStyle(() => ({
+    backgroundColor: interpolateColor(progress.value, [0, 1], [SURFACE, ROSE]),
+    borderColor: interpolateColor(progress.value, [0, 1], [BOX, ROSE]),
+  }))
+  const mark = useAnimatedStyle(() => ({
+    opacity: progress.value,
+    transform: [{ scale: 0.5 + 0.5 * progress.value }],
+  }))
+  return (
+    <Animated.View style={[styles.checkSquare, { width: size, height: size, borderRadius: Math.round(size * 0.3) }, box]}>
+      <Animated.View style={mark}>
+        <Ionicons name="checkmark" size={Math.round(size * 0.68)} color={SURFACE} />
+      </Animated.View>
+    </Animated.View>
+  )
+}
+
+/** Une carte « ça t'est déjà arrivé ? » : la scène, et une case à cocher. */
+const PainCard: FC<(typeof PAIN_CARDS)[number] & { selected: boolean; onPress: () => void }> = ({
+  icon,
+  title,
+  sub,
+  selected,
+  onPress,
+}) => {
   const fit = useFit()
   const titleSize = fitFont(15.5, fit)
   const subSize = fitFont(13.5, fit)
+  const p = useSelectProgress(selected)
+  const card = useCardColors(p)
   return (
-    <View style={[styles.painCard, { paddingVertical: fitSize(11, fit) }]} accessible accessibilityLabel={`${title}. ${sub}`}>
-      <Ionicons name={icon} size={fitSize(24, fit)} color={colors.rose} />
-      <View style={styles.painTexts}>
-        <Text style={[styles.painTitle, { fontSize: titleSize, lineHeight: Math.round(titleSize * 1.32) }]}>{title}</Text>
-        <Text style={[styles.painSub, { fontSize: subSize, lineHeight: Math.round(subSize * 1.36) }]}>{sub}</Text>
-      </View>
-    </View>
+    <HapticPressable
+      // Cocher : petit clic franc ; décocher : le plus discret (comme OptionCard).
+      haptic={selected ? 'selection' : 'secondary'}
+      pressScale={0.98}
+      onPress={onPress}
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: selected }}
+      accessibilityLabel={`${title}. ${sub}`}
+    >
+      <Animated.View style={[styles.painCard, { paddingVertical: fitSize(11, fit), gap: fitSize(14, fit) }, card]}>
+        <IconBadge icon={icon} progress={p} size={fitSize(40, fit)} />
+        <View style={styles.painTexts}>
+          <Text style={[styles.painTitle, { fontSize: titleSize, lineHeight: Math.round(titleSize * 1.32) }]}>{title}</Text>
+          <Text style={[styles.painSub, { fontSize: subSize, lineHeight: Math.round(subSize * 1.36) }]}>{sub}</Text>
+        </View>
+        <AnimatedCheck progress={p} size={fitSize(24, fit)} />
+      </Animated.View>
+    </HapticPressable>
   )
 }
 
@@ -250,40 +416,64 @@ export const NameStep: FC<StepProps> = ({ draft, update, next }) => {
 
 // ── A5 : ça t'est déjà arrivé ? ──────────────────────────────────────────
 
-const PAIN_REACTIONS = {
-  yes: 'Rassure-toi, ça arrive à presque tout le monde.',
-  no: 'Tant mieux ! On vérifie quand même que tout va bien.',
-} as const
-
-export const PainStep: FC<StepProps> = ({ update, next, firstName }) => {
-  const [reaction, setReaction] = useState<string | null>(null)
-  const react = (yes: boolean) => {
-    update({ painAck: yes })
-    setReaction(yes ? PAIN_REACTIONS.yes : PAIN_REACTIONS.no)
+// Choix multiple depuis le 12/12/2026 : chaque situation cochée revient au
+// paywall sous forme de ce qui change (`PAIN_FIXES`).
+export const PainStep: FC<StepProps> = ({ draft, update, next, firstName }) => {
+  const pains = draft.pains ?? []
+  const [none, setNone] = useState(draft.painAck === false)
+  const answered = pains.length > 0 || none
+  const pick = (i: number) => {
+    const key = PAIN_KEYS[i]
+    const nextPains = toggle(pains, key)
+    setNone(false)
+    update({ pains: nextPains, painAck: nextPains.length > 0 })
   }
+  const pickNone = () => {
+    setNone(true)
+    update({ pains: [], painAck: false })
+  }
+  const candidates = PAIN_KEYS.map((_, i) => painReaction(i)).concat(painReaction(PAIN_KEYS.length))
   return (
     <StepLayout
       footer={
-        reaction ? (
-          <PrimaryButton label="Continuer" onPress={next} />
-        ) : (
-          <>
-            <PrimaryButton label="C'est tout moi" onPress={() => react(true)} />
-            <TextLink label="Pas vraiment" onPress={() => react(false)} />
-          </>
-        )
+        <>
+          <PrimaryButton label="Continuer" onPress={next} disabled={!answered} />
+          {/* Toujours en page (invisible dès qu'une carte est cochée) : le bouton ne saute pas. */}
+          <FadeAway hidden={pains.length > 0}>
+            <TextLink label={PAIN_NONE_LABEL} onPress={pickNone} color={none ? colors.roseDeep : undefined} />
+          </FadeAway>
+        </>
       }
     >
-      <PerleBubble>{`Sois honnête${firstName ? `, ${firstName}` : ''}. Ça t'est déjà arrivé ?`}</PerleBubble>
+      <PerleBubble>{painQuestion(firstName)}</PerleBubble>
       <Gap h={14} />
       <Cascade from="right" step={90} gap={10}>
-        {PAIN_CARDS.map((c) => (
-          <PainCard key={c.title} {...c} />
+        {PAIN_CARDS.map((c, i) => (
+          <PainCard key={c.title} {...c} selected={pains.includes(PAIN_KEYS[i])} onPress={() => pick(i)} />
         ))}
       </Cascade>
       {/* La réaction de Perle se pose juste sous la dernière carte. */}
-      <ReactionSlot text={reaction} candidates={Object.values(PAIN_REACTIONS)} />
+      <ReactionSlot text={answered ? painReaction(pains.length) : null} candidates={candidates} />
     </StepLayout>
+  )
+}
+
+/** S'efface en fondu sans quitter la page (sa place reste prise, il ne se touche plus). */
+const FadeAway: FC<{ hidden: boolean; children: ReactNode }> = ({ hidden, children }) => {
+  const o = useSharedValue(hidden ? 0 : 1)
+  useEffect(() => {
+    o.value = withTiming(hidden ? 0 : 1, { duration: 180, reduceMotion: RM })
+  }, [hidden, o])
+  const style = useAnimatedStyle(() => ({ opacity: o.value }))
+  return (
+    <Animated.View
+      style={style}
+      pointerEvents={hidden ? 'none' : 'auto'}
+      accessibilityElementsHidden={hidden}
+      importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}
+    >
+      {children}
+    </Animated.View>
   )
 }
 
@@ -781,6 +971,585 @@ export const AbandonedStep: FC<StepProps> = ({ draft, update, next }) => {
   )
 }
 
+// ── B : prix d'un soin (12/12/2026) ──────────────────────────────────────
+//
+// Le moment fort de l'écran : après le choix, « Ton ticket de l'année » se
+// pose sous les prix. Ses deux réponses (produits arrêtés × prix moyen), puis
+// le total qui compte de 0 jusqu'au montant, et le tampon « PERDUS » qui
+// s'abat dessus avec un coup sourd. Perle promet ensuite la sortie. Changer de
+// prix recompte (sentiment de recalcul). La place du ticket et de la bulle est
+// prise dès l'arrivée, invisible : rien ne bouge à la réponse.
+
+/** Début du compte après l'entrée du ticket, puis durée du compte. */
+const TICKET_COUNT_AT = 380
+const TICKET_COUNT_MS = 1100
+/** Recompte après un changement de prix : presque tout de suite. */
+const TICKET_RECOUNT_AT = 60
+/** Le tampon met ~230 ms à s'abattre : la vibration tombe avec lui. */
+const STAMP_HIT_MS = 210
+/** La promesse de Perle, une fois le tampon posé. */
+const PROMISE_AFTER_STAMP = 480
+
+const PRICE_LEVELS = PRICE_OPTIONS.map((_, i) => i + 1)
+/** Ticket le plus long possible : il réserve la place avant la réponse. */
+const TICKET_SIZER = wasteReceipt('plus_cinq', Math.max(...PRICE_OPTIONS.map((o) => o.value))) as WasteReceipt
+
+/** Le tampon arrive grand et transparent, accélère et se pose net (aucun rebond). */
+const STAMP_EASE = Easing.in(Easing.quad)
+function stampIn() {
+  return (_values: EntryAnimationsValues): LayoutAnimation => {
+    'worklet'
+    return {
+      initialValues: { opacity: 0, transform: [{ scale: 1.9 }] },
+      animations: {
+        opacity: withTiming(1, { duration: 140, reduceMotion: RM }),
+        transform: [{ scale: withTiming(1, { duration: 230, easing: STAMP_EASE, reduceMotion: RM }) }],
+      },
+    }
+  }
+}
+
+/** Une étiquette de prix : des « € » qui se remplissent selon la gamme, et le libellé. */
+const PriceTag: FC<{ label: string; level: number; selected: boolean; onPress: () => void }> = ({
+  label,
+  level,
+  selected,
+  onPress,
+}) => {
+  const fit = useFit()
+  const p = useSelectProgress(selected)
+  const card = useCardColors(p)
+  const coin = fitFont(15, fit)
+  const text = fitFont(15, fit)
+  return (
+    <HapticPressable
+      haptic={selected ? 'selection' : 'secondary'}
+      pressScale={0.97}
+      onPress={onPress}
+      accessibilityRole="radio"
+      accessibilityState={{ checked: selected }}
+      accessibilityLabel={label}
+      style={styles.grow}
+    >
+      <Animated.View
+        style={[styles.priceTag, { minHeight: fitSize(62, fit), paddingVertical: fitSize(9, fit), gap: fitSize(2, fit) }, card]}
+      >
+        <Text
+          style={[styles.coins, { fontSize: coin, lineHeight: Math.round(coin * 1.25) }]}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          {PRICE_LEVELS.map((k) => (
+            <Text key={k} style={k <= level ? styles.coinOn : styles.coinOff}>
+              €
+            </Text>
+          ))}
+        </Text>
+        <Text
+          style={[styles.priceLabel, { fontSize: text, lineHeight: Math.round(text * 1.3) }, selected && styles.priceLabelOn]}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.8}
+        >
+          {label}
+        </Text>
+      </Animated.View>
+    </HapticPressable>
+  )
+}
+
+/** Ligne prédécoupée du ticket : des pointillés et deux encoches sur les bords. */
+const Perforation: FC = () => {
+  const fit = useFit()
+  const h = fitSize(24, fit)
+  const notch = fitSize(18, fit)
+  const half = { width: notch / 2 + 1, height: notch, top: (h - notch) / 2 }
+  return (
+    <View style={[styles.perforation, { height: h }]}>
+      <Svg width="100%" height={2}>
+        <Line x1="0" y1="1" x2="100%" y2="1" stroke={BOX} strokeWidth={1.5} strokeDasharray="5 5" />
+      </Svg>
+      <View
+        style={[styles.notch, styles.notchLeft, half, { borderTopRightRadius: notch / 2, borderBottomRightRadius: notch / 2 }]}
+      />
+      <View
+        style={[styles.notch, styles.notchRight, half, { borderTopLeftRadius: notch / 2, borderBottomLeftRadius: notch / 2 }]}
+      />
+    </View>
+  )
+}
+
+/** Le tampon « PERDUS », posé en biais sur le total, avec un coup sourd. */
+const Stamp: FC = () => {
+  const fit = useFit()
+  const size = fitFont(15, fit)
+  useEffect(() => {
+    const t = setTimeout(haptic.thud, STAMP_HIT_MS)
+    return () => clearTimeout(t)
+  }, [])
+  return (
+    <Animated.View
+      entering={stampIn()}
+      pointerEvents="none"
+      style={[styles.stampHost, { right: fitSize(14, fit), top: fitSize(16, fit) }]}
+    >
+      {/* La rotation vit sur l'enfant : l'entrée (échelle) ne l'écrase pas. */}
+      <View style={styles.stamp}>
+        <Text style={[styles.stampText, { fontSize: size, lineHeight: Math.round(size * 1.3) }]}>{WASTE_STAMP}</Text>
+      </View>
+    </Animated.View>
+  )
+}
+
+/**
+ * Le total qui compte de 0 au montant. Le montant final, invisible, fixe la
+ * largeur : le « € » reste à sa place pendant tout le compte.
+ */
+const CountingEuros: FC<{
+  euros: number
+  startDelay: number
+  style: StyleProp<TextStyle>
+  onLanded: (euros: number) => void
+}> = ({ euros, startDelay, style, onLanded }) => {
+  const reduce = useReducedMotion()
+  // Figés au montage : un nouveau rendu de l'écran ne doit jamais relancer le compte.
+  const [first] = useState(() => ({ euros, delay: startDelay }))
+  const delay = reduce ? 0 : euros === first.euros ? first.delay : TICKET_RECOUNT_AT
+  const shown = useCountUp(euros, euros, reduce ? 1 : TICKET_COUNT_MS, delay)
+  const landedFor = useRef<number | null>(null)
+  const cb = useRef(onLanded)
+  cb.current = onLanded
+  // Nouveau montant : il devra retomber, même s'il a déjà été affiché (A, B, puis A).
+  useEffect(() => {
+    landedFor.current = null
+  }, [euros])
+  useEffect(() => {
+    if (shown !== euros || landedFor.current === euros) return
+    landedFor.current = euros
+    cb.current(euros)
+  }, [shown, euros])
+  return (
+    <View>
+      <Text style={[style, styles.ghost]}>{euroLabel(euros)}</Text>
+      {/* L'ancien montant, plus large, ne doit pas passer à la ligne avant que le compte reparte. */}
+      <Text style={[style, styles.countLayer]}>{euroLabel(shown > euros ? 0 : shown)}</Text>
+    </View>
+  )
+}
+
+/** Le contenu du ticket ; `total` est le montant (qui compte, ou figé pour réserver la place). */
+const TicketBody: FC<{ receipt: WasteReceipt; total: ReactNode; stamp?: ReactNode }> = ({ receipt, total, stamp }) => {
+  const fit = useFit()
+  const item = fitFont(15, fit)
+  const small = fitFont(11.5, fit)
+  const caption = fitFont(14, fit)
+  return (
+    <View style={[styles.ticket, { paddingTop: fitSize(14, fit), paddingBottom: fitSize(12, fit) }]}>
+      <Text style={[styles.ticketHead, { fontSize: small }]}>{WASTE_TICKET_TITLE}</Text>
+      <View style={[styles.ticketLine, { marginTop: fitSize(8, fit) }]}>
+        <Text
+          style={[styles.ticketItem, { fontSize: item, lineHeight: Math.round(item * 1.3) }]}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.8}
+        >
+          {receipt.products}
+        </Text>
+        <Text style={[styles.ticketUnit, { fontSize: item, lineHeight: Math.round(item * 1.3) }]}>{receipt.unit}</Text>
+      </View>
+      <Perforation />
+      <View style={styles.ticketTotal}>
+        <Text style={[styles.ticketPrefix, { fontSize: small }]}>{receipt.prefix.toUpperCase()}</Text>
+        {total}
+        <Text
+          style={[styles.ticketCaption, { fontSize: caption, lineHeight: Math.round(caption * 1.3) }]}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.8}
+        >
+          {receipt.caption}
+        </Text>
+        {stamp}
+      </View>
+    </View>
+  )
+}
+
+/** Le ticket de l'année, invisible (place réservée) tant que le prix n'est pas choisi. */
+const TicketSlot = selfAnimated<
+  FC<{ receipt: WasteReceipt | null; landed: number | null; onLanded: (euros: number) => void }>
+>(({ receipt, landed, onLanded }) => {
+  const base = useRevealDelay()
+  const fit = useFit()
+  const big = fitFont(48, fit)
+  const bigStyle = [styles.ticketBig, { fontSize: big, lineHeight: Math.round(big * 1.12) }]
+  if (!receipt) {
+    return (
+      <Reserved>
+        <TicketBody receipt={TICKET_SIZER} total={<Text style={bigStyle}>{euroLabel(TICKET_SIZER.euros)}</Text>} />
+      </Reserved>
+    )
+  }
+  return (
+    <Animated.View
+      entering={fadeUp(base, 18, 440)}
+      accessible
+      accessibilityLiveRegion="polite"
+      accessibilityLabel={`${receipt.products}, à ${euroLabel(receipt.unitPrice)} en moyenne. ${receipt.prefix} ${euroLabel(
+        receipt.euros,
+      )} ${receipt.caption}.`}
+    >
+      <TicketBody
+        receipt={receipt}
+        total={<CountingEuros euros={receipt.euros} startDelay={base + TICKET_COUNT_AT} style={bigStyle} onLanded={onLanded} />}
+        stamp={landed === receipt.euros ? <Stamp key={receipt.euros} /> : null}
+      />
+    </Animated.View>
+  )
+})
+
+export const PriceStep: FC<StepProps> = ({ draft, update, next }) => {
+  const receipt = wasteReceipt(draft.abandoned, draft.productPrice)
+  // Montant sur lequel le tampon est tombé, et la promesse (une fois dite, elle reste).
+  const [landed, setLanded] = useState<number | null>(null)
+  const [promised, setPromised] = useState(false)
+  const onLanded = (euros: number) => {
+    setLanded(euros)
+    setPromised(true)
+  }
+  return (
+    <StepLayout footer={<PrimaryButton label="Continuer" onPress={next} disabled={!draft.productPrice} />}>
+      <PerleBubble>{PRICE_QUESTION}</PerleBubble>
+      <Gap h={14} />
+      <Cascade from="pop" step={60} style={styles.grid} itemStyle={styles.gridItem}>
+        {PRICE_OPTIONS.map((o, i) => (
+          <PriceTag
+            key={o.value}
+            label={o.label}
+            level={PRICE_LEVELS[i]}
+            selected={draft.productPrice === o.value}
+            onPress={() => {
+              // Le tampon se lève tout de suite, il retombera à la fin du nouveau compte.
+              if (draft.productPrice !== o.value) setLanded(null)
+              update({ productPrice: o.value })
+            }}
+          />
+        ))}
+      </Cascade>
+      <Gap h={16} />
+      <TicketSlot receipt={receipt} landed={landed} onLanded={onLanded} />
+      <ReactionSlot text={promised ? PRICE_PROMISE : null} candidates={[PRICE_PROMISE]} delay={PROMISE_AFTER_STAMP} />
+    </StepLayout>
+  )
+}
+
+// ── C : depuis quand (12/12/2026) ────────────────────────────────────────
+//
+// Une frise du temps : quatre points reliés par un rail. Choisir une durée
+// remplit le rail en rose depuis le haut jusqu'à elle ; plus ça dure, plus le
+// trait est long, et chaque point franchi donne un petit tap. Perle réagit
+// quand le rose arrive. Les positions des points sont MESURÉES (onLayout) :
+// une ligne qui passe sur deux lignes de texte ne décale rien.
+
+const SINCE_RAIL_W = 3
+const SINCE_ROW_STEP = 70
+const SINCE_FILL_EASE = Easing.out(Easing.quad)
+/** Durée du remplissage jusqu'au point `idx` (le premier est atteint d'emblée). */
+const sinceFillMs = (idx: number): number => (idx <= 0 ? 200 : 200 + 240 * idx)
+
+const SinceRow: FC<{
+  label: string
+  selected: boolean
+  /** Distance du point au premier point de la frise (null tant que non mesurée). */
+  offset: number | null
+  fill: SharedValue<number>
+  on: SharedValue<number>
+  haloDelay: number
+  railWidth: number
+  onPress: () => void
+}> = ({ label, selected, offset, fill, on, haloDelay, railWidth, onPress }) => {
+  const fit = useFit()
+  const p = useSelectProgress(selected)
+  const card = useCardColors(p)
+  const dot = fitSize(16, fit)
+  const size = fitFont(15.5, fit)
+  const at = offset ?? 0
+  const known = offset !== null
+  const dotStyle = useAnimatedStyle(() => {
+    // Le point s'allume quand le rose l'atteint (fondu sur les 6 derniers pixels).
+    const reach = known ? Math.min(1, Math.max(0, (fill.value - at) / 6 + 1)) : 0
+    const lit = on.value * reach
+    return {
+      backgroundColor: interpolateColor(lit, [0, 1], [SURFACE, ROSE]),
+      borderColor: interpolateColor(lit, [0, 1], [BOX, ROSE]),
+    }
+  }, [at, known])
+  return (
+    <HapticPressable
+      haptic={selected ? 'selection' : 'secondary'}
+      pressScale={0.985}
+      onPress={onPress}
+      accessibilityRole="radio"
+      accessibilityState={{ checked: selected }}
+      accessibilityLabel={label}
+      style={styles.sinceRow}
+    >
+      <View style={[styles.sinceRailCol, { width: railWidth }]}>
+        <View style={{ width: dot, height: dot }}>
+          {selected ? (
+            <Animated.View
+              entering={softScaleIn(haloDelay, 0.3, 340)}
+              style={[styles.sinceHalo, { width: dot * 2, height: dot * 2, borderRadius: dot, top: -dot / 2, left: -dot / 2 }]}
+            />
+          ) : null}
+          <Animated.View style={[styles.sinceDot, { width: dot, height: dot, borderRadius: dot / 2 }, dotStyle]} />
+        </View>
+      </View>
+      <Animated.View
+        style={[styles.sinceCard, { minHeight: fitSize(52, fit), paddingVertical: fitSize(10, fit) }, card]}
+      >
+        <Text style={[styles.sinceLabel, { fontSize: size, lineHeight: Math.round(size * 1.3) }, selected && styles.sinceLabelOn]}>
+          {label}
+        </Text>
+      </Animated.View>
+    </HapticPressable>
+  )
+}
+
+const SinceTimeline = selfAnimated<FC<{ selected: SinceKey | undefined; onPick: (k: SinceKey) => void }>>(
+  ({ selected, onPick }) => {
+    const base = useRevealDelay()
+    const fit = useFit()
+    const reduce = useReducedMotion()
+    const railWidth = fitSize(30, fit)
+    // Milieu de chaque ligne, mesuré : c'est là que se trouve son point.
+    const [centers, setCenters] = useState<(number | null)[]>(() => SINCE_OPTIONS.map(() => null))
+    const first = centers[0]
+    const pos = centers.map((c) => (c === null || first === null ? null : c - first))
+    const measured = pos.every((c) => c !== null)
+    const last = pos[pos.length - 1]
+    const idx = SINCE_OPTIONS.findIndex((o) => o.key === selected)
+    const fill = useSharedValue(0)
+    const on = useSharedValue(0)
+    const prevIdx = useRef(-1)
+    // Arrivée avec une réponse (retour arrière) : le remplissage se rejoue après l'entrée des lignes.
+    const [arrivalDelay] = useState(() => base + SINCE_OPTIONS.length * SINCE_ROW_STEP + 200)
+    const picked = useRef(false)
+
+    useEffect(() => {
+      if (!measured) return
+      const p = pos as number[]
+      const from = prevIdx.current >= 0 ? p[prevIdx.current] : 0
+      const to = idx >= 0 ? p[idx] : 0
+      const duration = sinceFillMs(idx)
+      const wait = picked.current ? 0 : arrivalDelay
+      fill.value = withDelay(wait, withTiming(to, { duration, easing: SINCE_FILL_EASE, reduceMotion: RM }))
+      on.value = withDelay(wait, withTiming(idx >= 0 ? 1 : 0, { duration: 180, reduceMotion: RM }))
+      const timers: ReturnType<typeof setTimeout>[] = []
+      if (!reduce && picked.current && to > from) {
+        // Un petit tap à chaque point franchi : plus ça dure, plus ça tape.
+        for (let j = Math.max(1, prevIdx.current + 1); j <= idx; j++) {
+          const f = (p[j] - from) / (to - from)
+          const t = 1 - Math.sqrt(Math.max(0, 1 - f)) // inverse de Easing.out(quad)
+          timers.push(setTimeout(haptic.tick, Math.round(t * duration)))
+        }
+      }
+      prevIdx.current = idx
+      return () => timers.forEach(clearTimeout)
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [idx, measured, centers])
+
+    const fillStyle = useAnimatedStyle(() => ({ height: fill.value }))
+    const onRowLayout = (i: number) => (e: LayoutChangeEvent) => {
+      const { y, height } = e.nativeEvent.layout
+      const mid = y + height / 2
+      setCenters((prev) => {
+        const old = prev[i]
+        if (old !== null && Math.abs(old - mid) < 0.5) return prev
+        return prev.map((v, k) => (k === i ? mid : v))
+      })
+    }
+    const haloDelay = (picked.current ? 0 : arrivalDelay) + sinceFillMs(idx)
+
+    return (
+      <View style={{ gap: fitSize(10, fit) }}>
+        {measured && first !== null && last !== null ? (
+          <Animated.View
+            entering={fade(base, 420)}
+            pointerEvents="none"
+            style={[styles.sinceTrack, { left: railWidth / 2 - SINCE_RAIL_W / 2, top: first, height: last }]}
+          >
+            <Animated.View style={[styles.sinceFill, fillStyle]} />
+          </Animated.View>
+        ) : null}
+        {SINCE_OPTIONS.map((o, i) => (
+          <Animated.View key={o.key} entering={fadeUp(base + i * SINCE_ROW_STEP, 16, 380)} onLayout={onRowLayout(i)}>
+            <SinceRow
+              label={o.label}
+              selected={i === idx}
+              offset={pos[i]}
+              fill={fill}
+              on={on}
+              haloDelay={haloDelay}
+              railWidth={railWidth}
+              onPress={() => {
+                picked.current = true
+                onPick(o.key)
+              }}
+            />
+          </Animated.View>
+        ))}
+      </View>
+    )
+  },
+)
+
+export const SinceStep: FC<StepProps> = ({ draft, update, next, firstName }) => {
+  const chosen = SINCE_OPTIONS.find((o) => o.key === draft.since)
+  const idx = chosen ? SINCE_OPTIONS.indexOf(chosen) : -1
+  // Ses soucis à elle ou lui, dans l'ordre de « La vérité » : « Tes boutons, ça dure depuis quand ? »
+  const mines = CONCERN_OPTIONS.filter((c) => draft.concerns.includes(c.key)).map((c) => c.mine)
+  return (
+    <StepLayout footer={<PrimaryButton label="Continuer" onPress={next} disabled={!chosen} />}>
+      <PerleBubble>{sinceQuestion(mines, firstName)}</PerleBubble>
+      <Gap h={16} />
+      <SinceTimeline selected={draft.since} onPick={(k) => update({ since: k })} />
+      {/* Perle réagit quand le rose arrive au point choisi. */}
+      <ReactionSlot
+        text={chosen?.reaction ?? null}
+        candidates={SINCE_OPTIONS.map((o) => o.reaction)}
+        delay={sinceFillMs(idx) + 60}
+      />
+    </StepLayout>
+  )
+}
+
+// ── C : déjà essayé (12/12/2026) ─────────────────────────────────────────
+//
+// Tout ce qui a été tenté, en tuiles. Dès la première réponse, une tuile en
+// pointillés se pose dessous : « Lire la composition, la piste qui manque ».
+// C'est le pont vers « La vérité » (écran suivant) : tu as tout essayé, sauf
+// lire ce qu'il y a dedans.
+
+const TRIED_ICONS: Record<TriedKey, IconName> = {
+  pharmacie: 'medkit-outline',
+  dermato: 'medical-outline',
+  avis: 'star-half-outline',
+  reseaux: 'phone-portrait-outline',
+  cher: 'diamond-outline',
+  rien: 'remove-circle-outline',
+}
+
+const TriedTile: FC<{ label: string; icon: IconName; selected: boolean; onPress: () => void }> = ({
+  label,
+  icon,
+  selected,
+  onPress,
+}) => {
+  const fit = useFit()
+  const p = useSelectProgress(selected)
+  const card = useCardColors(p)
+  const size = fitFont(14.5, fit)
+  return (
+    <HapticPressable
+      haptic={selected ? 'selection' : 'secondary'}
+      pressScale={0.97}
+      onPress={onPress}
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: selected }}
+      accessibilityLabel={label}
+      style={styles.grow}
+    >
+      <Animated.View
+        style={[styles.triedTile, { minHeight: fitSize(58, fit), paddingVertical: fitSize(8, fit), gap: fitSize(10, fit) }, card]}
+      >
+        <IconBadge icon={icon} progress={p} size={fitSize(34, fit)} />
+        <Text
+          style={[styles.triedLabel, { fontSize: size, lineHeight: Math.round(size * 1.28) }, selected && styles.triedLabelOn]}
+          numberOfLines={2}
+        >
+          {label}
+        </Text>
+      </Animated.View>
+    </HapticPressable>
+  )
+}
+
+type MissingState = 'hidden' | 'tried' | 'none'
+
+/** La tuile « Lire la composition » : invisible (place réservée) tant que rien n'est coché. */
+const MissingPiece = selfAnimated<FC<{ state: MissingState }>>(({ state }) => {
+  const base = useRevealDelay()
+  const fit = useFit()
+  const icon = fitSize(36, fit)
+  const title = fitFont(15.5, fit)
+  const sub = fitFont(13.5, fit)
+  const subStyle = [styles.missingSub, { fontSize: sub, lineHeight: Math.round(sub * 1.3) }]
+  const body = (subNode: ReactNode) => (
+    <View style={[styles.missing, { marginTop: fitSize(12, fit), paddingVertical: fitSize(10, fit) }]}>
+      <View style={[styles.missingIcon, { width: icon, height: icon, borderRadius: icon / 2 }]}>
+        <Ionicons name="search" size={Math.round(icon * 0.5)} color={SURFACE} />
+      </View>
+      <View style={styles.flex}>
+        <Text style={[styles.missingTitle, { fontSize: title, lineHeight: Math.round(title * 1.3) }]}>{TRIED_MISSING.title}</Text>
+        {subNode}
+      </View>
+    </View>
+  )
+  if (state === 'hidden') {
+    return <Reserved>{body(<Text style={subStyle}>{longest([TRIED_MISSING.tried, TRIED_MISSING.none])}</Text>)}</Reserved>
+  }
+  const subText = state === 'none' ? TRIED_MISSING.none : TRIED_MISSING.tried
+  return (
+    <Animated.View entering={fadeUp(base, 14, 400)} accessible accessibilityLabel={`${TRIED_MISSING.title}. ${subText}`}>
+      {body(
+        <Animated.Text key={subText} entering={fade(0, 260)} style={subStyle}>
+          {subText}
+        </Animated.Text>,
+      )}
+    </Animated.View>
+  )
+})
+
+export const TriedStep: FC<StepProps> = ({ draft, update, next }) => {
+  const tried = draft.tried ?? []
+  const pick = (key: TriedKey) => {
+    if (key === 'rien') {
+      update({ tried: tried.includes('rien') ? [] : ['rien'] })
+      return
+    }
+    update({ tried: toggle(tried.filter((k) => k !== 'rien'), key) })
+  }
+  // Première réponse : la tuile « Lire la composition » se pose, PUIS Perle parle.
+  const firstAnswer = useRef(tried.length === 0)
+  useEffect(() => {
+    if (tried.length > 0) firstAnswer.current = false
+  }, [tried.length])
+  const candidates = [triedReaction(['rien']), triedReaction(['avis']), triedReaction(['avis', 'cher'])].filter(
+    (t): t is string => Boolean(t),
+  )
+  const missing: MissingState = tried.length === 0 ? 'hidden' : tried.includes('rien') ? 'none' : 'tried'
+  return (
+    <StepLayout footer={<PrimaryButton label="Continuer" onPress={next} disabled={tried.length === 0} />}>
+      <PerleBubble>{TRIED_QUESTION}</PerleBubble>
+      <Gap h={14} />
+      <Cascade from="pop" step={45} style={styles.grid} itemStyle={styles.gridItem}>
+        {TRIED_OPTIONS.map((o) => (
+          <TriedTile
+            key={o.key}
+            label={o.label}
+            icon={TRIED_ICONS[o.key]}
+            selected={tried.includes(o.key)}
+            onPress={() => pick(o.key)}
+          />
+        ))}
+      </Cascade>
+      <MissingPiece state={missing} />
+      <ReactionSlot text={triedReaction(tried)} candidates={candidates} delay={firstAnswer.current ? 320 : 0} />
+    </StepLayout>
+  )
+}
+
 // ── A18 : cheveux ────────────────────────────────────────────────────────
 
 const HAIR_NOTED = {
@@ -870,19 +1639,130 @@ const styles = StyleSheet.create({
     color: colors.ink,
     textAlignVertical: 'top',
   },
+  // Écrans de qualification (12/12/2026). Fond et liseré des cartes : animés
+  // (`useCardColors`), même épaisseur cochée ou non.
+  center: { alignItems: 'center', justifyContent: 'center' },
+  grow: { flexGrow: 1 },
+  ghost: { opacity: 0 },
+  badge: { alignItems: 'center', justifyContent: 'center' },
+  checkSquare: { borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   painCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 16,
-    backgroundColor: colors.surface,
     borderRadius: 20,
     borderWidth: 1.5,
-    borderColor: colors.ink,
-    paddingHorizontal: 16,
+    paddingHorizontal: 14,
   },
   painTexts: { flex: 1, gap: 2 },
   painTitle: { fontFamily: fontFamilies.semiBold, color: colors.ink },
-  painSub: { fontFamily: fontFamilies.regular, color: colors.inkLight },
+  painSub: { fontFamily: fontFamilies.regular, color: colors.inkMuted },
+
+  priceTag: {
+    flexGrow: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 18,
+    borderWidth: 1.5,
+    paddingHorizontal: 10,
+  },
+  coins: { fontFamily: fontFamilies.bold, letterSpacing: 2, textAlign: 'center' },
+  coinOn: { color: colors.rose },
+  coinOff: { color: colors.gray300 },
+  priceLabel: { fontFamily: fontFamilies.medium, color: colors.ink, textAlign: 'center' },
+  priceLabelOn: { fontFamily: fontFamilies.semiBold, color: colors.roseDeep },
+  ticket: {
+    backgroundColor: colors.surface,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: colors.border,
+    shadowColor: colors.ink,
+    shadowOpacity: 0.07,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 2,
+  },
+  ticketHead: {
+    fontFamily: fontFamilies.semiBold,
+    letterSpacing: 1.8,
+    color: colors.inkMuted,
+    textAlign: 'center',
+    paddingHorizontal: 18,
+  },
+  ticketLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    paddingHorizontal: 18,
+  },
+  ticketItem: { flex: 1, fontFamily: fontFamilies.regular, color: colors.ink },
+  ticketUnit: { fontFamily: fontFamilies.semiBold, color: colors.ink, fontVariant: ['tabular-nums'] },
+  perforation: { justifyContent: 'center', paddingHorizontal: 16 },
+  /** Demi-disque couleur du fond, posé sur le liseré : le ticket a l'air prédécoupé. */
+  notch: { position: 'absolute', backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.border },
+  notchLeft: { left: -1, borderLeftWidth: 0 },
+  notchRight: { right: -1, borderRightWidth: 0 },
+  ticketTotal: { alignItems: 'center', paddingHorizontal: 18 },
+  ticketPrefix: { fontFamily: fontFamilies.semiBold, letterSpacing: 1.6, color: colors.inkMuted },
+  ticketBig: {
+    fontFamily: fontFamilies.bold,
+    color: colors.rose,
+    letterSpacing: -1.5,
+    fontVariant: ['tabular-nums'],
+  },
+  countLayer: { position: 'absolute', top: 0, left: 0, right: 0, textAlign: 'right' },
+  ticketCaption: { fontFamily: fontFamilies.regular, color: colors.inkMuted },
+  stampHost: { position: 'absolute' },
+  stamp: {
+    borderWidth: 2.5,
+    borderColor: colors.rating.rouge.DEFAULT,
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 1,
+    transform: [{ rotate: '-12deg' }],
+  },
+  stampText: { fontFamily: fontFamilies.bold, letterSpacing: 2, color: colors.rating.rouge.DEFAULT },
+
+  sinceRow: { flexDirection: 'row', alignItems: 'center' },
+  sinceRailCol: { alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' },
+  sinceDot: { borderWidth: 2 },
+  sinceHalo: { position: 'absolute', backgroundColor: colors.roseSoft },
+  sinceTrack: {
+    position: 'absolute',
+    width: SINCE_RAIL_W,
+    borderRadius: SINCE_RAIL_W,
+    backgroundColor: colors.gray200,
+    overflow: 'hidden',
+  },
+  sinceFill: { width: '100%', borderRadius: SINCE_RAIL_W, backgroundColor: colors.rose },
+  sinceCard: { flex: 1, justifyContent: 'center', borderRadius: 18, borderWidth: 1.5, paddingHorizontal: 16 },
+  sinceLabel: { fontFamily: fontFamilies.regular, color: colors.ink },
+  sinceLabelOn: { fontFamily: fontFamilies.semiBold, color: colors.roseDeep },
+
+  triedTile: {
+    flexGrow: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 18,
+    borderWidth: 1.5,
+    paddingHorizontal: 10,
+  },
+  triedLabel: { flex: 1, fontFamily: fontFamilies.regular, color: colors.ink },
+  triedLabelOn: { fontFamily: fontFamilies.medium, color: colors.roseDeep },
+  missing: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderRadius: 18,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: colors.rose,
+    backgroundColor: colors.surface,
+    paddingHorizontal: 14,
+  },
+  missingIcon: { backgroundColor: colors.rose, alignItems: 'center', justifyContent: 'center' },
+  missingTitle: { fontFamily: fontFamilies.semiBold, color: colors.ink },
+  missingSub: { fontFamily: fontFamilies.medium, color: colors.roseDeep },
   goalSection: { marginTop: 18, gap: 10 },
   sectionLabel: {
     fontFamily: fontFamilies.semiBold,

@@ -69,14 +69,15 @@ const NOW = '2026-09-28T10:05:00.000Z'
 
 describe('étapes visibles', () => {
   it('parcours invité complet : accroche, consentement, questions, scan, montage (paywall après le compte)', () => {
-    const steps = visibleSteps({ ...guest, consentGranted: true, hasScannedProduct: true, hasProductScore: true, hasGoalBasis: true })
+    const steps = visibleSteps({ ...guest, consentGranted: true, hasScannedProduct: true, hasProductScore: true, hasGoalBasis: true, hasConcerns: true, hasAbandoned: true })
     expect(steps[0]).toBe('hook1')
     expect(steps).toContain('consent')
     expect(steps).toContain('bodySkin')
     expect(steps).toContain('goals')
     // Score de compatibilité juste après le montage ; le paywall vient APRÈS
     // l'inscription, par /offre (10/11/2026), plus dans le parcours.
-    expect(steps.slice(-3)).toEqual(['montage', 'compat', 'goalsCoverage'])
+    // Engagement en dernier, juste avant le compte (12/12/2026).
+    expect(steps.slice(-4)).toEqual(['montage', 'compat', 'goalsCoverage', 'commit'])
     expect(steps).not.toContain('paywall')
     expect(steps).toEqual(STEP_ORDER.filter((s) => s !== 'paywall'))
   })
@@ -85,13 +86,13 @@ describe('étapes visibles', () => {
     expect(visibleSteps({ ...guest, consentGranted: true })).not.toContain('compat')
     expect(visibleSteps({ ...guest, consentGranted: true, hasScannedProduct: true })).not.toContain('compat')
     const member = visibleSteps({ ...guest, mode: 'member', consentGranted: true, hasScannedProduct: true, hasProductScore: true })
-    expect(member.slice(-2)).toEqual(['montage', 'compat'])
+    expect(member.slice(-3)).toEqual(['montage', 'compat', 'commit'])
   })
 
   it('connecté : pas de paywall dans le parcours (il vient après, via /offre)', () => {
     const steps = visibleSteps({ ...guest, mode: 'member', consentGranted: true })
     expect(steps).not.toContain('paywall')
-    expect(steps[steps.length - 1]).toBe('montage')
+    expect(steps[steps.length - 1]).toBe('commit')
   })
 
   it('consentement refusé : aucune question de santé', () => {
@@ -136,7 +137,8 @@ describe('étapes visibles', () => {
     expect(nextStep('hook1', steps)).toBe('hook2')
     expect(previousStep('hook2', steps)).toBe('hook1')
     expect(previousStep('hook1', steps)).toBeNull()
-    expect(nextStep('montage', steps)).toBeNull()
+    expect(nextStep('montage', steps)).toBe('commit')
+    expect(nextStep('commit', steps)).toBeNull()
   })
 })
 

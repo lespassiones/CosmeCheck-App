@@ -6,9 +6,15 @@
  * Personnalisé avec le profil qui vient d'être écrit (prénom, peau, soucis,
  * ingrédients évités) et bâti sur la même logique d'achat que /offre
  * (`usePaywallCheckout`). Règles tenues :
- *   - « Plus tard » visible dès l'arrivée pour les comptes d'avant le 13/12/2026.
+ *   - « Plus tard » visible dès l'arrivée pour les comptes d'avant le 12/12/2026.
  *     Hard paywall pour les autres (sans `onLater`) : pas de sortie sans payer,
  *     pas de tableau, déconnexion et suppression du compte en bas ;
+ *   - à la place du tableau, le hard paywall montre « Ton diagnostic »
+ *     (12/12/2026, `lib/onboarding/paywallDiagnostic`) : SON produit scanné et
+ *     son score, les euros perdus cette année posés à côté du prix, ce qui
+ *     change pour elle, puis ce que Premium débloque. Chiffres tirés de ses
+ *     réponses, du magasin ou de `credit_tiers`, jamais inventés ; chaque bloc
+ *     s'efface quand sa donnée manque ;
  *   - prix, durée, renouvellement et liens légaux lisibles avant l'achat
  *     (Apple 3.1.2). Formules, bouton et liens sont FIXÉS en bas (visibles sans
  *     défiler) ; le texte complet de renouvellement clôt la zone qui défile ;
@@ -27,31 +33,42 @@
  *     que les crédits sont partagés entre les fonctions.
  */
 
-import { useState, type FC } from 'react'
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { useEffect, useState, type FC } from 'react'
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
-import Animated from 'react-native-reanimated'
+import Animated, { useAnimatedProps, useSharedValue, withDelay, withTiming } from 'react-native-reanimated'
+import Svg, { Circle } from 'react-native-svg'
 import { LinearGradient } from 'expo-linear-gradient'
 import { StatusBar } from 'expo-status-bar'
 
 import { colors } from '@/constants/colors'
+import { shadows } from '@/constants/shadows'
 import { fontFamilies } from '@/constants/typography'
 import { useProfile } from '@/hooks/useProfile'
 import { STORE_NAME, type usePaywallCheckout } from '@/hooks/usePaywallCheckout'
 import { type ProfileGoal, type SkinConcern, type SkinTypeFace } from '@/lib/skin/profile'
 import { CATALOG_SIZE_LABEL, RESTRICTION_OPTIONS, withoutLabel } from '@/lib/onboarding/content'
 import { buildPaywallPromise } from '@/lib/onboarding/paywallPromise'
+import {
+  buildPaywallDiagnostic,
+  splitChange,
+  type DiagnosticMoney,
+  type DiagnosticProduct,
+  type PaywallDiagnostic,
+  type UnlockKey,
+} from '@/lib/onboarding/paywallDiagnostic'
 import { periodLabel, useCreditTiers } from '@/hooks/useCreditTiers'
 import { Image } from 'expo-image'
 import { LegalModal, type LegalDoc } from '@/components/legal/LegalModal'
-import { PressableScale, StaggerItem } from '@/components/design/motion'
+import { PressableScale, StaggerItem, useCountUp } from '@/components/design/motion'
+import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 
 const LAUREL_L = require('../../../assets/images/onboarding/laurel-left.webp')
 const LAUREL_R = require('../../../assets/images/onboarding/laurel-right.webp')
 const PERLE = require('../../../assets/images/onboarding/perle.webp')
-import { FLOW_MAX_WIDTH, PrimaryButton } from '@/components/onboarding/flow/ui'
-import { fadeUp } from '@/components/onboarding/flow/motion'
+import { FLOW_MAX_WIDTH, PERLE_AVATAR, PrimaryButton } from '@/components/onboarding/flow/ui'
+import { EASE_OUT, RM, fadeUp } from '@/components/onboarding/flow/motion'
 
 /** Fond crème réservé à l'offre Premium (règle du design system). */
 export const PREMIUM_CREAM = '#FDF6EC'
@@ -188,6 +205,222 @@ function describe(c: Cell): string {
   return c.value
 }
 
+// ── Hard paywall : « Ton diagnostic » (12/12/2026) ───────────────────────
+
+type Tone = NonNullable<DiagnosticProduct['tone']>
+
+/** Couleurs de notation, comme l'écran du score de compatibilité. */
+const TONE: Record<Tone, { fg: string; bg: string }> = {
+  vert: { fg: colors.rating.vert.DEFAULT, bg: colors.rating.vert.bg },
+  jaune: { fg: colors.rating.jaune.DEFAULT, bg: colors.rating.jaune.bg },
+  orange: { fg: colors.rating.orange.DEFAULT, bg: colors.rating.orange.bg },
+  rouge: { fg: colors.rating.rouge.DEFAULT, bg: colors.rating.rouge.bg },
+}
+
+const UNLOCK_ICON: Record<Exclude<UnlockKey, 'advisor'>, keyof typeof Ionicons.glyphMap> = {
+  compat: 'pie-chart-outline',
+  scan: 'barcode-outline',
+  alerts: 'shield-checkmark-outline',
+  routine: 'layers-outline',
+  compare: 'git-compare-outline',
+}
+
+const RING = 68
+const RING_STROKE = 7
+const RING_AT = 450
+const RING_MS = 1200
+
+const AnimatedCircle = Animated.createAnimatedComponent(Circle)
+
+/** Petit anneau du score : se remplit en douceur pendant que le chiffre compte. */
+const DiagRing: FC<{ score: number; color: string }> = ({ score, color }) => {
+  const r = (RING - RING_STROKE) / 2
+  const c = 2 * Math.PI * r
+  const progress = useSharedValue(0)
+  const shown = useCountUp(score, score, RING_MS, RING_AT)
+  useEffect(() => {
+    progress.value = withDelay(RING_AT, withTiming(score / 100, { duration: RING_MS, easing: EASE_OUT, reduceMotion: RM }))
+  }, [progress, score])
+  const arc = useAnimatedProps(() => ({ strokeDashoffset: c * (1 - progress.value) }))
+  return (
+    <View style={styles.ring}>
+      <Svg width={RING} height={RING} style={styles.ringSvg}>
+        <Circle cx={RING / 2} cy={RING / 2} r={r} stroke={colors.gray200} strokeWidth={RING_STROKE} fill="none" />
+        <AnimatedCircle
+          cx={RING / 2}
+          cy={RING / 2}
+          r={r}
+          stroke={color}
+          strokeWidth={RING_STROKE}
+          strokeLinecap="round"
+          fill="none"
+          strokeDasharray={[c, c]}
+          animatedProps={arc}
+        />
+      </Svg>
+      <Text style={styles.ringNum}>
+        {shown}
+        <Text style={styles.ringPct}>%</Text>
+      </Text>
+    </View>
+  )
+}
+
+/** Le produit scanné pendant le parcours, noté pour elle. */
+const DiagProduct: FC<{ product: DiagnosticProduct }> = ({ product }) => {
+  const tone = product.tone ? TONE[product.tone] : null
+  const a11y = [
+    'Ton premier scan',
+    product.brand,
+    product.name,
+    product.score !== null ? `score de compatibilité ${product.score} sur 100` : null,
+    product.label,
+    product.watchLine,
+  ]
+    .filter(Boolean)
+    .join(', ')
+  return (
+    <View style={styles.diagProduct} accessible accessibilityLabel={a11y}>
+      {product.score !== null && tone ? (
+        <DiagRing score={product.score} color={tone.fg} />
+      ) : (
+        <View style={styles.diagIcon}>
+          <Ionicons name="scan-outline" size={28} color={colors.rose} />
+        </View>
+      )}
+      <View style={styles.flex}>
+        <Text style={styles.diagKicker}>TON PREMIER SCAN</Text>
+        {product.brand ? (
+          <Text style={styles.diagBrand} numberOfLines={1}>
+            {product.brand}
+          </Text>
+        ) : null}
+        <Text style={styles.diagName} numberOfLines={2}>
+          {product.name}
+        </Text>
+        {product.label ? (
+          <View style={[styles.diagChip, { backgroundColor: tone?.bg ?? colors.gray100 }]}>
+            <Text style={[styles.diagChipText, { color: tone?.fg ?? colors.inkMuted }]}>{product.label}</Text>
+          </View>
+        ) : null}
+        {product.watchLine ? (
+          <View style={styles.diagWatch}>
+            <Ionicons name="alert-circle" size={16} color={colors.rating.orange.DEFAULT} />
+            <Text style={styles.diagWatchText}>{product.watchLine}</Text>
+          </View>
+        ) : null}
+      </View>
+    </View>
+  )
+}
+
+/** Les euros perdus, posés à côté du prix de Premium : deux chiffres, aucune conclusion à sa place. */
+const DiagMoney: FC<{ money: DiagnosticMoney }> = ({ money }) => (
+  <View
+    style={styles.money}
+    accessible
+    accessibilityLabel={[
+      `Environ ${money.euros} euros ${money.caption}`,
+      money.premium ? `${money.premium.value} ${money.premium.caption}` : null,
+    ]
+      .filter(Boolean)
+      .join('. ')}
+  >
+    <View style={[styles.moneyTile, styles.moneyLost]}>
+      <Text style={styles.moneyLostAmount} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+        {money.amount}
+      </Text>
+      <Text style={styles.moneyLostCaption}>{money.caption}</Text>
+    </View>
+    {money.premium ? (
+      <View style={[styles.moneyTile, styles.moneyPremium]}>
+        <Text style={styles.moneyPremiumAmount} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+          {money.premium.value}
+        </Text>
+        <Text style={styles.moneyPremiumCaption}>{money.premium.caption}</Text>
+      </View>
+    ) : null}
+  </View>
+)
+
+const SectionTitle: FC<{ children: string }> = ({ children }) => (
+  <Text style={styles.sectionTitle} accessibilityRole="header">
+    {children}
+  </Text>
+)
+
+/**
+ * Remplace le tableau dans le hard paywall : sa douleur et son résultat
+ * (produit, euros), puis la solution (ce qui change, ce qui se débloque).
+ */
+const HardDiagnostic: FC<{ diag: PaywallDiagnostic }> = ({ diag }) => {
+  const { product, money, changes, unlocks, creditsNote } = diag
+  let i = 0
+  return (
+    <>
+      {product || money ? (
+        <StaggerItem index={i++} step={90}>
+          <SectionTitle>TON DIAGNOSTIC</SectionTitle>
+          <View style={styles.card}>
+            {product ? <DiagProduct product={product} /> : null}
+            {product && money ? <View style={styles.cardDivider} /> : null}
+            {money ? <DiagMoney money={money} /> : null}
+          </View>
+        </StaggerItem>
+      ) : null}
+
+      {changes.length > 0 ? (
+        <StaggerItem index={i++} step={90}>
+          <SectionTitle>{diag.changesTitle}</SectionTitle>
+          <View style={styles.changes}>
+            {changes.map((t) => {
+              const { head, tail } = splitChange(t)
+              return (
+                <View key={t} style={styles.changeRow} accessible accessibilityLabel={tail ? `${head}. ${tail}` : head}>
+                  <View style={styles.changeDot}>
+                    <Ionicons name="checkmark" size={15} color={colors.surface} />
+                  </View>
+                  <View style={styles.flex}>
+                    <Text style={styles.changeHead}>{head}</Text>
+                    {tail ? <Text style={styles.changeTail}>{tail}</Text> : null}
+                  </View>
+                </View>
+              )
+            })}
+          </View>
+        </StaggerItem>
+      ) : null}
+
+      <StaggerItem index={i++} step={90}>
+        <SectionTitle>CE QUE TU DÉBLOQUES</SectionTitle>
+        <View style={[styles.card, styles.unlockCard]}>
+          {unlocks.map((u, n) => (
+            <View
+              key={u.key}
+              style={[styles.unlockRow, n > 0 && styles.unlockDivider]}
+              accessible
+              accessibilityLabel={`${u.title}. ${u.sub}`}
+            >
+              <View style={styles.unlockIcon}>
+                {u.key === 'advisor' ? (
+                  <Image source={PERLE_AVATAR} style={styles.unlockAvatar} contentFit="cover" />
+                ) : (
+                  <Ionicons name={UNLOCK_ICON[u.key]} size={20} color={colors.rose} />
+                )}
+              </View>
+              <View style={styles.flex}>
+                <Text style={styles.unlockTitle}>{u.title}</Text>
+                <Text style={styles.unlockSub}>{u.sub}</Text>
+              </View>
+            </View>
+          ))}
+          {creditsNote ? <Text style={styles.unlockNote}>{creditsNote}</Text> : null}
+        </View>
+      </StaggerItem>
+    </>
+  )
+}
+
 /**
  * Ce que le paywall affiche de la personne. Sans compte (paywall du parcours
  * invité), ça vient des réponses du parcours ; sinon, du profil enregistré.
@@ -247,16 +480,35 @@ export const OnboardingPaywall: FC<Props> = ({ checkout, onLater, account, perso
 
   const insets = useSafeAreaInsets()
 
+  const avoided = RESTRICTION_OPTIONS.filter((o) => o.families.some((f) => restrictions.families.includes(f)))
+
   // Promesse bâtie sur le profil que le parcours vient d'écrire.
   const promise = buildPaywallPromise({
     name,
     skinTypeFace: skin.skinTypeFace,
     concerns: skin.concerns ?? [],
     goals: (person ? person.goals : profile.skin.goals) ?? [],
-    without: withoutLabel(
-      RESTRICTION_OPTIONS.filter((o) => o.families.some((f) => restrictions.families.includes(f))).map((o) => o.short),
-    ),
+    without: withoutLabel(avoided.map((o) => o.short)),
   })
+
+  // Hard paywall : « Ton diagnostic » à la place du tableau. La trace du
+  // parcours (`preferences.onboarding`) n'existe qu'avec un compte ; un prix
+  // indicatif (magasin muet) n'est jamais comparé aux euros perdus.
+  const prefs = profile.profile?.preferences as unknown as Record<string, unknown> | null | undefined
+  const diag = hard
+    ? buildPaywallDiagnostic({
+        onboarding: person ? null : prefs?.onboarding,
+        yearlyPerDay: isFallbackPrice ? null : labels.yearlyPerDay,
+        yearlyPrice: isFallbackPrice ? null : labels.yearlyPrice,
+        fallbackGoals: promise.pills,
+        avoided: avoided.map((o) => o.alert),
+        premiumCredits: tiers?.premium
+          ? { amount: tiers.premium.amount, per: periodLabel(tiers.premium.period) }
+          : null,
+      })
+    : null
+  // Objectifs déjà repris dans le diagnostic (aucune situation cochée) : pas en double plus bas.
+  const pillsShownAbove = !!diag && !diag.changesFromPains && diag.changes.length > 0
 
   const buy = async () => {
     await handlePurchase()
@@ -272,7 +524,13 @@ export const OnboardingPaywall: FC<Props> = ({ checkout, onLater, account, perso
       {/* « Plus tard » reste fixe (Apple 3.1.1) ; l'en-tête sombre défile dessous. */}
       {onLater ? (
         <View style={[styles.topBar, { paddingTop: (embedded ? 0 : insets.top) + 6 }]}>
-          <Pressable onPress={onLater} hitSlop={12} accessibilityRole="button" accessibilityLabel="Plus tard">
+          <Pressable
+            onPress={onLater}
+            haptic="secondary"
+            hitSlop={12}
+            accessibilityRole="button"
+            accessibilityLabel="Plus tard"
+          >
             <Text style={styles.later}>Plus tard</Text>
           </Pressable>
         </View>
@@ -281,7 +539,14 @@ export const OnboardingPaywall: FC<Props> = ({ checkout, onLater, account, perso
         {/* Nuit prolongée au-dessus : le rebond iOS ne découvre jamais de crème. */}
         <View style={styles.overscroll} pointerEvents="none" />
         {/* En-tête sombre (03/11/2026) : Perle et la promesse. */}
-        <LinearGradient colors={NIGHT_GRADIENT} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={styles.hero}>
+        {/* Sans « Plus tard » (hard paywall), rien ne réserve la zone sûre du
+            haut : l'en-tête la prend lui-même, sinon Perle passe sous l'encoche. */}
+        <LinearGradient
+          colors={NIGHT_GRADIENT}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 0, y: 1 }}
+          style={[styles.hero, !onLater && { paddingTop: (embedded ? 0 : insets.top) + 18 }]}
+        >
           <View style={styles.column}>
             {/* Perle à gauche, la promesse à droite, sur la même ligne. */}
             <Animated.View entering={fadeUp(0)} style={styles.heroHead}>
@@ -302,8 +567,11 @@ export const OnboardingPaywall: FC<Props> = ({ checkout, onLater, account, perso
         </LinearGradient>
 
         <View style={[styles.column, styles.body]}>
-          {/* Hard paywall : pas de colonne « Gratuit », ces comptes n'ont pas de formule gratuite. */}
-          {hard ? null : (
+          {/* Hard paywall : pas de colonne « Gratuit », ces comptes n'ont pas de
+              formule gratuite. Le diagnostic personnel prend sa place. */}
+          {diag ? (
+            <HardDiagnostic diag={diag} />
+          ) : (
             <>
               <StaggerItem index={0}>
                 <ComparisonTable rows={rows} />
@@ -311,8 +579,8 @@ export const OnboardingPaywall: FC<Props> = ({ checkout, onLater, account, perso
               {note ? <Text style={styles.note}>{note}</Text> : null}
             </>
           )}
-          {/* Preuve juste sous le tableau. */}
-          <View style={styles.proof}>
+          {/* Preuve juste sous le tableau (ou le diagnostic). */}
+          <View style={[styles.proof, diag && styles.proofAfterDiag]}>
             <Image source={LAUREL_L} style={styles.laurel} contentFit="contain" />
             <View style={styles.proofCol}>
               <Text style={styles.proofNum} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
@@ -324,7 +592,7 @@ export const OnboardingPaywall: FC<Props> = ({ checkout, onLater, account, perso
           </View>
           {/* Sous le tableau (03/11/2026) : la phrase perso et les objectifs. */}
           <Text style={styles.subtitle}>{promise.subtitle}</Text>
-          {promise.pills.length > 0 ? (
+          {promise.pills.length > 0 && !pillsShownAbove ? (
             <View style={styles.goals}>
               {promise.pills.map((g) => (
                 <View key={g} style={styles.goal}>
@@ -450,6 +718,7 @@ const AnnualCard: FC<{
     <PressableScale
       onPress={onPress}
       scaleTo={0.985}
+      haptic="selection"
       accessibilityRole="radio"
       accessibilityState={{ checked: selected }}
       accessibilityLabel={['Annuel', badge, `${billed} facturés par an`, perDay ? `soit ${perDay} par jour` : null]
@@ -494,6 +763,7 @@ const MonthlyCard: FC<{
   <PressableScale
     onPress={onPress}
     scaleTo={0.985}
+    haptic="selection"
     accessibilityRole="radio"
     accessibilityState={{ checked: selected }}
     accessibilityLabel={`Mensuel, sans engagement, ${price} par mois`}
@@ -642,6 +912,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
   },
   proof: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, marginTop: 16 },
+  proofAfterDiag: { marginTop: 26 },
   laurel: { width: 20, height: 46 },
   proofCol: { alignItems: 'center' },
   proofNum: { fontFamily: fontFamilies.bold, fontSize: 24, color: colors.ink },
@@ -710,6 +981,111 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: 12,
   },
+  // ── « Ton diagnostic » (hard paywall) ──
+  sectionTitle: {
+    fontFamily: fontFamilies.semiBold,
+    fontSize: 12.5,
+    letterSpacing: 1.8,
+    color: colors.rose,
+    marginTop: 24,
+    marginBottom: 10,
+    paddingHorizontal: 4,
+  },
+  card: {
+    backgroundColor: colors.surface,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 16,
+    ...shadows.light,
+  },
+  cardDivider: { height: 1, backgroundColor: colors.border, marginVertical: 14 },
+  diagProduct: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  ring: { width: RING, height: RING, alignItems: 'center', justifyContent: 'center' },
+  ringSvg: { position: 'absolute', transform: [{ rotate: '-90deg' }] },
+  ringNum: {
+    fontFamily: fontFamilies.bold,
+    fontSize: 20,
+    color: colors.ink,
+    letterSpacing: -0.5,
+    fontVariant: ['tabular-nums'],
+  },
+  ringPct: { fontFamily: fontFamilies.semiBold, fontSize: 11, color: colors.inkMuted, letterSpacing: 0 },
+  diagIcon: {
+    width: RING,
+    height: RING,
+    borderRadius: RING / 2,
+    backgroundColor: colors.roseSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  diagKicker: { fontFamily: fontFamilies.semiBold, fontSize: 11, letterSpacing: 1.2, color: colors.inkLight },
+  diagBrand: { fontFamily: fontFamilies.regular, fontSize: 13, color: colors.inkMuted, marginTop: 3 },
+  diagName: { fontFamily: fontFamilies.semiBold, fontSize: 16, lineHeight: 21, color: colors.ink, marginTop: 1 },
+  diagChip: { alignSelf: 'flex-start', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, marginTop: 8 },
+  diagChipText: { fontFamily: fontFamilies.semiBold, fontSize: 13 },
+  diagWatch: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 7 },
+  diagWatchText: {
+    flexShrink: 1,
+    fontFamily: fontFamilies.semiBold,
+    fontSize: 13.5,
+    color: colors.rating.orange.DEFAULT,
+  },
+  money: { flexDirection: 'row', gap: 10 },
+  moneyTile: { flex: 1, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 12 },
+  moneyLost: { backgroundColor: colors.roseSoft },
+  moneyLostAmount: { fontFamily: fontFamilies.bold, fontSize: 26, letterSpacing: -0.5, color: colors.roseDeep },
+  moneyLostCaption: { fontFamily: fontFamilies.medium, fontSize: 13, lineHeight: 17, color: colors.ink, marginTop: 2 },
+  // Même nuit que l'en-tête et le pied : la solution parle la langue de l'offre.
+  moneyPremium: { backgroundColor: PAYWALL_NIGHT },
+  moneyPremiumAmount: { fontFamily: fontFamilies.bold, fontSize: 26, letterSpacing: -0.5, color: colors.surface },
+  moneyPremiumCaption: {
+    fontFamily: fontFamilies.medium,
+    fontSize: 13,
+    lineHeight: 17,
+    color: 'rgba(255,255,255,0.7)',
+    marginTop: 2,
+  },
+  changes: { gap: 12, paddingHorizontal: 4 },
+  changeRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  changeDot: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: colors.rose,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 1,
+  },
+  changeHead: { fontFamily: fontFamilies.semiBold, fontSize: 15.5, lineHeight: 21, color: colors.ink },
+  changeTail: { fontFamily: fontFamilies.regular, fontSize: 14, lineHeight: 19, color: colors.inkMuted, marginTop: 1 },
+  unlockCard: { paddingVertical: 6 },
+  unlockRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11 },
+  unlockDivider: { borderTopWidth: 1, borderTopColor: colors.gray100 },
+  unlockIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.roseSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  unlockAvatar: { width: 40, height: 40 },
+  unlockTitle: { fontFamily: fontFamilies.semiBold, fontSize: 15, lineHeight: 20, color: colors.ink },
+  unlockSub: { fontFamily: fontFamilies.regular, fontSize: 13, lineHeight: 18, color: colors.inkMuted, marginTop: 1 },
+  unlockNote: {
+    fontFamily: fontFamilies.regular,
+    fontSize: 12.5,
+    lineHeight: 17,
+    color: colors.inkMuted,
+    marginTop: 4,
+    marginBottom: 8,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: colors.gray100,
+  },
+
   links: { textAlign: 'center', marginTop: 8, fontFamily: fontFamilies.regular, fontSize: 12.5, lineHeight: 18 },
   link: { fontFamily: fontFamilies.regular, fontSize: 12.5, color: 'rgba(255,255,255,0.6)', textDecorationLine: 'underline' },
   dot: { fontSize: 12.5, color: 'rgba(255,255,255,0.35)', textDecorationLine: 'none' },

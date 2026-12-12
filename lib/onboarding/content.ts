@@ -552,12 +552,17 @@ const ABANDONED_AVOIDED: Record<AbandonedKey, number> = { aucun: 0, un_deux: 2, 
 export function planChartNotes(p: {
   productsPerDay: number | null | undefined
   abandoned: AbandonedKey | null | undefined
+  /** Prix moyen d'un soin (12/12/2026) : la note parle alors en euros. */
+  productPrice?: number | null
 }): { tag: string; note: string } {
   const avoided = p.abandoned ? ABANDONED_AVOIDED[p.abandoned] : 0
+  const euros = avoided > 0 && p.productPrice && p.productPrice > 0 ? Math.round(avoided * p.productPrice) : 0
   return {
     tag: '100 % de ta routine vérifiée',
     note:
-      avoided > 0
+      euros > 0
+        ? `${euros} € de produits ratés en moins`
+        : avoided > 0
         ? `-${avoided} produits ratés par an`
         : `${ingredientsPerDay(p.productsPerDay ?? 5)} ingrédients décryptés`,
   }

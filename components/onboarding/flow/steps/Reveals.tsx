@@ -413,7 +413,7 @@ export const PlanStep: FC<StepProps> = ({ draft, next }) => {
   }
   const lead = planLead(input)
   const lines = planLines(input)
-  const chart = planChartNotes({ productsPerDay: draft.productsPerDay, abandoned: draft.abandoned })
+  const chart = planChartNotes({ productsPerDay: draft.productsPerDay, abandoned: draft.abandoned, productPrice: draft.productPrice })
   // Le graphe va jusqu'au bout (courbe, flèche, notes) AVANT que le texte du
   // dessous et le bouton n'apparaissent (demande du 28/09/2026).
   const linesAt = CHART_DONE + 250

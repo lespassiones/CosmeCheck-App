@@ -156,7 +156,7 @@ describe('écran et bouton', () => {
   }
   it('après le score de compatibilité, en dernier (paywall après le compte)', () => {
     const steps = visibleSteps({ ...ctx, hasGoalBasis: true })
-    expect(steps.slice(-3)).toEqual(['montage', 'compat', 'goalsCoverage'])
+    expect(steps.slice(-4)).toEqual(['montage', 'compat', 'goalsCoverage', 'commit'])
   })
   it('caché sans base d’objectif, sans produit, ou sans consentement santé', () => {
     expect(visibleSteps({ ...ctx, hasGoalBasis: false })).not.toContain('goalsCoverage')
