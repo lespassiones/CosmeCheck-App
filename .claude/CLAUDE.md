@@ -102,6 +102,7 @@ analyser, advisor-chat, coherence-analyze, compare-insights, deep-fetch, ecommer
 - **Xcode 27** exigé par Apple en avril 2027 (ITMS-90725) : ne PAS changer l'image EAS sur SDK 54, une app compilée avec Xcode 27 sans cycle de vie UIScene ne démarre pas sur iOS 27. Passer d'abord à Expo SDK 57+.
 - Abonné = `tier === 'premium'` OU droit vu par le SDK (`lib/revenucat/entitlementStore.ts`), pour les secondes avant le webhook.
 - Qualification (`lib/onboarding/qualify.ts`) : douleurs en choix multiple, `since`, `tried`, `price` (euros perdus = produits arrêtés × prix moyen), points à surveiller dans `compat`. Chaque chiffre vient des réponses. Repris au paywall par `paywallDiagnostic.ts`.
+- **Mesure du parcours et du paywall** (17/12/2026, `lib/analytics/funnel.ts`, PostHog) : `onboarding_step_viewed` → `paywall_viewed` → `checkout_started` (`_cancelled` / `_failed` / `_blocked`) → `purchase_completed` → `signup` → `purchase_linked`. Jamais une réponse de la personne. En dev : affiché `[mesure]`, pas envoyé. `phReset` seulement sur `SIGNED_OUT`, sinon chaque lancement d'un visiteur compte comme une nouvelle personne.
 - Envoi aux magasins : `scripts/publier-store.mjs` (Play, puis Apple) et `scripts/fiches-store.mjs --appliquer --sans-fr-ca`. Monter la version aussi dans `android/app/build.gradle` ET `expo_runtime_version` de `android/app/src/main/res/values/strings.xml`.
 
 ---

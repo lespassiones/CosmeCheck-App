@@ -15,6 +15,7 @@ import { useQueryClient } from '@tanstack/react-query'
 
 import { useAuth } from '@/hooks/useAuth'
 import { useProfile } from '@/hooks/useProfile'
+import { trackPaywall } from '@/lib/analytics/funnel'
 import { LINK_DELAYS_MS, linkStep, type ServerAnswer } from '@/lib/paywall/purchaseLink'
 import {
   clearPendingPurchase,
@@ -75,6 +76,7 @@ export function PurchaseLinker(): null {
         if (step === 'retry') continue
         if (step === 'sandbox') sandboxFor.current = userId
         if (step === 'linked') {
+          trackPaywall('purchase_linked', {})
           // Le profil relu dit « premium » AVANT que la note ne s'efface : sinon
           // la garde verrait, un instant, un compte sans abonnement.
           await queryClient.refetchQueries({ queryKey: ['profile', userId] }).catch(() => {})

@@ -11,6 +11,7 @@ import { useEffect, useMemo, useRef, type FC } from 'react'
 
 import { OnboardingPaywall, type PaywallPerson } from '@/components/onboarding/flow/OnboardingPaywall'
 import type { StepProps } from '@/components/onboarding/flow/types'
+import { trackPaywall } from '@/lib/analytics/funnel'
 import { usePaywallCheckout } from '@/hooks/usePaywallCheckout'
 import {
   buildOnboardingPreferences,
@@ -54,5 +55,14 @@ export const PaywallStep: FC<StepProps & { onPaid: () => void; onSignIn: () => v
     }
   }, [draft, firstName])
 
-  return <OnboardingPaywall checkout={checkout} person={person} onSignIn={onSignIn} />
+  return (
+    <OnboardingPaywall
+      checkout={checkout}
+      person={person}
+      onSignIn={() => {
+        trackPaywall('paywall_signin_tapped', {})
+        onSignIn()
+      }}
+    />
+  )
 }

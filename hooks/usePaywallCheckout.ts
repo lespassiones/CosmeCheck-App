@@ -14,7 +14,7 @@
  *     et les crédits sont rechargés (le tier bascule par le webhook).
  */
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Alert, Platform } from 'react-native'
 import { router } from 'expo-router'
 import { useQueryClient } from '@tanstack/react-query'
@@ -33,6 +33,7 @@ import {
   trialLabel,
   type PlanId,
 } from '@/lib/paywall/prices'
+import { trackPaywall } from '@/lib/analytics/funnel'
 import { isPremium } from '@/lib/revenucat/client'
 import { classifyPurchaseError, purchaseErrorMessage } from '@/lib/paywall/purchaseError'
 
@@ -56,6 +57,16 @@ export function usePaywallCheckout(options?: {
 
   const selectedPkg = selected === 'yearly' ? yearly : monthly
   const isFallbackPrice = priceSource === 'fallback' && !isLoadingPrices
+  const guest = options?.guest === true
+
+  useEffect(() => {
+    if (isFallbackPrice) trackPaywall('paywall_prices_unavailable', { guest })
+  }, [isFallbackPrice, guest])
+
+  const selectPlan = (plan: PlanId) => {
+    if (plan !== selected) trackPaywall('paywall_plan_selected', { plan })
+    setSelected(plan)
+  }
 
   const labels = {
     monthlyPrice: planPriceLabel(monthly),
@@ -85,6 +96,7 @@ export function usePaywallCheckout(options?: {
   /** `true` si un abonnement actif a été retrouvé. */
   const handleRestore = async (): Promise<boolean> => {
     const ok = isPremium(await restore())
+    trackPaywall('paywall_restored', { found: ok })
     if (ok && options?.guest) options.onPurchased?.()
     return ok
   }
@@ -92,17 +104,24 @@ export function usePaywallCheckout(options?: {
   /** `true` seulement si l'achat a abouti. */
   const handlePurchase = async (): Promise<boolean> => {
     if (!canPurchase) {
+      trackPaywall('checkout_blocked', { reason: 'prices_unavailable', plan: selected })
       void handleRetryPrices()
       return false
     }
     if (!selectedPkg) {
+      trackPaywall('checkout_blocked', { reason: 'no_plan', plan: selected })
       Alert.alert('Plan introuvable', "Ce plan n'est pas configuré dans la boutique pour le moment.")
       return false
     }
+    trackPaywall('checkout_started', { plan: selected, guest })
     try {
-      const ok = await purchase(selected, { allowAnonymous: options?.guest === true })
+      const ok = await purchase(selected, { allowAnonymous: guest })
       // `false` = la personne a fermé la feuille de paiement : on ne dit rien.
-      if (!ok) return false
+      if (!ok) {
+        trackPaywall('checkout_cancelled', { plan: selected, guest })
+        return false
+      }
+      trackPaywall('purchase_completed', { plan: selected, guest })
       if (options?.guest) {
         // Pas encore de compte : la suite (création du compte) appartient au parcours.
         options.onPurchased?.()
@@ -121,6 +140,8 @@ export function usePaywallCheckout(options?: {
       return true
     } catch (err) {
       const outcome = classifyPurchaseError(err)
+      if (outcome === 'cancelled') trackPaywall('checkout_cancelled', { plan: selected, guest })
+      else trackPaywall('checkout_failed', { plan: selected, guest, outcome })
       // Le magasin dit « déjà abonné » (réinstallation, changement de compte) :
       // on récupère l'abonnement au lieu d'envoyer chercher le bon lien.
       if (outcome === 'already_owned') return handleRestore()
@@ -134,7 +155,7 @@ export function usePaywallCheckout(options?: {
   return {
     ...purchases,
     selected,
-    setSelected,
+    setSelected: selectPlan,
     selectedPkg,
     isFallbackPrice,
     isPurchasing,

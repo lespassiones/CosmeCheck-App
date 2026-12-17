@@ -33,7 +33,7 @@
  *     que les crédits sont partagés entre les fonctions.
  */
 
-import { useEffect, useState, type FC } from 'react'
+import { useEffect, useRef, useState, type FC } from 'react'
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
@@ -58,6 +58,7 @@ import {
   type PaywallDiagnostic,
   type UnlockKey,
 } from '@/lib/onboarding/paywallDiagnostic'
+import { trackPaywall, type PaywallSource } from '@/lib/analytics/funnel'
 import { periodLabel, useCreditTiers } from '@/hooks/useCreditTiers'
 import { Image } from 'expo-image'
 import { LegalModal, type LegalDoc } from '@/components/legal/LegalModal'
@@ -520,6 +521,16 @@ export const OnboardingPaywall: FC<Props> = ({ checkout, onLater, account, onSig
   // Objectifs déjà repris dans le diagnostic (aucune situation cochée) : pas en double plus bas.
   const pillsShownAbove = !!diag && !diag.changesFromPains && diag.changes.length > 0
 
+  // « Vu » = resté affiché une seconde : sur /offre, l'offre peut apparaître un
+  // instant avant que le profil d'un abonné soit lu.
+  const source: PaywallSource = onSignIn ? 'onboarding' : account ? 'locked' : 'app'
+  const sourceRef = useRef(source)
+  sourceRef.current = source
+  useEffect(() => {
+    const t = setTimeout(() => trackPaywall('paywall_viewed', { source: sourceRef.current }), 1000)
+    return () => clearTimeout(t)
+  }, [])
+
   const buy = async () => {
     await handlePurchase()
   }
@@ -535,7 +546,10 @@ export const OnboardingPaywall: FC<Props> = ({ checkout, onLater, account, onSig
       {onLater ? (
         <View style={[styles.topBar, { paddingTop: (embedded ? 0 : insets.top) + 6 }]}>
           <Pressable
-            onPress={onLater}
+            onPress={() => {
+              trackPaywall('paywall_dismissed', {})
+              onLater()
+            }}
             haptic="secondary"
             hitSlop={12}
             accessibilityRole="button"

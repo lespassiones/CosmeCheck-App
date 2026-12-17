@@ -49,13 +49,42 @@ export type ProductEvent =
   | 'onboarding_completed'
   | 'scan_completed'
   | 'routine_item_added'
+  // Parcours et paywall : voir `lib/analytics/funnel.ts`.
+  | 'onboarding_step_viewed'
+  | 'paywall_viewed'
+  | 'paywall_prices_unavailable'
+  | 'paywall_plan_selected'
+  | 'paywall_signin_tapped'
+  | 'paywall_dismissed'
+  | 'paywall_restored'
+  | 'checkout_blocked'
+  | 'checkout_started'
+  | 'checkout_cancelled'
+  | 'checkout_failed'
+  | 'purchase_completed'
+  | 'purchase_linked'
 
 /** Capture un événement produit (no-op si module absent). */
 export function phCapture(event: ProductEvent, properties?: Record<string, unknown>): void {
+  // En dev, affiché et pas envoyé (comme Sentry) : nos essais fausseraient
+  // l'entonnoir, qui ne compte que quelques personnes par jour.
+  if (typeof __DEV__ !== 'undefined' && __DEV__) {
+    console.log('[mesure]', event, JSON.stringify(properties ?? {}))
+    return
+  }
   try {
     getClient()?.capture(event, properties)
   } catch {
     // best-effort : l'analytics ne casse jamais un parcours utilisateur.
+  }
+}
+
+/** Envoie tout de suite ce qui attend (sinon par lots, toutes les 10 s). */
+export function phFlush(): void {
+  try {
+    void Promise.resolve(getClient()?.flush()).catch(() => {})
+  } catch {
+    // best-effort : hors ligne, la file est gardée sur l'appareil.
   }
 }
 
@@ -68,10 +97,15 @@ export function phIdentify(userId: string, properties?: Record<string, unknown>)
   }
 }
 
-/** Déconnexion : repart sur un profil anonyme. */
+/**
+ * Déconnexion : repart sur un profil anonyme. À n'appeler QUE sur une vraie
+ * déconnexion : `reset()` change l'identifiant et efface les super-propriétés,
+ * d'où `platform` reposé juste après.
+ */
 export function phReset(): void {
   try {
     getClient()?.reset()
+    getClient()?.register({ platform: 'mobile' })
   } catch {
     // best-effort
   }

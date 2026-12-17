@@ -111,11 +111,14 @@ function initAuth(): void {
 
   // Abonnement temps réel : SIGNED_IN / SIGNED_OUT / TOKEN_REFRESHED /
   // USER_UPDATED / PASSWORD_RECOVERY.
-  const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+  const { data } = supabase.auth.onAuthStateChange((event, session) => {
     // Analytics : distinct_id = ID technique Supabase UNIQUEMENT (aucun email ni
     // nom transmis à PostHog → mesure d'audience anonyme exemptée de consentement).
     if (session?.user) phIdentify(session.user.id)
-    else phReset()
+    // Vraie déconnexion seulement. Un visiteur reçoit aussi `INITIAL_SESSION` sans
+    // session à chaque lancement : remettre à zéro là en faisait une nouvelle
+    // personne à chaque ouverture, et coupait l'entonnoir du paywall.
+    else if (event === 'SIGNED_OUT') phReset()
     setSession(session)
     useAuthStore.setState({ isLoading: false })
   })

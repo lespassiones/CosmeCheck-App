@@ -38,6 +38,7 @@ import { ROUTES } from '@/constants/routes'
 import { useAndroidBack } from '@/hooks/useAndroidBack'
 import { useAuth } from '@/hooks/useAuth'
 import { useProfile } from '@/hooks/useProfile'
+import { trackOnboardingStep } from '@/lib/analytics/funnel'
 import { askAdsConsentOnce } from '@/lib/ads/metaAds'
 import { getPendingPurchase, loadPendingPurchase } from '@/lib/paywall/pendingPurchase'
 import { hasSeenPreOnboardingThisLaunch, markPreOnboardingDone } from '@/lib/storage/preOnboarding'
@@ -51,6 +52,7 @@ import {
 } from '@/lib/onboarding/draft'
 import {
   NO_CHROME,
+  STEP_ORDER,
   nextStep,
   previousStep,
   progressPercent,
@@ -261,6 +263,10 @@ export const OnboardingFlow: FC<{ mode: FlowMode }> = ({ mode }) => {
 
   const steps = useMemo(() => visibleSteps(contextFor(draft)), [contextFor, draft])
   const firstName = draft.firstName?.trim() || knownName
+
+  useEffect(() => {
+    if (ready && step) trackOnboardingStep(step, STEP_ORDER.indexOf(step), mode)
+  }, [ready, step, mode])
 
   if (!ready || !step) {
     return (
