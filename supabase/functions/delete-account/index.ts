@@ -10,16 +10,22 @@
  * (analyses, coherence_analyses, routine_items, user_credits, user_feedback,
  * user_profiles, profiles) sont en ON DELETE CASCADE depuis auth.users → elles
  * sont purgées automatiquement. `ai_logs` est en SET NULL (logs anonymisés).
+ * Puis on efface son contact Brevo (copié par `brevo-sync`), avec l'e-mail lu
+ * sur le compte authentifié, jamais dans la requête. Une panne de Brevo est
+ * journalisée et ne bloque pas la suppression.
  *
  * Crédit : 0.
  */
-import { handleOptions, jsonResponse } from "../_shared/cors.ts";
+import { corsHeaders, jsonResponse } from "../_shared/cors.ts";
 import { gate } from "../_shared/gate.ts";
 import { serviceClient } from "../_shared/auth.ts";
+import { deleteBrevoContact } from "./brevo.ts";
 
 Deno.serve(async (req: Request): Promise<Response> => {
-  const pre = handleOptions(req);
-  if (pre) return pre;
+  // Pas `handleOptions` : il met un corps sur un 204, ce que Deno refuse (500 sans CORS).
+  if (req.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: corsHeaders });
+  }
 
   if (req.method !== "POST") {
     return jsonResponse({ error: "Méthode non autorisée." }, { status: 405 });
@@ -39,6 +45,15 @@ Deno.serve(async (req: Request): Promise<Response> => {
       return jsonResponse(
         { error: "Suppression impossible pour le moment. Réessaie." },
         { status: 500 },
+      );
+    }
+
+    // Le compte n'existe plus : quoi que réponde Brevo, la suppression est réussie.
+    const brevo = await deleteBrevoContact(g.user.email, Deno.env.get("BREVO_API_KEY"));
+    if (!brevo.ok) {
+      console.error(
+        `[delete-account] contact Brevo NON supprimé (compte ${userId}) : ${brevo.reason}. ` +
+          "À retirer à la main : contact Brevo dont l'adresse n'a plus de compte.",
       );
     }
     return jsonResponse({ ok: true });
