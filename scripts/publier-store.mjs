@@ -27,8 +27,8 @@ const BUILD_IOS = EXPO.ios.buildNumber
 const CODE_ANDROID = EXPO.android.versionCode
 
 /** 500 caracteres au plus. */
-const NOTES_PLAY = `• Corrigé : après la connexion, le questionnaire pouvait recommencer depuis le début.
-• Plus simple : tu choisis ton abonnement à la fin du diagnostic, puis tu crées ton compte. L'abonnement y est rattaché automatiquement, avec Google ou ton e-mail.
+const NOTES_PLAY = `• Nouveau : l'abonnement annuel commence par 3 jours d'essai gratuits pour les nouveaux abonnés. Tu vois la date du premier paiement avant de commencer, et tu peux annuler avant.
+• Si le magasin refuse un achat, l'app te dit quoi vérifier et te laisse réessayer.
 • Si tu as déjà un compte, rien ne change : touche « J'ai déjà un compte ».`
 
 /**
@@ -38,10 +38,11 @@ const NOTES_PLAY = `• Corrigé : après la connexion, le questionnaire pouvait
  * les autres n'ont pas.
  */
 const NOTES_ACHAT = `IN-APP PURCHASE
-Two mutually exclusive auto-renewable subscriptions: Premium Monthly and Premium Yearly. No free trial: the subscription starts at purchase.
-NEW IN THIS VERSION, SUBSCRIPTION REQUIRED FOR NEW USERS. A new user answers the onboarding questions, scans ONE product for free, then reaches the offer screen. No account is needed to subscribe: the user subscribes first, then creates an account (Apple, Google or email) and the subscription is linked to it automatically. The offer screen also has Restore Purchases, Terms, Privacy Policy and "J'ai déjà un compte" (sign in). Accounts created before this version keep their free access.
+Two mutually exclusive auto-renewable subscriptions: Premium Yearly and Premium Monthly.
+NEW IN THIS VERSION, FREE TRIAL. Premium Yearly starts with a 3-day free trial (StoreKit introductory offer) for people who never subscribed. The offer screen shows "3 jours gratuits", the yearly price charged next, the date of the first payment and how to cancel. Eligibility comes from StoreKit: if not eligible, no trial is shown. No trial on Monthly.
+A new user answers questions, scans ONE product for free, then must subscribe. No account is needed to subscribe: it is created next and linked automatically. The offer screen also has Restore Purchases, Terms, Privacy Policy and "J'ai déjà un compte" (sign in).
 To sign in with the demo account, tap "Se connecter" on the first screen. It is already Premium, so it can close the offer ("Plus tard"). To see the offer as a new user does, go through the onboarding signed out; a sandbox purchase unlocks the app.
-Prices come from StoreKit. The screen shows each plan title, length and price, and links to the Terms of Use (https://cosme-check.com/cgu) and Privacy Policy (https://cosme-check.com/privacy).
+Prices come from StoreKit. It shows each plan title, length and price, with the Terms of Use (https://cosme-check.com/cgu) and Privacy Policy (https://cosme-check.com/privacy).
 `
 
 const b64url = (b) => Buffer.from(b).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')

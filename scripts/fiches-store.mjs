@@ -91,13 +91,12 @@ const BREVE_PLAY = champ(
 )
 
 const NOUVEAUTES = champ(
-  'nouveautés 1.0.9 (Apple)',
-  `Un diagnostic de peau plus complet, dès l'ouverture.
+  'nouveautés 1.0.10 (Apple)',
+  `3 jours d'essai gratuits sur l'abonnement annuel.
 
-• Perle te pose de meilleures questions : ce qui t'est déjà arrivé, depuis quand, et ce que tu as déjà essayé.
-• Ton score de compatibilité te dit aussi ce qui est à surveiller pour toi, en plus de ce qui va bien.
-• Tu vois ce que tes produits ratés t'ont coûté cette année.
-• Le premier scan est offert. Pour les nouveaux comptes, la suite de l'app fonctionne avec l'abonnement Premium. Si tu as déjà un compte, rien ne change pour toi.
+• Si c'est ton premier abonnement, l'annuel commence par 3 jours gratuits. L'app t'affiche le prix et la date du premier paiement avant de commencer, et tu peux annuler avant.
+• Si l'App Store refuse un achat, l'app te dit quoi vérifier et te laisse réessayer.
+• Si tu as déjà un compte, rien ne change pour toi.
 • Corrections et améliorations de performance.`,
   4000,
 )
@@ -132,7 +131,7 @@ Pose tes questions sur tes produits et ta routine, et reçois des réponses adap
 • Photo ou copier-coller de la liste d'ingrédients
 
 TON PREMIER SCAN EST OFFERT
-Tu télécharges l'app, tu réponds à quelques questions et tu scannes un premier produit sans rien payer. Pour continuer, Cosme Check demande un abonnement Premium, mensuel ou annuel. Il débloque les scans par code-barres et par recherche, le score de compatibilité, la routine et les conseils de Perle. Son tarif s'affiche dans l'app avant tout achat. ${gestionAbonnement}
+Tu télécharges l'app, tu réponds à quelques questions et tu scannes un premier produit sans rien payer. Pour continuer, Cosme Check demande un abonnement Premium, mensuel ou annuel. Pour un premier abonnement, l'annuel commence par 3 jours d'essai gratuits. Premium débloque les scans par code-barres et par recherche, le score de compatibilité, la routine et les conseils de Perle. Son tarif s'affiche dans l'app avant tout achat. ${gestionAbonnement}
 Conditions d'utilisation : https://cosme-check.com/cgu
 Politique de confidentialité : https://cosme-check.com/privacy
 
@@ -343,7 +342,7 @@ function ecrireDoc() {
   bloc('sous-titre (Apple)', 'Sous-titre')
   bloc('mots-clés (Apple)', 'Mots-clés')
   bloc('texte promotionnel (Apple)', 'Texte promotionnel (modifiable sans vérification)')
-  bloc('nouveautés 1.0.9 (Apple)', 'Nouveautés de la 1.0.9 (à relire)')
+  bloc('nouveautés 1.0.10 (Apple)', 'Nouveautés de la 1.0.10 (à relire)')
   bloc('description (Apple)', 'Description')
   A('> ⚠️ **Aucun prix dans la description.** Les prix vivent dans les magasins et')
   A('> changent sans republication ; un montant recopié finit faux. La règle 3.1.2')
