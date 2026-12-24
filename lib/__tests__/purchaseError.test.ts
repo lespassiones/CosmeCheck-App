@@ -8,8 +8,11 @@
  */
 import {
   classifyPurchaseError,
+  isRetryable,
   isUserCancelled,
+  paymentMethodsUrl,
   purchaseErrorMessage,
+  purchaseErrorTrace,
 } from '@/lib/paywall/purchaseError'
 
 /** Forme reelle d'une erreur react-native-purchases. */
@@ -120,5 +123,57 @@ describe('purchaseErrorMessage', () => {
       expect(texte).not.toContain('emulateur')
       expect(texte).not.toContain('test interne')
     }
+  })
+})
+
+/**
+ * Guadeloupe, 19/12/2026, iPhone 15 : feuille de paiement ouverte, puis échec
+ * « store » quatre secondes plus tard. L'app a dit « réessaie dans un instant »,
+ * sans bouton ni piste, et la mesure n'a gardé que « store ».
+ */
+describe('échec du magasin : quoi vérifier, réessayer, et une trace', () => {
+  it('dit quoi vérifier, avec le nom du bon magasin', () => {
+    const msg = purchaseErrorMessage('store', 'App Store')
+    expect(msg?.body).toContain('compte App Store')
+    expect(msg?.body).toContain('moyen de paiement')
+    expect(msg?.body).not.toContain('Google Play')
+  })
+
+  it('propose de réessayer seulement quand ça peut changer quelque chose', () => {
+    expect((['store', 'network', 'unknown'] as const).every(isRetryable)).toBe(true)
+    expect(
+      (['cancelled', 'pending', 'already_owned', 'not_allowed', 'no_product', 'identity'] as const).some(isRetryable),
+    ).toBe(false)
+  })
+
+  it('ouvre la page de paiement du bon magasin', () => {
+    expect(paymentMethodsUrl('ios')).toContain('apps.apple.com')
+    expect(paymentMethodsUrl('android')).toContain('play.google.com')
+  })
+
+  it('garde le code et les domaines d Apple, jamais le message brut', () => {
+    const trace = purchaseErrorTrace(
+      rcError('2', {
+        readableErrorCode: 'STORE_PROBLEM',
+        underlyingErrorMessage:
+          'Error Domain=SKErrorDomain Code=0 "Compte marie@exemple.fr refusé" UserInfo={NSUnderlyingError=0x1 {Error Domain=ASDErrorDomain Code=500 "x"}}',
+      }),
+    )
+    expect(trace).toEqual({ code: '2', name: 'STORE_PROBLEM', native: 'SKErrorDomain 0, ASDErrorDomain 500' })
+    expect(JSON.stringify(trace)).not.toContain('marie')
+  })
+
+  it('lit aussi la forme courte, en français, et les codes de Google', () => {
+    expect(
+      purchaseErrorTrace(rcError('2', { underlyingErrorMessage: "L'opération n'a pas pu s'achever. (SKErrorDomain erreur 2.)" })).native,
+    ).toBe('SKErrorDomain 2')
+    expect(
+      purchaseErrorTrace(rcError('2', { underlyingErrorMessage: 'Error updating purchases. DebugMessage: . ErrorCode: BILLING_UNAVAILABLE.' })).native,
+    ).toBe('BILLING_UNAVAILABLE')
+  })
+
+  it('une erreur sans détail ne casse rien', () => {
+    expect(purchaseErrorTrace(null)).toEqual({ code: null, name: null, native: null })
+    expect(purchaseErrorTrace(new Error('boom'))).toEqual({ code: null, name: null, native: null })
   })
 })

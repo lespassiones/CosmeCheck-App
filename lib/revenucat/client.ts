@@ -374,10 +374,11 @@ export function isPremium(customerInfo: CustomerInfo | null): boolean {
  * Identifiants des abonnements, tels qu'ils existent dans les magasins.
  *
  * Vérifiés le 04/09/2026 via l'API App Store Connect : groupe « Cosme Check
- * Premium », les deux à l'état APPROVED avec essai gratuit de 3 jours sur les
- * 175 territoires. Google Play utilise les mêmes identifiants (RevenueCat
- * impose la correspondance), la clé de service du dépôt n'ayant pas les droits
- * pour le confirmer par API.
+ * Premium », les deux à l'état APPROVED, vendus dans les 175 territoires (rouverts
+ * le 24/12/2026 : ils n'étaient plus vendus que dans 44, et l'app affichait
+ * « Recharger les tarifs » partout ailleurs). Essai de 3 jours : annuel seulement.
+ * Google Play utilise les mêmes identifiants (RevenueCat impose la correspondance),
+ * vérifiés par l'API le même jour.
  */
 export const PRODUCT_IDS = {
   yearly: 'premium_yearly',

@@ -30,8 +30,17 @@ describe('mesure du parcours et du paywall', () => {
   })
 
   it('envoie le paywall tout de suite, à chaque fois', () => {
-    trackPaywall('paywall_viewed', { source: 'onboarding' })
-    trackPaywall('checkout_failed', { plan: 'yearly', guest: true, outcome: 'store' })
+    trackPaywall('paywall_viewed', { source: 'onboarding', trial: true })
+    trackPaywall('checkout_failed', {
+      plan: 'yearly',
+      guest: true,
+      trial: true,
+      outcome: 'store',
+      code: '2',
+      name: 'STORE_PROBLEM',
+      native: 'SKErrorDomain 0',
+      storefront: 'FR',
+    })
     expect(capture).toHaveBeenCalledTimes(2)
     expect(flush).toHaveBeenCalledTimes(2)
   })
@@ -41,7 +50,7 @@ describe('mesure du parcours et du paywall', () => {
       throw new Error('boom')
     })
     flush.mockImplementationOnce(() => Promise.reject(new Error('hors ligne')))
-    expect(() => trackPaywall('checkout_started', { plan: 'monthly', guest: true })).not.toThrow()
+    expect(() => trackPaywall('checkout_started', { plan: 'monthly', guest: true, trial: false, retry: false })).not.toThrow()
   })
 
   it('la déconnexion garde la plateforme', () => {

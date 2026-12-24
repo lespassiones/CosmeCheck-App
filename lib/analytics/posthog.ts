@@ -61,6 +61,7 @@ export type ProductEvent =
   | 'checkout_started'
   | 'checkout_cancelled'
   | 'checkout_failed'
+  | 'checkout_retry_choice'
   | 'purchase_completed'
   | 'purchase_linked'
 

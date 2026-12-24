@@ -16,6 +16,8 @@ import {
   renewLine,
   savingsPercent,
   trialLabel,
+  trialOffer,
+  trialReminderDays,
   type PackageLike,
 } from '@/lib/paywall/prices'
 
@@ -263,5 +265,83 @@ describe('applyTrialEligibility (iOS)', () => {
 
   it("rend le plan tel quel quand il n'a pas d'essai", () => {
     expect(applyTrialEligibility(yearly, 1)).toBe(yearly)
+  })
+})
+
+describe('trialOffer : ce que le paywall dit de l essai (24/12/2026)', () => {
+  const avec = (periodUnit: string, periodNumberOfUnits: number, price = 0): PackageLike => ({
+    ...yearly,
+    product: { ...yearly.product, introPrice: { price, periodUnit, periodNumberOfUnits } },
+  })
+  // Midi, heure de l'appareil : la date affichée ne dépend pas du fuseau du test.
+  const noel = new Date(2026, 11, 24, 12, 0, 0).getTime()
+
+  it('3 jours sur l annuel : durée, prix prélevé ensuite et jour du premier paiement', () => {
+    expect(trialOffer('yearly', avec('DAY', 3), noel)).toEqual({
+      duration: '3 jours',
+      free: '3 jours gratuits',
+      cta: 'Commencer mes 3 jours gratuits',
+      then: '3 jours gratuits, puis 59,99 € par an',
+      price: '59,99 €',
+      firstPayment: '27 décembre',
+      reminder: '25 décembre',
+      days: 3,
+    })
+  })
+
+  it('le premier du mois s écrit « 1er janvier », au changement d année', () => {
+    const o = trialOffer('yearly', avec('DAY', 3), new Date(2026, 11, 29, 12).getTime())
+    expect(o?.firstPayment).toBe('1er janvier')
+  })
+
+  it('accorde les autres durées', () => {
+    expect(trialOffer('yearly', avec('DAY', 1), noel)?.cta).toBe('Commencer mon jour gratuit')
+    expect(trialOffer('yearly', avec('WEEK', 1), noel)?.cta).toBe('Commencer ma semaine gratuite')
+    expect(trialOffer('yearly', avec('WEEK', 2), noel)?.free).toBe('2 semaines gratuites')
+    expect(trialOffer('monthly', avec('MONTH', 1), noel)?.then).toBe('1 mois gratuit, puis 59,99 € par mois')
+  })
+
+  it('sans date sûre, n en invente pas', () => {
+    expect(trialOffer('yearly', avec('MONTH', 1), noel)?.firstPayment).toBeNull()
+  })
+
+  it('rien sans essai accordé, avec une remise payante, ou sans prix à annoncer ensuite', () => {
+    expect(trialOffer('yearly', yearly, noel)).toBeNull()
+    expect(trialOffer('yearly', null, noel)).toBeNull()
+    expect(trialOffer('yearly', avec('MONTH', 1, 2.99), noel)).toBeNull()
+    const sansPrix = avec('DAY', 3)
+    expect(trialOffer('yearly', { ...sansPrix, product: { ...sansPrix.product, priceString: ' ' } }, noel)).toBeNull()
+  })
+
+  it('ancien abonné (iOS) : aucun essai annoncé nulle part', () => {
+    const plan = applyTrialEligibility(avec('DAY', 3), 1)
+    expect(trialOffer('yearly', plan, noel)).toBeNull()
+    expect(legalDisclosure('yearly', plan, 'App Store')).not.toContain('essai')
+  })
+
+  it('mention légale : avec un essai, le paiement est à la FIN de l essai', () => {
+    const t = legalDisclosure('yearly', avec('DAY', 3), 'App Store')
+    expect(t).toContain("L'essai gratuit dure 3 jours")
+    expect(t).toContain("à la fin de l'essai")
+    expect(t).toContain('59,99 €')
+    expect(t).not.toContain("à la confirmation de l'achat")
+  })
+
+  it('aucun tiret long dans les textes d essai', () => {
+    const o = trialOffer('yearly', avec('DAY', 3), noel)
+    const t = Object.values(o ?? {}).join(' ') + legalDisclosure('yearly', avec('DAY', 3), 'Google Play')
+    expect(t).not.toMatch(/[\u2013\u2014]/)
+  })
+})
+
+describe('trialReminderDays', () => {
+  it('prévient deux jours avant la fin : Apple prélève si l on annule à moins de 24 h', () => {
+    expect(trialReminderDays(3)).toBe(1)
+    expect(trialReminderDays(7)).toBe(5)
+  })
+
+  it('ne promet rien pour un essai trop court', () => {
+    expect(trialReminderDays(2)).toBeNull()
+    expect(trialReminderDays(Number.NaN)).toBeNull()
   })
 })

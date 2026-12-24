@@ -137,8 +137,8 @@ export function formatFallbackPrice(value: number, currency: string, locale = 'f
  * l'affichage (`planPriceLabel`, `annualPerMonthLabel`, `savingsPercent`) ne
  * connaisse qu'un seul chemin de code.
  *
- * `introPrice` reste à `null` VOLONTAIREMENT : l'essai gratuit de 3 jours existe
- * bien sur les 175 territoires, mais son éligibilité dépend de la personne, et
+ * `introPrice` reste à `null` VOLONTAIREMENT : l'essai gratuit de 3 jours de
+ * l'annuel existe bien sur les 175 territoires, mais son éligibilité dépend de la personne, et
  * seul le magasin la connaît. Un ancien abonné n'y a pas droit. Promettre un
  * essai qu'on ne peut pas vérifier serait un mensonge, et exactement le genre
  * de détail qu'un vérificateur d'Apple teste avec un compte déjà abonné.

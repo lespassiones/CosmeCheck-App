@@ -142,9 +142,14 @@ export function purchaseErrorMessage(
           'qui n\'arriverait pas sur ton compte.',
       }
     case 'store':
+      // La feuille de paiement s'est ouverte puis le magasin a refusé : compte
+      // magasin pas connecté, moyen de paiement absent ou expiré, ou panne.
+      // Guadeloupe, 19/12/2026 : « réessaie dans un instant » a fait partir.
       return {
-        title: `${store} ne répond pas`,
-        body: "Le magasin est momentanément indisponible. Réessaie dans un instant.",
+        title: `${store} n'a pas validé l'abonnement`,
+        body:
+          "Aucun abonnement n'a été ouvert. Le plus souvent, il suffit de te reconnecter à ton " +
+          `compte ${store} ou de vérifier ton moyen de paiement, puis de réessayer.`,
       }
     case 'not_allowed':
       return {
@@ -158,5 +163,41 @@ export function purchaseErrorMessage(
         title: 'Achat impossible',
         body: `L'achat n'a pas pu aboutir. Réessaie dans un instant, ou vérifie ton compte ${store}.`,
       }
+  }
+}
+
+/** Échecs qui peuvent passer au second essai : l'alerte propose « Réessayer ». */
+export function isRetryable(outcome: PurchaseOutcome): boolean {
+  return outcome === 'store' || outcome === 'network' || outcome === 'unknown'
+}
+
+/** Page du magasin où l'on corrige son moyen de paiement. */
+export function paymentMethodsUrl(platformOS: string): string {
+  return platformOS === 'ios'
+    ? 'https://apps.apple.com/account/billing'
+    : 'https://play.google.com/store/paymentmethods'
+}
+
+/**
+ * Trace technique d'un échec, pour PostHog et Sentry.
+ *
+ * Le 19/12/2026, un achat raté n'avait laissé que « store » : impossible de
+ * savoir si le compte, la carte ou l'App Store était en cause. On garde le code
+ * RevenueCat et les couples « domaine code » d'Apple ou de Google
+ * (`ASDErrorDomain 500`), JAMAIS le message brut, qui peut citer un compte.
+ */
+export function purchaseErrorTrace(err: unknown): { code: string | null; name: string | null; native: string | null } {
+  const e = (err && typeof err === 'object' ? err : {}) as Record<string, unknown>
+  const info = (e.userInfo && typeof e.userInfo === 'object' ? e.userInfo : {}) as Record<string, unknown>
+  const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null)
+  const raw = [e.underlyingErrorMessage, info.underlyingErrorMessage, e.message].map(str).filter(Boolean).join(' ')
+  const found = new Set<string>()
+  for (const m of raw.matchAll(/\b([A-Za-z]+(?:\.[A-Za-z]+)*(?:Error|ErrorDomain))\b["']?[\s,:(]*(?:Code\s*=?\s*|err(?:or|eur)\s+)(-?\d+)/gi)) found.add(`${m[1]} ${m[2]}`)
+  for (const m of raw.matchAll(/\b(?:StoreKitError|PurchaseError)\.[A-Za-z]+/g)) found.add(m[0])
+  for (const m of raw.matchAll(/\b(?:BILLING|SERVICE|ITEM|DEVELOPER|FEATURE)_[A-Z_]+|\bNETWORK_ERROR\b/g)) found.add(m[0])
+  return {
+    code: readCode(err),
+    name: str(e.readableErrorCode) ?? str(info.readableErrorCode),
+    native: found.size ? [...found].slice(0, 4).join(', ') : null,
   }
 }

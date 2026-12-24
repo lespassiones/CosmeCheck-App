@@ -19,8 +19,14 @@
  *     (Apple 3.1.2). Formules, bouton et liens sont FIXÉS en bas (visibles sans
  *     défiler) ; le texte complet de renouvellement clôt la zone qui défile ;
  *   - aucun prix barré : l'économie se lit en pourcentage ;
- *   - aucun essai gratuit : on achète directement (essai retiré des magasins le
- *     31/10/2026, et de l'écran le 10/11/2026 : ni badge, ni frise, ni bouton) ;
+ *   - essai gratuit de l'annuel, de retour le 24/12/2026 (choix de Brian ; retiré
+ *     du 31/10 au 24/12) : affiché SEULEMENT si le magasin l'accorde à cette
+ *     personne (`labels.trial`, `labels.yearlyTrial`). Alors, et alors seulement :
+ *     badge « 3 jours gratuits », prix annuel en grand sur la carte (plus le prix
+ *     par jour : Apple 3.1.2 veut le montant prélevé plus visible que tout calcul),
+ *     bouton « Commencer mes 3 jours gratuits », et dessous « puis 59,99 € par an »
+ *     avec le jour du premier paiement. Le mur reste dur : l'essai passe par le
+ *     magasin, il n'y a toujours pas d'accès sans abonnement ;
  *   - formules sur le modèle validé par Brian le 10/11/2026 : l'annuel en haut,
  *     présélectionné, badge « Économise XX % », prix ramené à la journée à
  *     droite, montant facturé par an en clair (le montant prélevé reste le
@@ -59,6 +65,8 @@ import {
   type UnlockKey,
 } from '@/lib/onboarding/paywallDiagnostic'
 import { trackPaywall, type PaywallSource } from '@/lib/analytics/funnel'
+import { getPermissionStatus } from '@/lib/notifications/scheduler'
+import type { TrialOffer } from '@/lib/paywall/prices'
 import { periodLabel, useCreditTiers } from '@/hooks/useCreditTiers'
 import { Image } from 'expo-image'
 import { LegalModal, type LegalDoc } from '@/components/legal/LegalModal'
@@ -86,6 +94,8 @@ const PRIX_INCONNU = '…'
 const COMPACT_HEIGHT = 740
 /** Espace insécable : « 50 % » ne se coupe jamais. */
 const NBSP = String.fromCharCode(0xa0)
+/** « 27 décembre », « 3 jours » : jamais coupés en fin de ligne. */
+const nb = (t: string) => t.replace(/ /g, NBSP)
 
 type Cell = { kind: 'check' } | { kind: 'infinite' } | { kind: 'text'; value: string }
 
@@ -524,11 +534,17 @@ export const OnboardingPaywall: FC<Props> = ({ checkout, onLater, account, onSig
   // « Vu » = resté affiché une seconde : sur /offre, l'offre peut apparaître un
   // instant avant que le profil d'un abonné soit lu.
   const source: PaywallSource = onSignIn ? 'onboarding' : account ? 'locked' : 'app'
-  const sourceRef = useRef(source)
-  sourceRef.current = source
+  const seen = useRef<{ source: PaywallSource; trial: boolean | null }>({ source, trial: null })
+  seen.current = { source, trial: isLoadingPrices ? null : labels.yearlyTrial !== null }
   useEffect(() => {
-    const t = setTimeout(() => trackPaywall('paywall_viewed', { source: sourceRef.current }), 1000)
+    const t = setTimeout(() => trackPaywall('paywall_viewed', seen.current), 1000)
     return () => clearTimeout(t)
+  }, [])
+
+  // « On te rappelle » n'est promis que si on peut vraiment notifier.
+  const [canNotify, setCanNotify] = useState(false)
+  useEffect(() => {
+    void getPermissionStatus().then((status) => setCanNotify(status === 'granted'))
   }, [])
 
   const buy = async () => {
@@ -537,7 +553,9 @@ export const OnboardingPaywall: FC<Props> = ({ checkout, onLater, account, onSig
 
   const yearlyPrice = labels.yearlyPrice ?? PRIX_INCONNU
   const monthlyPrice = labels.monthlyPrice ?? PRIX_INCONNU
-  const cta = isFallbackPrice ? 'Recharger les tarifs' : 'Prendre soin de ma peau'
+  // Essai seulement si le magasin l'accorde à cette personne, pour cette formule.
+  const { trial, yearlyTrial } = labels
+  const cta = isFallbackPrice ? 'Recharger les tarifs' : trial ? trial.cta : 'Prendre soin de ma peau'
 
   return (
     <SafeAreaView style={styles.safe} edges={[]}>
@@ -608,6 +626,7 @@ export const OnboardingPaywall: FC<Props> = ({ checkout, onLater, account, onSig
               {note ? <Text style={styles.note}>{note}</Text> : null}
             </>
           )}
+          {trial ? <TrialTimeline trial={trial} canNotify={canNotify} /> : null}
           {/* Preuve juste sous le tableau (ou le diagnostic). */}
           <View style={[styles.proof, diag && styles.proofAfterDiag]}>
             <Image source={LAUREL_L} style={styles.laurel} contentFit="contain" />
@@ -636,7 +655,9 @@ export const OnboardingPaywall: FC<Props> = ({ checkout, onLater, account, onSig
 
           <View style={styles.reassure}>
             <Ionicons name="lock-closed" size={14} color={colors.inkMuted} />
-            <Text style={styles.reassureText}>Sans engagement · Annulable à tout moment</Text>
+            <Text style={styles.reassureText}>
+              {trial ? "Rien à payer aujourd'hui · Annulable à tout moment" : 'Sans engagement · Annulable à tout moment'}
+            </Text>
           </View>
           <Text style={styles.legal}>{labels.legal}</Text>
           {/* Prix indicatif (magasin muet) : en bas de la zone qui défile, plus
@@ -676,6 +697,7 @@ export const OnboardingPaywall: FC<Props> = ({ checkout, onLater, account, onSig
               savePercent={labels.savePercent}
               billed={yearlyPrice}
               perDay={labels.yearlyPerDay}
+              trial={yearlyTrial}
               loading={isLoadingPrices && !yearly}
               compact={compact}
             />
@@ -691,6 +713,22 @@ export const OnboardingPaywall: FC<Props> = ({ checkout, onLater, account, onSig
           <View style={styles.ctaWrap}>
             <PrimaryButton compact label={cta} onPress={() => void buy()} loading={isPurchasing || retrying} />
           </View>
+          {/* Ce qui sera prélevé, et quand, collé au bouton. Au mensuel, on dit qu'il
+              n'y a pas d'essai : la carte du dessus vient d'en promettre un. */}
+          {yearlyTrial ? (
+            <View style={styles.terms} accessible accessibilityLiveRegion="polite">
+              <Text style={styles.termsStrong} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+                {trial ? `${trial.then}.` : `${monthlyPrice} aujourd'hui, puis chaque mois.`}
+              </Text>
+              <Text style={styles.termsSoft} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+                {!trial
+                  ? 'Sans essai gratuit. Annulable à tout moment.'
+                  : trial.firstPayment
+                    ? `Premier paiement le ${trial.firstPayment}, annulable avant.`
+                    : 'Annulable à tout moment.'}
+              </Text>
+            </View>
+          ) : null}
           {/* Une seule ligne, tout en bas : réduite plutôt que coupée sur un écran étroit. */}
           <Text style={styles.links} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
             <Text style={styles.link} onPress={() => setLegalDoc('cgu')} accessibilityRole="link">
@@ -742,6 +780,10 @@ const PlanCheck: FC<{ selected: boolean }> = ({ selected }) => (
  * par an, comparaison avec douze mensuels, et le prix ramené à la journée à
  * droite. Le badge et sa ligne de comparaison disparaissent si le pourcentage
  * n'est pas calculable ; sans prix par jour, la droite affiche le prix annuel.
+ *
+ * Avec un essai (24/12/2026) : le badge dit la durée gratuite et la droite montre
+ * le prix ANNUEL en grand, sans prix par jour : à côté de « gratuit », c'est le
+ * montant prélevé qui doit se voir d'abord. L'économie passe en petit.
  */
 const AnnualCard: FC<{
   selected: boolean
@@ -749,10 +791,12 @@ const AnnualCard: FC<{
   savePercent: number | null
   billed: string
   perDay: string | null
+  trial: TrialOffer | null
   loading: boolean
   compact?: boolean
-}> = ({ selected, onPress, savePercent, billed, perDay, loading, compact = false }) => {
-  const badge = savePercent ? `Économise ${savePercent}${NBSP}%` : null
+}> = ({ selected, onPress, savePercent, billed, perDay, trial, loading, compact = false }) => {
+  const saving = savePercent ? `Économise ${savePercent}${NBSP}%` : null
+  const badge = trial ? nb(trial.free) : saving
   return (
     <PressableScale
       onPress={onPress}
@@ -760,7 +804,10 @@ const AnnualCard: FC<{
       haptic="selection"
       accessibilityRole="radio"
       accessibilityState={{ checked: selected }}
-      accessibilityLabel={['Annuel', badge, `${billed} facturés par an`, perDay ? `soit ${perDay} par jour` : null]
+      accessibilityLabel={(trial
+        ? ['Annuel', trial.then, saving]
+        : ['Annuel', saving, `${billed} facturés par an`, perDay ? `soit ${perDay} par jour` : null]
+      )
         .filter(Boolean)
         .join(', ')}
       style={[styles.plan, compact && styles.planCompact, selected && styles.planOn]}
@@ -774,7 +821,7 @@ const AnnualCard: FC<{
         {compact ? (
           <View style={styles.planTitleRow}>
             <Text style={styles.planTitle}>Annuel</Text>
-            {savePercent ? (
+            {savePercent && !trial ? (
               <View style={[styles.save, styles.saveInline]}>
                 <Text style={styles.saveText}>{`-${savePercent}${NBSP}%`}</Text>
               </View>
@@ -785,23 +832,77 @@ const AnnualCard: FC<{
         )}
         {loading ? (
           <ActivityIndicator color={colors.rose} style={styles.planLoading} />
+        ) : trial && compact ? (
+          // Pas de badge à côté du titre : il passait sous le prix sur un iPhone SE.
+          <Text style={[styles.planSub, styles.planSubTrial]}>{nb(trial.free)}</Text>
+        ) : trial ? (
+          saving ? <Text style={styles.planSub}>{saving}</Text> : null
         ) : (
           <Text style={styles.billed}>{`${billed} facturés par an`}</Text>
         )}
-        {badge && !compact ? <Text style={styles.compare}>comparé à 12 paiements mensuels</Text> : null}
+        {badge && !trial && !compact ? <Text style={styles.compare}>comparé à 12 paiements mensuels</Text> : null}
       </View>
       {!loading ? (
         <View style={styles.side}>
-          <Text style={styles.sidePriceSoft} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
-            {perDay ?? billed}
+          <Text
+            style={trial ? styles.sidePrice : styles.sidePriceSoft}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.7}
+          >
+            {trial ? billed : (perDay ?? billed)}
           </Text>
-          <Text style={styles.sideUnit}>{perDay ? 'par jour' : 'par an'}</Text>
+          <Text style={styles.sideUnit}>{!trial && perDay ? 'par jour' : 'par an'}</Text>
         </View>
       ) : null}
       <PlanCheck selected={selected} />
     </PressableScale>
   )
 }
+
+/**
+ * « Comment marche ton essai » : aujourd'hui, le rappel, le premier paiement.
+ * La ligne du rappel n'existe que si les notifications sont permises
+ * (`scheduleTrialReminder` tient cette promesse après l'achat).
+ */
+const TrialTimeline: FC<{ trial: TrialOffer; canNotify: boolean }> = ({ trial, canNotify }) => (
+  <View>
+    <SectionTitle>COMMENT MARCHE TON ESSAI</SectionTitle>
+    <View style={styles.card}>
+      <TimelineStep icon="lock-open" strong title="Aujourd'hui" text="Tu débloques tout, sans rien payer." />
+      {canNotify && trial.reminder ? (
+        <TimelineStep icon="notifications" title={`Le ${nb(trial.reminder)}`} text="On te rappelle que l'essai se termine." />
+      ) : null}
+      <TimelineStep
+        icon="card"
+        title={trial.firstPayment ? `Le ${nb(trial.firstPayment)}` : "À la fin de l'essai"}
+        text={`Premier paiement : ${nb(trial.price)} pour un an. Rien à payer si tu annules au moins 24${NBSP}h avant, dans ton compte ${STORE_NAME}.`}
+        last
+      />
+    </View>
+  </View>
+)
+
+const TimelineStep: FC<{
+  icon: keyof typeof Ionicons.glyphMap
+  title: string
+  text: string
+  strong?: boolean
+  last?: boolean
+}> = ({ icon, title, text, strong = false, last = false }) => (
+  <View style={styles.tlRow} accessible accessibilityLabel={`${title}. ${text}`}>
+    <View style={styles.tlRail}>
+      <View style={[styles.tlDot, strong && styles.tlDotStrong]}>
+        <Ionicons name={icon} size={16} color={strong ? colors.surface : colors.rose} />
+      </View>
+      {!last ? <View style={styles.tlLine} /> : null}
+    </View>
+    <View style={[styles.flex, !last && styles.tlGap]}>
+      <Text style={styles.changeHead}>{title}</Text>
+      <Text style={styles.changeTail}>{text}</Text>
+    </View>
+  </View>
+)
 
 /** Carte du mensuel : « Sans engagement », prix du mois en grand à droite. */
 const MonthlyCard: FC<{
@@ -998,6 +1099,7 @@ const styles = StyleSheet.create({
   planOn: { borderColor: colors.rose, backgroundColor: 'rgba(244,63,94,0.10)' },
   planTitle: { fontFamily: fontFamilies.bold, fontSize: 19, color: colors.surface },
   planSub: { fontFamily: fontFamilies.regular, fontSize: 14, color: 'rgba(255,255,255,0.6)', marginTop: 2 },
+  planSubTrial: { fontFamily: fontFamilies.bold, color: ROSE_ON_NIGHT },
   planLoading: { alignSelf: 'flex-start', marginTop: 6 },
   save: {
     alignSelf: 'flex-start',
@@ -1028,6 +1130,29 @@ const styles = StyleSheet.create({
   fallbackText: { fontFamily: fontFamilies.regular, fontSize: 12.5, lineHeight: 17, color: colors.inkMuted },
   diagnostic: { fontFamily: fontFamilies.regular, fontSize: 11, lineHeight: 15, color: colors.inkLight, marginTop: 4 },
   ctaWrap: { marginTop: 10 },
+  // Sous le bouton : montant, date et annulation. Blanc franc sur la nuit (Apple 3.1.2).
+  terms: { alignItems: 'center', marginTop: 8 },
+  termsStrong: { fontFamily: fontFamilies.bold, fontSize: 14.5, lineHeight: 20, color: colors.surface, textAlign: 'center' },
+  termsSoft: {
+    fontFamily: fontFamilies.regular,
+    fontSize: 13,
+    lineHeight: 18,
+    color: 'rgba(255,255,255,0.75)',
+    textAlign: 'center',
+  },
+  tlRow: { flexDirection: 'row', gap: 12 },
+  tlRail: { alignItems: 'center' },
+  tlDot: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: colors.roseSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tlDotStrong: { backgroundColor: colors.rose },
+  tlLine: { flex: 1, width: 2, backgroundColor: colors.roseSoft, marginVertical: 2 },
+  tlGap: { paddingBottom: 16 },
   reassure: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 20 },
   reassureText: { fontFamily: fontFamilies.regular, fontSize: 13.5, color: colors.inkMuted },
   legal: {

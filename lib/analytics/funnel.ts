@@ -11,6 +11,11 @@
  *
  * On n'envoie JAMAIS une réponse (type de peau, soucis, prénom) : seulement le
  * nom de l'écran, la formule et l'issue du paiement.
+ *
+ * `trial` (24/12/2026) : l'essai gratuit était-il PROPOSÉ à cette personne pour
+ * la formule choisie ? Lu dans le magasin, jamais supposé. Un `purchase_completed`
+ * avec `trial: true` est un essai commencé, pas un paiement : l'argent arrive (ou
+ * pas) à la fin de l'essai, et se lit chez RevenueCat.
  */
 import { phCapture, phFlush } from '@/lib/analytics/posthog'
 
@@ -29,19 +34,35 @@ export function trackOnboardingStep(step: string, index: number, mode: 'guest' |
 }
 
 type PaywallEvents = {
-  paywall_viewed: { source: PaywallSource }
-  paywall_prices_unavailable: { guest: boolean }
+  /** `trial: null` = le magasin n'avait pas encore répondu à cet instant. */
+  paywall_viewed: { source: PaywallSource; trial: boolean | null }
+  /** `storefront` : pays du compte magasin, `null` s'il est muet lui aussi. */
+  paywall_prices_unavailable: { guest: boolean; storefront: string | null }
   paywall_plan_selected: { plan: Plan }
   paywall_signin_tapped: Record<string, never>
   paywall_dismissed: Record<string, never>
   paywall_restored: { found: boolean }
   /** Bouton d'achat appuyé alors que le magasin n'a pas donné de produit. */
   checkout_blocked: { reason: 'prices_unavailable' | 'no_plan'; plan: Plan }
-  checkout_started: { plan: Plan; guest: boolean }
-  checkout_cancelled: { plan: Plan; guest: boolean }
-  /** `outcome` : voir `PurchaseOutcome` (`lib/paywall/purchaseError.ts`). */
-  checkout_failed: { plan: Plan; guest: boolean; outcome: string }
-  purchase_completed: { plan: Plan; guest: boolean }
+  checkout_started: { plan: Plan; guest: boolean; trial: boolean; retry: boolean }
+  checkout_cancelled: { plan: Plan; guest: boolean; trial: boolean }
+  /**
+   * `outcome` : voir `PurchaseOutcome` (`lib/paywall/purchaseError.ts`). `code`,
+   * `name` et `native` : la cause technique (`purchaseErrorTrace`).
+   */
+  checkout_failed: {
+    plan: Plan
+    guest: boolean
+    trial: boolean
+    outcome: string
+    code: string | null
+    name: string | null
+    native: string | null
+    storefront: string | null
+  }
+  /** Réponse à l'alerte d'échec. */
+  checkout_retry_choice: { choice: 'retry' | 'payment_method' | 'close'; outcome: string }
+  purchase_completed: { plan: Plan; guest: boolean; trial: boolean }
   purchase_linked: Record<string, never>
 }
 

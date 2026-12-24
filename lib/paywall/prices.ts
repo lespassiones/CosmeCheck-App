@@ -267,7 +267,8 @@ export function renewLine(plan: PlanId, pkg: PackageLike | null | undefined): st
  * de l'abonnement, sa **durée**, son **prix**, et un lien fonctionnel vers les
  * conditions d'utilisation et vers la politique de confidentialité. Les deux
  * liens vivent dans le JSX ; cette fonction produit les trois premiers, plus la
- * phrase de renouvellement.
+ * phrase de renouvellement. Avec un essai, elle dit aussi sa durée, le moment du
+ * premier prélèvement et comment ne rien payer.
  *
  * ⚠️ Le nom du magasin est passé par l'appelant, jamais écrit ici : une app iOS
  * qui parle de Google Play se fait remarquer, et l'inverse aussi.
@@ -280,18 +281,23 @@ export function legalDisclosure(
   const duree = plan === 'yearly' ? 'abonnement annuel' : 'abonnement mensuel'
   const price = planPriceLabel(pkg)
   const tarif = price ? ` à ${price}` : ''
+  const essai = trialLabel(pkg)
+  const prelevement = essai
+    ? `L'essai gratuit dure ${essai}. Le paiement est prélevé sur ton compte ${store} à la fin de ` +
+      "l'essai, sauf si tu annules au moins 24 h avant. "
+    : `Le paiement est prélevé sur ton compte ${store} à la confirmation de l'achat. `
 
   return (
-    `Cosme Check Premium, ${duree}${tarif}. Le paiement est prélevé sur ton compte ${store} ` +
-    'à la confirmation de l\'achat. Renouvellement automatique au même tarif sauf annulation ' +
+    `Cosme Check Premium, ${duree}${tarif}. ${prelevement}` +
+    'Renouvellement automatique au même tarif sauf annulation ' +
     'au moins 24 h avant la fin de la période en cours. Gérable et résiliable à tout moment ' +
     `dans les réglages de ton compte ${store}.`
   )
 }
 
 /**
- * Durée de l'essai gratuit en jours (`null` sans essai). Sert au rappel de fin
- * d'essai et à la frise « aujourd'hui, veille, fin » du paywall d'onboarding.
+ * Durée de l'essai gratuit en jours (`null` sans essai). Sert à la date du
+ * premier paiement et au rappel de fin d'essai.
  */
 export function trialDays(pkg: PackageLike | null | undefined): number | null {
   const intro = pkg?.product?.introPrice
@@ -306,4 +312,77 @@ export function trialDays(pkg: PackageLike | null | undefined): number | null {
     default:
       return null
   }
+}
+
+const MOIS = [
+  'janvier', 'février', 'mars', 'avril', 'mai', 'juin',
+  'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre',
+]
+
+/** « 27 décembre », « 1er janvier » (heure de l'appareil). */
+export function dayLabel(d: Date): string {
+  const n = d.getDate()
+  return `${n === 1 ? '1er' : n} ${MOIS[d.getMonth()]}`
+}
+
+/** Tout ce que le paywall dit de l'essai du plan, ou `null` s'il n'y en a pas. */
+export interface TrialOffer {
+  /** Durée lue dans le magasin : « 3 jours ». */
+  duration: string
+  /** « 3 jours gratuits », « 1 semaine gratuite ». */
+  free: string
+  /** « Commencer mes 3 jours gratuits ». */
+  cta: string
+  /** « 3 jours gratuits, puis 59,99 € par an ». */
+  then: string
+  /** Montant prélevé à la fin de l'essai, tel que le magasin l'écrit. */
+  price: string
+  /** Jour du premier paiement (« 27 décembre »), `null` si la durée n'est pas en jours. */
+  firstPayment: string | null
+  /** Jour du rappel, la veille du dernier jour utile pour annuler. `null` si trop court. */
+  reminder: string | null
+  days: number | null
+}
+
+const JOUR_MS = 24 * 60 * 60 * 1000
+
+/**
+ * Offre d'essai à afficher. `null` si le magasin n'accorde pas d'essai à cette
+ * personne, ou si le prix qui suit l'essai est inconnu : on n'annonce jamais
+ * « gratuit » sans dire ce qui sera prélevé ensuite (Apple 3.1.2).
+ */
+export function trialOffer(
+  plan: PlanId,
+  pkg: PackageLike | null | undefined,
+  now: number = Date.now(),
+): TrialOffer | null {
+  const duration = trialLabel(pkg)
+  const price = planPriceLabel(pkg)
+  if (!duration || !price) return null
+  const one = duration.startsWith('1 ')
+  const gratuit = /semaine/.test(duration) ? 'gratuite' : 'gratuit'
+  const free = `${duration} ${gratuit}${one ? '' : 's'}`
+  const poss = !one ? 'mes' : /semaine/.test(duration) ? 'ma' : 'mon'
+  const days = trialDays(pkg)
+  const reminderDays = days === null ? null : trialReminderDays(days)
+  return {
+    duration,
+    free,
+    cta: `Commencer ${poss} ${one ? free.slice(2) : free}`,
+    then: `${free}, puis ${price} par ${plan === 'yearly' ? 'an' : 'mois'}`,
+    price,
+    firstPayment: days === null ? null : dayLabel(new Date(now + days * JOUR_MS)),
+    reminder: reminderDays === null ? null : dayLabel(new Date(now + reminderDays * JOUR_MS)),
+    days,
+  }
+}
+
+/**
+ * Combien de jours après l'achat envoyer le rappel : DEUX jours avant la fin, pas
+ * la veille. Apple prélève si l'annulation arrive à moins de 24 h de la fin :
+ * un rappel la veille préviendrait trop tard. `null` pour un essai trop court.
+ */
+export function trialReminderDays(days: number): number | null {
+  if (!Number.isFinite(days) || days < 3) return null
+  return days - 2
 }

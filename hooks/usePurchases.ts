@@ -180,8 +180,9 @@ export function usePurchases() {
    *
    * Ne lève jamais : le paywall doit toujours pouvoir se peindre. La seule
    * chose qui varie est `priceSource`, donc la confiance à accorder aux prix.
+   * Rend `true` quand le magasin a répondu (prix réels, achat possible).
    */
-  const loadPrices = useCallback(async () => {
+  const loadPrices = useCallback(async (): Promise<boolean> => {
     setState((prev) => ({ ...prev, isLoadingPrices: true, error: null, diagnostic: null }))
     clearStoreDiagnostic()
 
@@ -194,7 +195,7 @@ export function usePurchases() {
     // vente. On attend, une bonne fois, la même promesse que tout le monde.
     const ready = await ensureConfigured()
     if (!ready) {
-      if (!mounted.current) return
+      if (!mounted.current) return false
       const plans = buildFallbackPlans(deviceStoreContext())
       const { code, detail, key, platform } = initDiagnostic()
       const raison = `SDK ${code ?? 'indisponible'} · ${platform} · clé ${key}` + (detail ? ` : ${detail}` : '')
@@ -211,7 +212,7 @@ export function usePurchases() {
         error: new Error('PAYWALL_SDK_UNAVAILABLE'),
         diagnostic: raison,
       }))
-      return
+      return false
     }
 
     // Niveau 1 : les offerings.
@@ -228,7 +229,7 @@ export function usePurchases() {
           { ...monthlyPkg, nativePackage: monthlyPkg },
           { ...yearlyPkg, nativePackage: yearlyPkg },
         )
-        if (!mounted.current) return
+        if (!mounted.current) return true
         setState((prev) => ({
           ...prev,
           monthly: monthlyPlan,
@@ -238,7 +239,7 @@ export function usePurchases() {
           error: null,
           diagnostic: null,
         }))
-        return
+        return true
       }
     }
 
@@ -267,7 +268,7 @@ export function usePurchases() {
             nativeProduct: yearlyProduct,
           },
         )
-        if (!mounted.current) return
+        if (!mounted.current) return true
         setState((prev) => ({
           ...prev,
           monthly: monthlyPlan,
@@ -277,7 +278,7 @@ export function usePurchases() {
           error: null,
           diagnostic: null,
         }))
-        return
+        return true
       }
     }
 
@@ -292,7 +293,7 @@ export function usePurchases() {
       currencyCode: device.currencyCode,
       locale: device.locale,
     })
-    if (!mounted.current) return
+    if (!mounted.current) return false
     const packagesSeen = packages.length
     const productsSeen = products.length
     const raison =
@@ -317,6 +318,7 @@ export function usePurchases() {
       // produit » de « l'offering est mal monté » de « rien n'est arrivé ».
       diagnostic: raison,
     }))
+    return false
   }, [])
 
   /**
@@ -415,9 +417,14 @@ export function usePurchases() {
     await loadCustomer()
   }, [loadCustomer])
 
-  /** Rejoue la cascade. Branché sur le bouton « Réessayer » du paywall. */
-  const retry = useCallback(async (): Promise<void> => {
-    await Promise.all([loadPrices(), loadCustomer()])
+  /**
+   * Rejoue la cascade. Branché sur « Recharger les tarifs » du paywall. `false` si
+   * le magasin est resté muet : l'écran doit alors le DIRE, un bouton qui tourne
+   * puis revient au même point ressemble à une panne de l'app.
+   */
+  const retry = useCallback(async (): Promise<boolean> => {
+    const [ok] = await Promise.all([loadPrices(), loadCustomer()])
+    return ok
   }, [loadPrices, loadCustomer])
 
   return {
