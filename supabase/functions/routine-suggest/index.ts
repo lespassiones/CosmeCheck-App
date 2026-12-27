@@ -25,7 +25,7 @@ import {
   getCached,
   hasOpenAI,
   logAI,
-  openai,
+  iaAvecRelais,
   setCached,
   sha256Hex,
 } from "../_shared/aiClient.ts";
@@ -149,22 +149,15 @@ Donne 2-3 suggestions concrètes${profileBlock || restrictionsBlock ? ", adapté
   const t0 = Date.now();
   let aiSuggestions: RoutineSuggestion[] = [];
   try {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const r = await Promise.race([
-      openai().chat.completions.create({
-        model: AI_MODEL,
-        temperature: 0.5,
-        response_format: { type: "json_object" },
-        messages: [
-          { role: "system", content: system },
-          { role: "user", content: userPrompt },
-        ],
-      }),
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error("AI timeout")), 8000);
-      }),
-    ]);
-    if (timer !== undefined) clearTimeout(timer);
+    const r = await iaAvecRelais({ feature: "synthesis", personnel: true, userId, delaiMs: 8000 }).chat.completions.create({
+      model: AI_MODEL,
+      temperature: 0.5,
+      response_format: { type: "json_object" },
+      messages: [
+        { role: "system", content: system },
+        { role: "user", content: userPrompt },
+      ],
+    });
 
     const rawContent = r.choices?.[0]?.message?.content ?? "{}";
     const parsed = JSON.parse(rawContent) as { suggestions?: unknown };
@@ -176,7 +169,7 @@ Donne 2-3 suggestions concrètes${profileBlock || restrictionsBlock ? ", adapté
           .slice(0, 3)
       : [];
 
-    logAI({
+    if (!r.relais) logAI({
       feature: "synthesis",
       provider: "openai",
       status: "success",

@@ -18,7 +18,7 @@
  */
 import { handleOptions, jsonResponse } from "../_shared/cors.ts";
 import { getUserFromRequest, serviceClient } from "../_shared/auth.ts";
-import { AI_MODEL, hasOpenAI, logAI, openai } from "../_shared/aiClient.ts";
+import { AI_MODEL, hasOpenAI, logAI, iaAvecRelais } from "../_shared/aiClient.ts";
 import {
   buildVoiceUserMessage,
   parseVoiceCorrection,
@@ -62,7 +62,7 @@ Deno.serve(async (req) => {
 
   const t0 = Date.now();
   try {
-    const r = await openai().chat.completions.create(
+    const r = await iaAvecRelais({ feature: "voice_correct", personnel: true, userId }).chat.completions.create(
       {
         model: AI_MODEL,
         temperature: 0,
@@ -76,7 +76,7 @@ Deno.serve(async (req) => {
       { timeout: TIMEOUT_MS, maxRetries: 0 },
     );
     const corrected = parseVoiceCorrection(r.choices?.[0]?.message?.content);
-    logAI({
+    if (!r.relais) logAI({
       feature: "voice_correct",
       provider: "openai",
       status: corrected ? "success" : "error",

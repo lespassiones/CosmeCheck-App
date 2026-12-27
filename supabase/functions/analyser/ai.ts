@@ -23,7 +23,7 @@ import {
   hasOpenAI,
   logAI,
   mistralChat,
-  openai,
+  iaAvecRelais,
   setCached,
   sha256Hex,
 } from "../_shared/aiClient.ts";
@@ -105,7 +105,7 @@ export async function parseInciWithAI(
   if (hasOpenAI()) {
     const t0 = Date.now();
     try {
-      const r = await openai().chat.completions.create({
+      const r = await iaAvecRelais({ feature: "parse_inci", personnel: false, userId }).chat.completions.create({
         model: AI_MODEL,
         temperature: 0,
         response_format: { type: "json_object" },
@@ -115,7 +115,7 @@ export async function parseInciWithAI(
         ],
       });
       const ingredients = parseIngredientsJson(r.choices?.[0]?.message?.content ?? "{}");
-      logAI({ feature: "parse_inci", provider: "openai", status: "success", duration_ms: Date.now() - t0, user_id: userId ?? null });
+      if (!r.relais) logAI({ feature: "parse_inci", provider: "openai", status: "success", duration_ms: Date.now() - t0, user_id: userId ?? null });
       if (ingredients.length > 0) {
         void setCached(key, ingredients);
         return { ingredients, provider: "openai" };
@@ -167,7 +167,7 @@ export async function validateInciInput(text: string, userId?: string | null): P
 
   const t0 = Date.now();
   try {
-    const r = await openai().chat.completions.create({
+    const r = await iaAvecRelais({ feature: "validate", personnel: false, userId }).chat.completions.create({
       model: AI_MODEL,
       temperature: 0,
       response_format: { type: "json_object" },
@@ -178,7 +178,7 @@ export async function validateInciInput(text: string, userId?: string | null): P
     });
     const parsed = JSON.parse(r.choices?.[0]?.message?.content ?? "{}") as { valid?: boolean; reason?: string };
     const value: ValidateResult = { valid: Boolean(parsed.valid), reason: parsed.reason ?? null };
-    logAI({ feature: "validate", provider: "openai", status: "success", duration_ms: Date.now() - t0, user_id: userId ?? null });
+    if (!r.relais) logAI({ feature: "validate", provider: "openai", status: "success", duration_ms: Date.now() - t0, user_id: userId ?? null });
     void setCached(cacheKey, value);
     return value;
   } catch {
@@ -210,7 +210,7 @@ ${text}
 """`;
 
   try {
-    const r = await openai().chat.completions.create({
+    const r = await iaAvecRelais({ feature: "parse_inci", personnel: false }).chat.completions.create({
       model: "gpt-4o-mini",
       temperature: 0,
       max_tokens: 2000,
@@ -257,7 +257,7 @@ export async function correctTypo(
 
   const t0 = Date.now();
   try {
-    const r = await openai().chat.completions.create({
+    const r = await iaAvecRelais({ feature: "typo", personnel: false, userId }).chat.completions.create({
       model: AI_MODEL,
       temperature: 0,
       response_format: { type: "json_object" },
@@ -281,7 +281,7 @@ export async function correctTypo(
           reason: parsed.reason ?? null,
         }
       : { matchedInciId: null, matchedName: null, confidence: 0, reason: parsed.reason ?? null };
-    logAI({ feature: "typo", provider: "openai", status: "success", duration_ms: Date.now() - t0, user_id: userId ?? null });
+    if (!r.relais) logAI({ feature: "typo", provider: "openai", status: "success", duration_ms: Date.now() - t0, user_id: userId ?? null });
     void setCached(cacheKey, result);
     return result;
   } catch {
@@ -324,7 +324,7 @@ export async function categorizeProduct(
 
   const t0 = Date.now();
   try {
-    const r = await openai().chat.completions.create({
+    const r = await iaAvecRelais({ feature: "categorize", personnel: false, userId }).chat.completions.create({
       model: AI_MODEL,
       temperature: 0,
       response_format: { type: "json_object" },
@@ -336,7 +336,7 @@ export async function categorizeProduct(
     const parsed = JSON.parse(r.choices?.[0]?.message?.content ?? "{}") as { category?: string };
     const cat = (parsed.category ?? "autre") as ProductCategory;
     const value = VALID_CATEGORIES.has(cat) ? cat : "autre";
-    logAI({ feature: "categorize", provider: "openai", status: "success", duration_ms: Date.now() - t0, user_id: userId ?? null });
+    if (!r.relais) logAI({ feature: "categorize", provider: "openai", status: "success", duration_ms: Date.now() - t0, user_id: userId ?? null });
     void setCached(cacheKey, { category: value });
     return value;
   } catch {
@@ -395,7 +395,7 @@ export async function classifyPreciseCategory(
 
   const t0 = Date.now();
   try {
-    const r = await openai().chat.completions.create({
+    const r = await iaAvecRelais({ feature: "categorize", personnel: false, userId }).chat.completions.create({
       model: AI_MODEL,
       temperature: 0,
       response_format: { type: "json_object" },
@@ -403,7 +403,7 @@ export async function classifyPreciseCategory(
     });
     const parsed = JSON.parse(r.choices?.[0]?.message?.content ?? "{}") as { category?: string };
     const slug = slugifyCategoryPath(typeof parsed.category === "string" ? parsed.category : null);
-    logAI({ feature: "categorize", provider: "openai", status: "success", model: AI_MODEL, duration_ms: Date.now() - t0, user_id: userId ?? null });
+    if (!r.relais) logAI({ feature: "categorize", provider: "openai", status: "success", model: AI_MODEL, duration_ms: Date.now() - t0, user_id: userId ?? null });
     void setCached(cacheKey, { slug });
     return slug;
   } catch {
@@ -643,10 +643,11 @@ export async function generateSynthesis(input: SynthesisInput): Promise<string |
     const text = await callWithFallback<string | null>({
       feature: "synthesis",
       userId: input.userId ?? null,
+      personnel: Boolean(input.profileBlock || input.restrictionsBlock) || input.enriched.some((r) => r.restriction_reason),
       timeoutMs: 25_000,
-      primary: async () => {
+      primary: async (ia) => {
         if (!hasOpenAI()) throw new Error("openai disabled");
-        const resp = await openai().chat.completions.create({
+        const resp = await ia.chat.completions.create({
           model: AI_MODEL,
           temperature: 0.55,
           top_p: 0.95,

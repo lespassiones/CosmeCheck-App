@@ -25,7 +25,6 @@ import {
   hasMistral,
   hasOpenAI,
   mistralChat,
-  openai,
   setCached,
   sha256Hex,
 } from "../_shared/aiClient.ts";
@@ -589,10 +588,11 @@ export async function generateSynthesis(input: SynthesisInput): Promise<string |
     const text = await callWithFallback<string | null>({
       feature: "synthesis",
       userId: input.userId ?? null,
+      personnel: Boolean(input.profileBlock || input.restrictionsBlock) || input.enriched.some((r) => r.restriction_reason),
       timeoutMs: 25_000,
-      primary: async () => {
+      primary: async (ia) => {
         if (!hasOpenAI()) throw new Error("openai disabled");
-        const resp = await openai().chat.completions.create({
+        const resp = await ia.chat.completions.create({
           model: AI_MODEL,
           temperature: 0.55,
           top_p: 0.95,

@@ -92,8 +92,11 @@ async function gptByBarcode(ean: string): Promise<Partial<Resolved> | null> {
   ].join("\n");
   const userMsg = `Code-barres EAN : ${ean}\n\nIdentifie le produit cosmétique. JSON strict.`;
   try {
-    const r = await openaiWebSearch(system, userMsg, { timeoutMs: 25_000 });
-    logAI({ feature: "product_search", provider: "openai", status: "success", model: `${AI_MODEL_SEARCH}+web_search`, tokens_in: r.tokensIn, tokens_out: r.tokensOut });
+    const r = await openaiWebSearch(system, userMsg, {
+      timeoutMs: 25_000,
+      demande: { feature: "product_search", personnel: false },
+    });
+    if (!r.relais) logAI({ feature: "product_search", provider: "openai", status: "success", model: `${AI_MODEL_SEARCH}+web_search`, tokens_in: r.tokensIn, tokens_out: r.tokensOut });
     const parsed = extractJson(r.text);
     if (!parsed) return null;
     const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);

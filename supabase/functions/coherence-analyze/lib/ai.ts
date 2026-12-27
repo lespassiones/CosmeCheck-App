@@ -13,7 +13,6 @@ import {
   hasMistral,
   hasOpenAI,
   mistralChat,
-  openai,
 } from "../../_shared/aiClient.ts";
 import { NO_LONG_DASHES_RULE, stripLongDashes } from "../../_shared/sanitize.ts";
 import {
@@ -408,10 +407,11 @@ export async function extractPromisesFromDescription(
     const result = await callWithFallback<ExtractionResult | null>({
       feature: "categorize",
       userId: userId ?? null,
+      personnel: false,
       timeoutMs: 30_000,
-      primary: async () => {
+      primary: async (ia) => {
         if (!hasOpenAI()) throw new Error("openai disabled");
-        const resp = await openai().chat.completions.create({
+        const resp = await ia.chat.completions.create({
           model: AI_MODEL,
           temperature: 0.1,
           max_tokens: 2000,
@@ -524,10 +524,11 @@ Retourne JSON strict.`;
     const detected = await callWithFallback<ProductType | null>({
       feature: "categorize",
       userId: userId ?? null,
+      personnel: false,
       timeoutMs: 10_000,
-      primary: async () => {
+      primary: async (ia) => {
         if (!hasOpenAI()) throw new Error("openai disabled");
-        const resp = await openai().chat.completions.create({
+        const resp = await ia.chat.completions.create({
           model: AI_MODEL,
           temperature: 0,
           max_tokens: 80,
@@ -767,10 +768,11 @@ export async function exploreOpenPromise(
     const result = await callWithFallback<OpenPromiseExploration | null>({
       feature: "categorize",
       userId: userId ?? null,
+      personnel: false,
       timeoutMs: 20_000,
-      primary: async () => {
+      primary: async (ia) => {
         if (!hasOpenAI()) throw new Error("openai disabled");
-        const resp = await openai().chat.completions.create({
+        const resp = await ia.chat.completions.create({
           model: AI_MODEL,
           temperature: 0.2,
           max_tokens: 1200,
@@ -909,10 +911,11 @@ export async function generateConclusion(
     const text = await callWithFallback<string | null>({
       feature: "synthesis",
       userId: userId ?? null,
+      personnel: Boolean(profileBlock || restrictionsBlock),
       timeoutMs: 15_000,
-      primary: async () => {
+      primary: async (ia) => {
         if (!hasOpenAI()) throw new Error("openai disabled");
-        const resp = await openai().chat.completions.create({
+        const resp = await ia.chat.completions.create({
           model: AI_MODEL,
           temperature: 0.3,
           max_tokens: 250,
@@ -1225,11 +1228,12 @@ async function runExtractionPass(
     return await callWithFallback<CoherenceAnalysis | null>({
       feature: "coherence",
       userId: userId ?? null,
+      personnel: false,
       model: AI_MODEL_COHERENCE,
       timeoutMs: 30_000,
-      primary: async () => {
+      primary: async (ia) => {
         if (!hasOpenAI()) throw new Error("openai disabled");
-        const resp = await openai().chat.completions.create({
+        const resp = await ia.chat.completions.create({
           model: AI_MODEL_COHERENCE,
           temperature: 0.1,
           max_tokens: 2000,
@@ -1282,11 +1286,12 @@ async function reviewCoherencePass(
     return await callWithFallback<CoherenceAnalysis | null>({
       feature: "coherence",
       userId: userId ?? null,
+      personnel: false,
       model: AI_MODEL_COHERENCE,
       timeoutMs: 25_000,
-      primary: async () => {
+      primary: async (ia) => {
         if (!hasOpenAI()) throw new Error("openai disabled");
-        const resp = await openai().chat.completions.create({
+        const resp = await ia.chat.completions.create({
           model: AI_MODEL_COHERENCE,
           temperature: 0,
           max_tokens: 2000,

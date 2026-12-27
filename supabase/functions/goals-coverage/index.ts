@@ -24,7 +24,7 @@
  */
 import { handleOptions, jsonResponse } from "../_shared/cors.ts";
 import { gate } from "../_shared/gate.ts";
-import { getCached, hasOpenAI, logAI, openai, setCached, sha256Hex } from "../_shared/aiClient.ts";
+import { type ClientIA, getCached, hasOpenAI, iaAvecRelais, logAI, setCached, sha256Hex } from "../_shared/aiClient.ts";
 import { categoryToAxis } from "../personal-insights/relevance.ts";
 import {
   clampContribution,
@@ -209,7 +209,7 @@ function parseRatings(raw: string | null, keys: string[]): RatingMap {
 
 // ── Appels IA (GPT-5 / GPT-5-mini) ───────────────────────────────────────────
 
-async function callJson(model: string, system: string, user: string): Promise<string | null> {
+async function callJson(ia: ClientIA, model: string, system: string, user: string): Promise<string | null> {
   // gpt-5* : pas de temperature/max_tokens (non supportés), reasoning_effort bas.
   // deno-lint-ignore no-explicit-any
   const args: any = {
@@ -225,7 +225,7 @@ async function callJson(model: string, system: string, user: string): Promise<st
     args.temperature = 0.2;
     args.max_tokens = 900;
   }
-  const r = await openai().chat.completions.create(args, { timeout: AI_TIMEOUT_MS, maxRetries: 1 });
+  const r = await ia.chat.completions.create(args, { timeout: AI_TIMEOUT_MS, maxRetries: 1 });
   return r.choices?.[0]?.message?.content ?? null;
 }
 
@@ -252,10 +252,24 @@ async function judge(productBlock: string, goals: GoalInput[], userId: string): 
   const keys = goals.map((g) => g.key);
   const goalsList = goals.map((g) => `- ${g.key} => "${g.label}"`).join("\n");
   const t0 = Date.now();
+  const relais = iaAvecRelais({ feature: "goals_coverage", personnel: true, userId });
+  let openaiSeul = true; // Claude note lui-même ses réponses au journal
+  const ia: ClientIA = {
+    relais: false,
+    chat: {
+      completions: {
+        create: async (args, options) => {
+          const r = await relais.chat.completions.create(args, options);
+          if (r.relais) openaiSeul = false;
+          return r;
+        },
+      },
+    },
+  };
 
   let map1: RatingMap = {};
   try {
-    map1 = parseRatings(await callJson("gpt-5.4-mini", PROPOSE_SYS, `${productBlock}\n\nOBJECTIFS (clé => intitulé) :\n${goalsList}`), keys);
+    map1 = parseRatings(await callJson(ia, "gpt-5.4-mini", PROPOSE_SYS, `${productBlock}\n\nOBJECTIFS (clé => intitulé) :\n${goalsList}`), keys);
   } catch { /* dégrade */ }
 
   // Relecture gpt-5-mini (rapide) : un 2ᵉ passage critique corrige les erreurs.
@@ -265,7 +279,7 @@ async function judge(productBlock: string, goals: GoalInput[], userId: string): 
   try {
     const cur = keys.map((k) => `- ${k}: ${map1[k]?.c ?? 0}`).join("\n");
     map2 = parseRatings(
-      await callJson("gpt-5.4-mini", REVIEW_SYS, `${productBlock}\n\nOBJECTIFS (clé => intitulé) :\n${goalsList}\n\nNOTES ACTUELLES :\n${cur}`),
+      await callJson(ia, "gpt-5.4-mini", REVIEW_SYS, `${productBlock}\n\nOBJECTIFS (clé => intitulé) :\n${goalsList}\n\nNOTES ACTUELLES :\n${cur}`),
       keys,
     );
   } catch { /* dégrade */ }
@@ -283,14 +297,14 @@ async function judge(productBlock: string, goals: GoalInput[], userId: string): 
         })
         .join("\n");
       const m3 = parseRatings(
-        await callJson("gpt-5.4-mini", ADJUDICATE_SYS, `${productBlock}\n\nDÉSACCORDS (donne la note finale) :\n${dl}`),
+        await callJson(ia, "gpt-5.4-mini", ADJUDICATE_SYS, `${productBlock}\n\nDÉSACCORDS (donne la note finale) :\n${dl}`),
         disputed,
       );
       for (const k of disputed) if (m3[k]) merged[k] = m3[k];
     } catch { /* garde merged */ }
   }
 
-  logAI({ feature: "goals_coverage", provider: "openai", status: "success", model: "gpt-5.4-mini", duration_ms: Date.now() - t0, user_id: userId });
+  if (openaiSeul) logAI({ feature: "goals_coverage", provider: "openai", status: "success", model: "gpt-5.4-mini", duration_ms: Date.now() - t0, user_id: userId });
   return merged;
 }
 

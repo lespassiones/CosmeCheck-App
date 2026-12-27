@@ -25,7 +25,7 @@
  */
 import { handleOptions, jsonResponse } from "../_shared/cors.ts";
 import { getOptionalUser, serviceClient } from "../_shared/auth.ts";
-import { AI_MODEL, hasMistral, hasOpenAI, logAI, MISTRAL_MODEL, mistralChat, openai } from "../_shared/aiClient.ts";
+import { AI_MODEL, hasMistral, hasOpenAI, logAI, MISTRAL_MODEL, mistralChat, iaAvecRelais } from "../_shared/aiClient.ts";
 import { NO_LONG_DASHES_RULE, stripLongDashes } from "../_shared/sanitize.ts";
 
 type ColorRating = "Vert" | "Jaune" | "Orange" | "Rouge";
@@ -122,7 +122,7 @@ Réponds avec UNIQUEMENT le texte de l'explication (2 phrases sur 2 lignes), san
 
   if (hasOpenAI()) {
     try {
-      const r = await openai().chat.completions.create({
+      const r = await iaAvecRelais({ feature: "explain", personnel: false, userId }).chat.completions.create({
         model: AI_MODEL,
         temperature: 0.4,
         max_tokens: 220,
@@ -131,7 +131,7 @@ Réponds avec UNIQUEMENT le texte de l'explication (2 phrases sur 2 lignes), san
       const cleaned = stripLongDashes((r.choices?.[0]?.message?.content ?? "").trim());
       if (cleaned) {
         text = cleaned;
-        logAI({ feature: "explain", provider: "openai", status: "success", duration_ms: Date.now() - t0, user_id: userId });
+        if (!r.relais) logAI({ feature: "explain", provider: "openai", status: "success", duration_ms: Date.now() - t0, user_id: userId });
       }
     } catch {
       logAI({ feature: "explain", provider: "openai", status: "fallback", duration_ms: Date.now() - t0, user_id: userId });

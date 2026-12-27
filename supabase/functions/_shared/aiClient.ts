@@ -3,7 +3,8 @@
  * `lib/ai/client.ts` (CosmetWiki web).
  *
  * Stratégie provider : OpenAI gpt-4o-mini en primaire pour tout (texte +
- * vision), Mistral en fallback. Tous les appels passent ici pour centraliser :
+ * vision), Claude en secours quand OpenAI ne répond plus (voir claude.ts),
+ * Mistral en tout dernier. Tous les appels passent ici pour centraliser :
  * sélection du modèle, timeout, fallback, cache, logging.
  *
  * Clés lues via Deno.env : OPENAI_API_KEY, MISTRAL_API_KEY. Le client
@@ -11,6 +12,17 @@
  */
 import OpenAI from "openai";
 import { serviceClient } from "./auth.ts";
+import {
+  type ArgsIA,
+  chercherAvecClaude,
+  claudePeut,
+  type Demande,
+  demanderAClaude,
+  fluxClaude,
+  noterOpenAIFerme,
+  openaiFerme,
+  type ReponseIA,
+} from "./claude.ts";
 
 const OPENAI_API_KEY = Deno.env.get("OPENAI_API_KEY");
 const MISTRAL_API_KEY = Deno.env.get("MISTRAL_API_KEY");
@@ -51,6 +63,121 @@ export function hasMistral(): boolean {
   return Boolean(MISTRAL_API_KEY);
 }
 
+// ── Relais OpenAI → Claude ─────────────────────────────────────────────────
+
+export type { ArgsIA };
+
+/** Un client de chat : OpenAI, ou Claude au même contrat quand il prend le relais. */
+export type ClientIA = {
+  /** true quand c'est Claude qui répond (son appel est déjà noté au journal). */
+  readonly relais: boolean;
+  readonly chat: {
+    readonly completions: {
+      create(args: ArgsIA, options?: { timeout?: number; maxRetries?: number }): Promise<ReponseIA>;
+    };
+  };
+};
+
+/** Temps minimum laissé à Claude : plus lent que gpt-4o-mini, il vaut mieux que rien. */
+const CLAUDE_DELAI_MIN_MS = 25_000;
+
+class DelaiDepasse extends Error {}
+
+/** Codes OpenAI qui veulent dire « plus d'argent sur le compte ». */
+export const CODES_SANS_CREDIT = new Set([
+  "insufficient_quota",
+  "billing_hard_limit_reached",
+  "billing_not_active",
+  "account_deactivated",
+]);
+
+/**
+ * OpenAI est-il hors service, et pourquoi ? `compte` : crédit vide ou clé
+ * refusée, on n'insiste pas quelques minutes. `panne` : débit dépassé, erreur
+ * du service, réseau ou délai, après les reprises habituelles. null : OpenAI a
+ * répondu (demande refusée, réponse illisible), la réaction reste celle d'avant.
+ */
+export function panneOpenAI(err: unknown): "compte" | "panne" | null {
+  const e = (err ?? {}) as { status?: number; code?: string | null; type?: string | null };
+  if (CODES_SANS_CREDIT.has(e.code ?? "") || CODES_SANS_CREDIT.has(e.type ?? "")) return "compte";
+  if (e.status === 401 || e.status === 402) return "compte";
+  if (e.status === 403) return e.code === "model_not_found" ? null : "compte";
+  if (e.status === 408 || e.status === 429 || (e.status ?? 0) >= 500) return "panne";
+  if (err instanceof DelaiDepasse || err instanceof OpenAI.APIConnectionError) return "panne";
+  return null;
+}
+
+/** Laisse sa chance à Claude après cet échec d'OpenAI ? */
+async function claudePrend(err: unknown, d: Demande): Promise<boolean> {
+  const panne = panneOpenAI(err);
+  if (panne === "compte") noterOpenAIFerme();
+  return panne !== null && await claudePeut(d);
+}
+
+async function avecDelai<T>(appel: Promise<T>, ms: number | undefined, message: string): Promise<T> {
+  if (ms === undefined) return await appel;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      appel,
+      new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new DelaiDepasse(message)), ms); }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const clientOpenAI: ClientIA = {
+  relais: false,
+  chat: { completions: { create: async (args, options) => await openai().chat.completions.create(args, options) } },
+};
+
+const clientClaude = (d: Demande): ClientIA => ({
+  relais: true,
+  chat: { completions: { create: (args) => demanderAClaude(args, d) } },
+});
+
+/**
+ * Remplace `openai()` dans un appel direct : même demande, même réponse. Si
+ * OpenAI est hors service, Claude répond (`relais: true` sur la réponse, déjà
+ * notée au journal). `delaiMs` borne OpenAI, comme le Promise.race d'avant.
+ * `personnel` : false seulement si rien dans la demande ne vient de la personne.
+ */
+export function iaAvecRelais(d: Omit<Demande, "delaiMs"> & { delaiMs?: number }): ClientIA {
+  const demande: Demande = { ...d, delaiMs: Math.max(d.delaiMs ?? 0, CLAUDE_DELAI_MIN_MS) };
+  const create = async (args: ArgsIA, options?: { timeout?: number; maxRetries?: number }): Promise<ReponseIA> => {
+    let echec: unknown;
+    if (!(openaiFerme() && await claudePeut(demande))) {
+      try {
+        return await avecDelai(clientOpenAI.chat.completions.create(args, options), d.delaiMs, "AI timeout");
+      } catch (err) {
+        if (!(await claudePrend(err, demande))) throw err;
+        echec = err;
+      }
+    }
+    try {
+      return await demanderAClaude(args, demande);
+    } catch (err) {
+      throw echec ?? err;
+    }
+  };
+  return { relais: false, chat: { completions: { create } } };
+}
+
+/**
+ * Même chose pour une réponse au fil de l'eau. Rend le flux de Claude si
+ * OpenAI est hors service (`err` : son échec, ou undefined s'il n'a pas été
+ * essayé), sinon null : l'appelant garde sa réaction d'avant.
+ */
+export async function fluxDeSecours(
+  args: Parameters<typeof fluxClaude>[0],
+  d: Demande,
+  err?: unknown,
+): Promise<AsyncGenerator<string, void, void> | null> {
+  const prend = err === undefined ? openaiFerme() && await claudePeut(d) : await claudePrend(err, d);
+  return prend ? fluxClaude(args, d) : null;
+}
+
 export type WebSearchCitation = { url: string; title: string | null };
 
 /** Résultat brut d'un appel web-search (texte + sources + usage tokens). */
@@ -59,6 +186,8 @@ export type WebSearchRaw = {
   citations: WebSearchCitation[];
   tokensIn: number | null;
   tokensOut: number | null;
+  /** true quand Claude a cherché à la place d'OpenAI (déjà noté au journal). */
+  relais?: true;
 };
 
 /**
@@ -71,8 +200,37 @@ export type WebSearchRaw = {
  *
  * Jette `openai_unavailable` sans clé, `web-search timeout` au timeout, et
  * `web-search http_<code>` sur erreur API (l'appelant mappe vers 503/504/500).
+ *
+ * Si OpenAI est hors service, Claude cherche à sa place (`relais: true`).
  */
 export async function openaiWebSearch(
+  system: string,
+  userMsg: string,
+  opts: Parameters<typeof rechercheOpenAI>[2] & { demande: Omit<Demande, "delaiMs"> },
+): Promise<WebSearchRaw> {
+  if (!OPENAI_API_KEY) throw new Error("openai_unavailable");
+  const d = {
+    ...opts.demande,
+    delaiMs: Math.max(opts.timeoutMs ?? 30_000, CLAUDE_DELAI_MIN_MS),
+    jetonsMax: opts.maxOutputTokens,
+  };
+  let echec: unknown;
+  if (!(openaiFerme() && await claudePeut(d))) {
+    try {
+      return await rechercheOpenAI(system, userMsg, opts);
+    } catch (err) {
+      if (!(await claudePrend(err, d))) throw err;
+      echec = err;
+    }
+  }
+  try {
+    return await chercherAvecClaude(system, userMsg, d);
+  } catch (err) {
+    throw echec ?? err;
+  }
+}
+
+async function rechercheOpenAI(
   system: string,
   userMsg: string,
   opts: {
@@ -82,8 +240,6 @@ export async function openaiWebSearch(
     maxOutputTokens?: number;
   } = {},
 ): Promise<WebSearchRaw> {
-  if (!OPENAI_API_KEY) throw new Error("openai_unavailable");
-
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), opts.timeoutMs ?? 30_000);
   let res: Response;
@@ -107,15 +263,18 @@ export async function openaiWebSearch(
       signal: ctl.signal,
     });
   } catch (err) {
-    if (ctl.signal.aborted) throw new Error("web-search timeout");
-    throw err;
+    if (ctl.signal.aborted) throw new DelaiDepasse("web-search timeout");
+    // Pas de réponse du tout (réseau) : même suite qu'une panne du service.
+    throw Object.assign(err instanceof Error ? err : new Error(String(err)), { status: 503 });
   } finally {
     clearTimeout(timer);
   }
 
   if (!res.ok) {
     const detail = await res.text().catch(() => "");
-    throw new Error(`web-search http_${res.status}: ${detail.slice(0, 300)}`);
+    let code: string | null = null;
+    try { code = JSON.parse(detail)?.error?.code ?? null; } catch { /* corps non JSON */ }
+    throw Object.assign(new Error(`web-search http_${res.status}: ${detail.slice(0, 300)}`), { status: res.status, code });
   }
 
   type OutContent = {
@@ -167,9 +326,13 @@ export type AIFeature =
   | "routine_organize"
   | "goals_coverage"
   | "face_scan"
-  | "voice_correct";
+  | "voice_correct"
+  | "personal-insights"
+  | "restriction_inference"
+  | "advisor"
+  | "surveillance";
 
-export type AIProvider = "openai" | "mistral" | "tesseract" | "cache";
+export type AIProvider = "openai" | "anthropic" | "mistral" | "tesseract" | "cache";
 
 type LogEntry = {
   feature: AIFeature;
@@ -291,13 +454,18 @@ export async function mistralChat(opts: {
  * Encapsule un appel OpenAI avec timeout + try/fallback. Le caller fournit
  * une fonction `primary` async et un `fallback` optionnel. Les erreurs,
  * timeouts et rate limits déclenchent le fallback.
+ *
+ * `primary` reçoit le client à utiliser : OpenAI d'abord ; si OpenAI est hors
+ * service, il est rejoué avec Claude, avant le `fallback` (Mistral).
  */
 export async function callWithFallback<T>(opts: {
   feature: AIFeature;
   userId?: string | null;
   /** Modèle OpenAI primaire (défaut gpt-4o-mini) → coût précis côté admin. */
   model?: string;
-  primary: () => Promise<{ value: T; tokensIn?: number; tokensOut?: number }>;
+  /** false seulement si rien dans la demande ne vient de la personne. */
+  personnel: boolean;
+  primary: (ia: ClientIA) => Promise<{ value: T; tokensIn?: number; tokensOut?: number }>;
   fallback?: () => Promise<{ value: T; provider: AIProvider }>;
   timeoutMs?: number;
 }): Promise<T> {
@@ -305,16 +473,28 @@ export async function callWithFallback<T>(opts: {
   const primaryModel = opts.model ?? AI_MODEL;
   const timeoutMs = opts.timeoutMs ?? 10_000;
   const t0 = Date.now();
+  const demande: Demande = {
+    feature,
+    personnel: opts.personnel,
+    userId: opts.userId,
+    delaiMs: Math.max(timeoutMs, CLAUDE_DELAI_MIN_MS),
+  };
+  const parClaude = async () =>
+    (await avecDelai(primary(clientClaude(demande)), demande.delaiMs, "AI timeout")).value;
 
   try {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const result = await Promise.race<{ value: T; tokensIn?: number; tokensOut?: number }>([
-      primary(),
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error("AI timeout")), timeoutMs);
-      }),
-    ]);
-    if (timer !== undefined) clearTimeout(timer);
+    if (openaiFerme() && await claudePeut(demande)) return await parClaude();
+    let result: { value: T; tokensIn?: number; tokensOut?: number };
+    try {
+      result = await avecDelai(primary(clientOpenAI), timeoutMs, "AI timeout");
+    } catch (err) {
+      if (!(await claudePrend(err, demande))) throw err;
+      try {
+        return await parClaude();
+      } catch {
+        throw err;
+      }
+    }
     logAI({
       feature,
       provider: "openai",

@@ -106,8 +106,11 @@ export async function identifyEanAndCategory(
   const userMsg = `Produit : """${label.slice(0, 200)}"""\n\nTrouve son code-barres EAN et sa catégorie précise. Réponds en JSON strict.`;
 
   try {
-    const r = await openaiWebSearch(system, userMsg, { timeoutMs });
-    logAI({
+    const r = await openaiWebSearch(system, userMsg, {
+      timeoutMs,
+      demande: { feature: "product_search", personnel: false },
+    });
+    if (!r.relais) logAI({
       feature: "product_search",
       provider: "openai",
       status: "success",
@@ -178,7 +181,10 @@ export async function findEanByWebSearch(
 Trouve son code-barres EAN officiel sur le web. Réponds en JSON strict.`;
 
   try {
-    const r = await openaiWebSearch(system, userMsg, { timeoutMs });
+    const r = await openaiWebSearch(system, userMsg, {
+      timeoutMs,
+      demande: { feature: "product_search", personnel: false },
+    });
     const parsed = extractJson(r.text);
     if (!parsed) return null;
 

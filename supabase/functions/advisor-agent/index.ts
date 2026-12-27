@@ -15,7 +15,7 @@ import { corsHeaders, handleOptions, jsonResponse } from "../_shared/cors.ts";
 import { gate } from "../_shared/gate.ts";
 import { serviceClient } from "../_shared/auth.ts";
 import { verifyServiceKey } from "../_shared/adminAuth.ts";
-import { openai } from "../_shared/aiClient.ts";
+import { type ClientIA, iaAvecRelais } from "../_shared/aiClient.ts";
 import {
   GOAL_LABEL,
   readSkinProfile,
@@ -356,7 +356,7 @@ function incompleteNudge(lead: string, hasCandidates: boolean): string {
 }
 
 async function runAgent(params: {
-  client: ReturnType<typeof openai>;
+  client: ClientIA;
   model: string;
   reasoningEffort: string | undefined;
   system: string;
@@ -711,7 +711,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
   const system = buildSystemPrompt({ firstName, profile: profileStr + inferredStr, restrictions: restrictionsStr, routine: routineStr });
 
-  const client = openai();
+  const client = iaAvecRelais({ feature: "advisor", personnel: true, userId: user.id });
   const streamRequested = (body as { stream?: unknown }).stream === true;
 
   // Débit du 2ᵉ crédit (reco) + assemblage du payload final. Logique IDENTIQUE à

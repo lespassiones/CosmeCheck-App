@@ -22,7 +22,7 @@
 
 import { serve } from "https://deno.land/std@0.208.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { hasMistral, hasOpenAI, mistralChat, MISTRAL_MODEL, openai, sha256Hex } from "../_shared/aiClient.ts";
+import { hasMistral, hasOpenAI, mistralChat, MISTRAL_MODEL, iaAvecRelais, sha256Hex } from "../_shared/aiClient.ts";
 import { loadUserContext } from "../synthesis/lib.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
@@ -211,10 +211,11 @@ serve(async (req) => {
       let items: InferredItem[] = [];
       const models: string[] = [];
       let passes = 0;
+      const ia = iaAvecRelais({ feature: "restriction_inference", personnel: true, userId });
 
       // ── Passe 1 : PROPOSITION (gpt-4o-mini) ─────────────────────────────
       if (hasOpenAI()) {
-        const r1 = await openai().chat.completions.create({
+        const r1 = await ia.chat.completions.create({
           model: "gpt-4o-mini",
           temperature: 0.2,
           max_tokens: 600,
@@ -226,7 +227,7 @@ serve(async (req) => {
         });
         const parsed = parseJson<{ items: unknown }>(r1.choices?.[0]?.message?.content);
         items = cleanItems(parsed?.items, familyBySlug, slugByName, explicitNorms);
-        models.push("gpt-4o-mini");
+        models.push(r1.relais ? r1.model : "gpt-4o-mini");
         passes++;
       }
 
@@ -239,7 +240,7 @@ serve(async (req) => {
 
       const reviewers: { name: string; call: () => Promise<string | null> }[] = [];
       if (hasOpenAI()) {
-        const gpt5 = async () => {
+        const relecteur = { name: "gpt-5.4-mini", call: async () => {
           // gpt-5 : pas de temperature/max_tokens (params non supportés), effort bas.
           // deno-lint-ignore no-explicit-any
           const args: any = {
@@ -251,11 +252,12 @@ serve(async (req) => {
               { role: "user", content: reviewUser() },
             ],
           };
-          const r = await openai().chat.completions.create(args);
+          const r = await ia.chat.completions.create(args);
+          relecteur.name = r.relais ? r.model : "gpt-5.4-mini";
           return r.choices?.[0]?.message?.content ?? null;
-        };
-        reviewers.push({ name: "gpt-5.4-mini", call: gpt5 });
-        reviewers.push({ name: "gpt-5.4-mini", call: gpt5 }); // passe finale conditionnelle
+        } };
+        reviewers.push(relecteur);
+        reviewers.push(relecteur); // passe finale conditionnelle
       } else if (hasMistral()) {
         // SECOURS UNIQUEMENT : OpenAI indisponible → une relecture Mistral vaut
         // mieux que zéro vérification. Jamais utilisé quand OpenAI répond.

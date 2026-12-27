@@ -21,7 +21,7 @@ import {
   callWithFallback,
   getCached,
   hasOpenAI,
-  openai,
+  iaAvecRelais,
   setCached,
   sha256Hex,
 } from "../_shared/aiClient.ts";
@@ -183,16 +183,17 @@ export function parseOBFProduct(
   }
 }
 
+const MODE2_BUDGET_MS = 10_000;
+
 /**
  * Mode 2 : GPT-4o Vision identifie le produit sur la photo, puis on cherche
  * son INCI sur Open Beauty Facts.
  *
- * - Timeout global 10s (catch silencieux → null).
+ * - Timeout global 10s, plus long si Claude a pris le relais (catch silencieux → null).
  * - Ne throw jamais : retourne null sur tout échec.
  */
 async function identifyAndFetchInci(
   imageBase64: string,
-  openaiKey: string,
 ): Promise<{
   found: true;
   text: string;
@@ -201,82 +202,57 @@ async function identifyAndFetchInci(
   productName?: string;
   source: "internet_fallback";
 } | null> {
+  const debut = Date.now();
   try {
-    const result = await Promise.race<{
-      found: true;
-      text: string;
-      uncertain: string[];
-      brand?: string;
-      productName?: string;
-      source: "internet_fallback";
-    } | null>([
-      (async () => {
-        // ── Étape 1 : GPT-4o Vision → identification du produit ──────────────
-        const res = await fetch("https://api.openai.com/v1/chat/completions", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${openaiKey}`,
-          },
-          body: JSON.stringify({
-            model: "gpt-4o-mini",
-            temperature: 0,
-            response_format: { type: "json_object" },
-            messages: [
-              {
-                role: "user",
-                content: [
-                  {
-                    type: "text",
-                    text: 'Quel est ce produit cosmétique ? Réponds uniquement en JSON: {"brand": "...", "name": "..."}',
-                  },
-                  {
-                    type: "image_url",
-                    image_url: {
-                      url: `data:image/jpeg;base64,${imageBase64}`,
-                      detail: "low",
-                    },
-                  },
-                ],
-              },
-            ],
-          }),
-        });
-        if (!res.ok) return null;
-        const json = await res.json() as {
-          choices?: Array<{ message?: { content?: string } }>;
-        };
-        const raw = json.choices?.[0]?.message?.content ?? "";
-        const identified = parseProductIdentification(raw);
-        if (!identified) return null;
+    // ── Étape 1 : la vision identifie le produit ───────────────────────────
+    const r = await iaAvecRelais({ feature: "ocr", personnel: false, delaiMs: MODE2_BUDGET_MS }).chat.completions.create({
+      model: AI_MODEL,
+      temperature: 0,
+      response_format: { type: "json_object" },
+      messages: [
+        {
+          role: "user",
+          content: [
+            {
+              type: "text",
+              text: 'Quel est ce produit cosmétique ? Réponds uniquement en JSON: {"brand": "...", "name": "..."}',
+            },
+            {
+              type: "image_url",
+              image_url: { url: `data:image/jpeg;base64,${imageBase64}`, detail: "low" },
+            },
+          ],
+        },
+      ],
+    }, { maxRetries: 0 });
+    const identified = parseProductIdentification(r.choices?.[0]?.message?.content ?? "");
+    if (!identified) return null;
 
-        const { brand, name } = identified;
-        const query = `${brand} ${name}`.trim();
-        if (!query) return null;
+    const { brand, name } = identified;
+    const query = `${brand} ${name}`.trim();
+    if (!query) return null;
 
-        // ── Étape 2 : recherche sur Open Beauty Facts ─────────────────────
-        const obfUrl =
-          `https://world.openbeautyfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(query)}&search_simple=1&action=process&json=1&page_size=5`;
-        const obfRes = await fetch(obfUrl, {
-          headers: { "User-Agent": "CosmeCheck-App/1.0" },
-        });
-        if (!obfRes.ok) return null;
-        const obfData = await obfRes.json();
-        const found = parseOBFProduct(obfData);
-        if (!found) return null;
+    // ── Étape 2 : recherche sur Open Beauty Facts, dans le temps restant ────
+    const reste = r.relais ? MODE2_BUDGET_MS : Math.max(1, MODE2_BUDGET_MS - (Date.now() - debut));
+    const obfUrl =
+      `https://world.openbeautyfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(query)}&search_simple=1&action=process&json=1&page_size=5`;
+    const obfRes = await fetch(obfUrl, {
+      headers: { "User-Agent": "CosmeCheck-App/1.0" },
+      signal: AbortSignal.timeout(reste),
+    });
+    if (!obfRes.ok) return null;
+    const obfData = await obfRes.json();
+    const found = parseOBFProduct(obfData);
+    if (!found) return null;
 
-        return {
-          found: true as const,
-          text: found.ingredientsText,
-          uncertain: [] as string[],
-          brand: brand || undefined,
-          productName: name || undefined,
-          source: "internet_fallback" as const,
-        };
-      })(),
-      new Promise<null>((resolve) => setTimeout(() => resolve(null), 10_000)),
-    ]);
-    return result;
+    return {
+      found: true as const,
+      text: found.ingredientsText,
+      uncertain: [] as string[],
+      brand: brand || undefined,
+      productName: name || undefined,
+      source: "internet_fallback" as const,
+    };
   } catch {
     return null;
   }
@@ -330,23 +306,20 @@ async function ocrSecondPass(
   const userMsg = `Liste partielle déjà extraite :\n${firstPass}\n\nListe les ingrédients INCI restants visibles sur la photo (sans répéter ceux ci-dessus). Si rien d'autre n'est lisible, renvoie une chaîne vide.`;
 
   try {
-    const r = await Promise.race([
-      openai().chat.completions.create({
-        model: AI_MODEL,
-        temperature: 0,
-        messages: [
-          { role: "system", content: system },
-          {
-            role: "user",
-            content: [
-              { type: "text", text: userMsg },
-              { type: "image_url", image_url: { url: `data:${mimeType};base64,${imageBase64}`, detail: "high" } },
-            ],
-          },
-        ],
-      }),
-      new Promise<never>((_, reject) => setTimeout(() => reject(new Error("second-pass timeout")), 15_000)),
-    ]);
+    const r = await iaAvecRelais({ feature: "ocr", personnel: false, delaiMs: 15_000 }).chat.completions.create({
+      model: AI_MODEL,
+      temperature: 0,
+      messages: [
+        { role: "system", content: system },
+        {
+          role: "user",
+          content: [
+            { type: "text", text: userMsg },
+            { type: "image_url", image_url: { url: `data:${mimeType};base64,${imageBase64}`, detail: "high" } },
+          ],
+        },
+      ],
+    });
     const extra = (r.choices?.[0]?.message?.content ?? "").replace(/^["'`]+|["'`]+$/g, "").trim();
     if (!extra) return firstPass;
     return firstPass.endsWith(",") ? `${firstPass} ${extra}` : `${firstPass}, ${extra}`;
@@ -381,9 +354,10 @@ export async function ocrFromImageBase64(
     value = await callWithFallback<OcrResult>({
       feature: "ocr",
       userId: userId ?? null,
+      personnel: false,
       timeoutMs: 20_000,
-      primary: async () => {
-        const r = await openai().chat.completions.create({
+      primary: async (ia) => {
+        const r = await ia.chat.completions.create({
           model: AI_MODEL,
           temperature: 0,
           response_format: { type: "json_object" },
@@ -451,15 +425,10 @@ export async function ocrFromImageBase64(
     // échoue ou que le produit n'est pas trouvé, on retourne le résultat OCR
     // partiel tel quel.
     if (value.validation?.level === "very_low_match") {
-      const openaiKey =
-        (globalThis as { Deno?: { env?: { get?: (k: string) => string | undefined } } })
-          ?.Deno?.env?.get?.("OPENAI_API_KEY") ?? "";
-      if (openaiKey) {
-        const mode2 = await identifyAndFetchInci(imageBase64, openaiKey);
-        if (mode2) {
-          void setCached(cacheKey, mode2);
-          return mode2;
-        }
+      const mode2 = await identifyAndFetchInci(imageBase64);
+      if (mode2) {
+        void setCached(cacheKey, mode2);
+        return mode2;
       }
     }
   }
@@ -506,9 +475,10 @@ export async function ocrFrontFromImageBase64(
     value = await callWithFallback<OcrFrontResult>({
       feature: "ocr",
       userId: userId ?? null,
+      personnel: false,
       timeoutMs: 15_000,
-      primary: async () => {
-        const r = await openai().chat.completions.create({
+      primary: async (ia) => {
+        const r = await ia.chat.completions.create({
           model: AI_MODEL,
           temperature: 0,
           response_format: { type: "json_object" },

@@ -7,7 +7,6 @@ import {
   callWithFallback,
   getCached,
   hasOpenAI,
-  openai,
   setCached,
   sha256Hex,
 } from "../../_shared/aiClient.ts";
@@ -56,9 +55,10 @@ Donne le JSON.`;
     const value = await callWithFallback<ProductQueryNormalization>({
       feature: "product_search",
       userId: userId ?? null,
+      personnel: false,
       timeoutMs: 6000,
-      primary: async () => {
-        const r = await openai().chat.completions.create({
+      primary: async (ia) => {
+        const r = await ia.chat.completions.create({
           model: AI_MODEL,
           temperature: 0,
           response_format: { type: "json_object" },

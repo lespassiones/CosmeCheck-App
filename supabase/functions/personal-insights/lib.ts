@@ -21,7 +21,6 @@ import {
   hasOpenAI,
   mistralChat,
   MISTRAL_MODEL,
-  openai,
   setCached,
   sha256Hex,
 } from "../_shared/aiClient.ts";
@@ -426,8 +425,9 @@ export async function generatePersonalBlocks(input: PersonalInput): Promise<Pers
     const parsed = await callWithFallback<{ blocks: PersonalBlocks; compat: RawCompat | null } | null>({
       feature: "personal-insights",
       userId: input.userId ?? null,
+      personnel: true,
       timeoutMs: 25_000,
-      primary: async () => {
+      primary: async (ia) => {
         if (!hasOpenAI()) throw new Error("openai disabled");
         // SELF-CONSISTENCY (assurance user) : 3 appels EN PARALLÈLE (seeds
         // distincts, température basse mais non nulle pour que le vote serve),
@@ -435,7 +435,7 @@ export async function generatePersonalBlocks(input: PersonalInput): Promise<Pers
         // texte viennent du premier run valide. Coût ×3 à
         // la PREMIÈRE génération uniquement (le cache fige le consensus).
         const callOnce = (seed: number) =>
-          openai().chat.completions.create({
+          ia.chat.completions.create({
             model: AI_MODEL,
             temperature: 0.2,
             seed,
@@ -446,7 +446,10 @@ export async function generatePersonalBlocks(input: PersonalInput): Promise<Pers
               { role: "user", content: user },
             ],
           });
-        const settled = await Promise.allSettled([callOnce(11), callOnce(23), callOnce(37)]);
+        const settled = await Promise.allSettled(
+          // Au relais (Claude), une seule lecture : pas de vote, trois fois moins cher.
+          (ia.relais ? [11] : [11, 23, 37]).map(callOnce),
+        );
         let tokensIn = 0;
         let tokensOut = 0;
         const runs: { blocks: PersonalBlocks; compat: RawCompat | null }[] = [];
@@ -460,7 +463,8 @@ export async function generatePersonalBlocks(input: PersonalInput): Promise<Pers
         // Tous les appels OpenAI ont échoué (ex. quota 429) → on THROW pour que
         // callWithFallback bascule sur le FALLBACK MISTRAL. Auparavant on renvoyait
         // `null` (une « réussite » vide) → le fallback était shunté → 503. (fix 27 juil 2026)
-        if (!runs.length) throw new Error("openai_all_failed");
+        // On relance la vraie erreur : elle dit si OpenAI est hors service (relais).
+        if (!runs.length) throw settled.find((s) => s.status === "rejected")?.reason ?? new Error("openai_all_failed");
         const compats = runs.map((r) => r.compat).filter((c): c is RawCompat => c !== null);
         const compat: RawCompat | null = compats.length
           ? {

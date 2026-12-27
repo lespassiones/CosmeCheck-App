@@ -20,7 +20,7 @@
  */
 import { handleOptions, jsonResponse } from "../_shared/cors.ts";
 import { serviceClient } from "../_shared/auth.ts";
-import { getCached, hasOpenAI, logAI, openai, setCached, sha256Hex } from "../_shared/aiClient.ts";
+import { getCached, hasOpenAI, iaAvecRelais, logAI, setCached, sha256Hex } from "../_shared/aiClient.ts";
 import {
   cleanList,
   clean,
@@ -53,8 +53,9 @@ function clientIp(headers: Headers): string {
   return headers.get("x-real-ip") ?? "0.0.0.0";
 }
 
-async function callJson(system: string, user: string): Promise<string | null> {
-  const r = await openai().chat.completions.create(
+/** `personnel` : false pour les notes d'un produit, qui ne disent rien de la personne. */
+async function callJson(system: string, user: string, personnel: boolean, auRelais: () => void): Promise<string | null> {
+  const r = await iaAvecRelais({ feature: "goals_coverage", personnel }).chat.completions.create(
     {
       model: "gpt-5.4-mini",
       reasoning_effort: "low",
@@ -66,8 +67,8 @@ async function callJson(system: string, user: string): Promise<string | null> {
     } as never,
     { timeout: AI_TIMEOUT_MS, maxRetries: 1 },
   );
-  // deno-lint-ignore no-explicit-any
-  return (r as any).choices?.[0]?.message?.content ?? null;
+  if (r.relais) auRelais();
+  return r.choices?.[0]?.message?.content ?? null;
 }
 
 async function productKey(p: OnboardingProduct): Promise<string> {
@@ -128,6 +129,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
   };
 
   const t0 = Date.now();
+  let openaiSeul = true; // Claude note lui-même ses réponses au journal
+  const auRelais = () => { openaiSeul = false; };
   const pKey = await productKey(product);
 
   // 1. Notes produit × objectifs du parcours (cache pour tous).
@@ -137,10 +140,10 @@ Deno.serve(async (req: Request): Promise<Response> => {
     if (cached && typeof cached === "object") return cached;
     const all = ONBOARDING_GOAL_KEYS.map((k) => ({ key: k, label: GOAL_PROMPT_LABELS[k] }));
     const keys = all.map((g) => g.key);
-    let r = parseRatings(await callJson(RATE_SYS, ratingsPrompt(product, all)), keys);
+    let r = parseRatings(await callJson(RATE_SYS, ratingsPrompt(product, all), false, auRelais), keys);
     // Réponse incomplète : une seconde lecture, on ne garde en cache que du complet.
     if (Object.keys(r).length < keys.length) {
-      r = { ...parseRatings(await callJson(RATE_SYS, ratingsPrompt(product, all)), keys), ...r };
+      r = { ...parseRatings(await callJson(RATE_SYS, ratingsPrompt(product, all), false, auRelais), keys), ...r };
     }
     if (Object.keys(r).length === keys.length) await setCached(rateCacheKey, r);
     return r;
@@ -150,7 +153,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   const customTask = (async (): Promise<Record<string, number>> => {
     if (customGoals.length === 0) return {};
     const list = customGoals.map((label, i) => ({ key: `custom_${i}`, label }));
-    return parseRatings(await callJson(RATE_SYS, ratingsPrompt(product, list)), list.map((g) => g.key));
+    return parseRatings(await callJson(RATE_SYS, ratingsPrompt(product, list), true, auRelais), list.map((g) => g.key));
   })();
 
   // 3. Suggestions, seulement sous 3 objectifs (cache par profil identique).
@@ -162,14 +165,14 @@ Deno.serve(async (req: Request): Promise<Response> => {
     const cacheKey = `onb-goals:v${V}:suggest:${sig.slice(0, 32)}`;
     const cached = await getCached<{ key: OnboardingGoalKey; why: string }[]>(cacheKey);
     if (Array.isArray(cached)) return cached;
-    const s = parseSuggestions(await callJson(SUGGEST_SYS, suggestPrompt(profile, candidates, count)), candidates, count);
+    const s = parseSuggestions(await callJson(SUGGEST_SYS, suggestPrompt(profile, candidates, count), true, auRelais), candidates, count);
     if (s.length > 0) await setCached(cacheKey, s);
     return s;
   })();
 
   try {
     const [ratings, custom, suggested] = await Promise.all([ratingsTask, customTask, suggestTask]);
-    logAI({ feature: "goals_coverage", provider: "openai", status: "success", model: "gpt-5.4-mini", duration_ms: Date.now() - t0 });
+    if (openaiSeul) logAI({ feature: "goals_coverage", provider: "openai", status: "success", model: "gpt-5.4-mini", duration_ms: Date.now() - t0 });
     return jsonResponse({ ratings, custom, suggested, version: V });
   } catch (e) {
     logAI({ feature: "goals_coverage", provider: "openai", status: "error", model: "gpt-5.4-mini", duration_ms: Date.now() - t0 });

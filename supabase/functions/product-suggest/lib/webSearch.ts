@@ -18,8 +18,11 @@ export async function webSearchComplete(
 ): Promise<WebSearchResult> {
   const t0 = Date.now();
   try {
-    const r = await openaiWebSearch(system, userMsg, { timeoutMs: opts.timeoutMs });
-    logAI({
+    const r = await openaiWebSearch(system, userMsg, {
+      timeoutMs: opts.timeoutMs,
+      demande: { feature: "product_search", personnel: false, userId: opts.userId },
+    });
+    if (!r.relais) logAI({
       feature: "product_search",
       provider: "openai",
       status: "success",

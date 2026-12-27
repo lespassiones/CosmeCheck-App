@@ -38,7 +38,6 @@ import {
   hasMistral,
   hasOpenAI,
   mistralChat,
-  openai,
 } from "../_shared/aiClient.ts";
 import {
   type CategoryPlan,
@@ -615,10 +614,11 @@ async function evaluateAll(
     return await callWithFallback<EvalResult[] | null>({
       feature: "categorize",
       userId,
+      personnel: true,
       timeoutMs: 30_000,
-      primary: async () => {
+      primary: async (ia) => {
         if (!hasOpenAI()) throw new Error("openai disabled");
-        const resp = await openai().chat.completions.create({
+        const resp = await ia.chat.completions.create({
           model: AI_MODEL,
           temperature: 0,
           max_tokens: 160 * tasks.length + 300,

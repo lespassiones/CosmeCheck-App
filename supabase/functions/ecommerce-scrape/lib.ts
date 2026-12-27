@@ -14,7 +14,7 @@
  *
  * Le cache hit court-circuite tout — pas de re-fetch ni de LLM.
  */
-import { hasMistral, hasOpenAI, mistralChat, openai } from "../_shared/aiClient.ts";
+import { hasMistral, hasOpenAI, mistralChat, iaAvecRelais } from "../_shared/aiClient.ts";
 import { serviceClient } from "../_shared/auth.ts";
 import { safeFetch, SsrfBlockedError } from "../_shared/safeFetch.ts";
 
@@ -418,17 +418,12 @@ ${ctx}
   // Primary : GPT-4o-mini, timeout 12s
   if (hasOpenAI()) {
     try {
-      const r = await Promise.race([
-        openai().chat.completions.create({
-          model: "gpt-4o-mini",
-          temperature: 0,
-          max_tokens: 1500,
-          messages: [{ role: "user", content: prompt }],
-        }),
-        new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error("openai_extract_timeout")), 12_000),
-        ),
-      ]);
+      const r = await iaAvecRelais({ feature: "product_search", personnel: false, delaiMs: 12_000 }).chat.completions.create({
+        model: "gpt-4o-mini",
+        temperature: 0,
+        max_tokens: 1500,
+        messages: [{ role: "user", content: prompt }],
+      });
       const txt = (r.choices?.[0]?.message?.content ?? "").trim();
       if (looksLikeInciList(txt)) return txt;
     } catch {

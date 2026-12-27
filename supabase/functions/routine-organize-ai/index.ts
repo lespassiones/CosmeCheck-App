@@ -16,7 +16,7 @@
  */
 import { handleOptions, jsonResponse } from "../_shared/cors.ts";
 import { gate } from "../_shared/gate.ts";
-import { callWithFallback, mistralChat, openai, AI_MODEL } from "../_shared/aiClient.ts";
+import { callWithFallback, mistralChat, AI_MODEL } from "../_shared/aiClient.ts";
 import { sanitizePromptValue } from "../_shared/sanitizePrompt.ts";
 
 const PROMPT_VERSION = "v2";
@@ -166,10 +166,11 @@ Deno.serve(async (req: Request): Promise<Response> => {
     rawText = await callWithFallback<string>({
       feature: "routine_organize",
       userId: g.user.id,
+      personnel: true,
       model: AI_MODEL,
       timeoutMs: 22_000,
-      primary: async () => {
-        const r = await openai().chat.completions.create({
+      primary: async (ia) => {
+        const r = await ia.chat.completions.create({
           model: AI_MODEL,
           temperature: 0.2,
           max_tokens: 1500,

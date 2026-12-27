@@ -21,7 +21,6 @@ import {
   hasMistral,
   hasOpenAI,
   mistralChat,
-  openai,
 } from "../_shared/aiClient.ts";
 
 type Pair = { product: string; alternative: string };
@@ -131,10 +130,11 @@ Deno.serve(async (req: Request): Promise<Response> => {
     const results = await callWithFallback<Verdict[] | null>({
       feature: "categorize",
       userId,
+      personnel: Boolean(skinContext),
       timeoutMs: 20_000,
-      primary: async () => {
+      primary: async (ia) => {
         if (!hasOpenAI()) throw new Error("openai disabled");
-        const resp = await openai().chat.completions.create({
+        const resp = await ia.chat.completions.create({
           model: AI_MODEL,
           temperature: 0,
           max_tokens: 60 * items.length + 100,

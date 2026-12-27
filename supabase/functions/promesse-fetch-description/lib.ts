@@ -24,7 +24,10 @@ export async function webSearchComplete(
   userMsg: string,
   opts: { timeoutMs?: number } = {},
 ): Promise<WebSearchResult> {
-  const r = await openaiWebSearch(system, userMsg, { timeoutMs: opts.timeoutMs });
+  const r = await openaiWebSearch(system, userMsg, {
+    timeoutMs: opts.timeoutMs,
+    demande: { feature: "product_search", personnel: false },
+  });
   return { text: r.text, citations: r.citations };
 }
 

@@ -23,7 +23,6 @@ import {
   callWithFallback,
   getCached,
   mistralChat,
-  openai,
   setCached,
   sha256Hex,
   AI_MODEL,
@@ -87,10 +86,11 @@ Deno.serve(async (req: Request): Promise<Response> => {
     rawText = await callWithFallback<string>({
       feature: "routine_conflicts",
       userId: g.user.id,
+      personnel: true,
       model: AI_MODEL,
       timeoutMs: 22_000,
-      primary: async () => {
-        const r = await openai().chat.completions.create({
+      primary: async (ia) => {
+        const r = await ia.chat.completions.create({
           model: AI_MODEL,
           temperature: 0.3,
           max_tokens: 700,

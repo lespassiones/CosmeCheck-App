@@ -20,7 +20,7 @@
  */
 import { corsHeaders, handleOptions, jsonResponse } from "../_shared/cors.ts";
 import { getUserFromRequest, serviceClient } from "../_shared/auth.ts";
-import { hasMistral, hasOpenAI, logAI, MISTRAL_API_URL, openai } from "../_shared/aiClient.ts";
+import { fluxDeSecours, hasMistral, hasOpenAI, logAI, MISTRAL_API_URL, openai } from "../_shared/aiClient.ts";
 import { NO_LONG_DASHES_RULE } from "../_shared/sanitize.ts";
 import {
   GOAL_LABEL,
@@ -485,10 +485,25 @@ RESTRICTIONS, RÈGLE NON NÉGOCIABLE : les restrictions ci-dessus (familles évi
       };
 
       // ── 1) OpenAI streaming ────────────────────────────────────────────
+      // Claude prend la suite si OpenAI est hors service et que rien n'est encore
+      // parti à l'écran ; il note lui-même sa réponse au journal.
+      const demande = { feature: "synthesis", personnel: true, userId: user.id, delaiMs: 45_000 } as const;
+      let claudeEssaye = false;
+      const parClaude = async (err?: unknown): Promise<boolean> => {
+        const flux = await fluxDeSecours({ messages: [{ role: "system", content: system }, ...messages], max_tokens: 900 }, demande, err);
+        if (!flux) return false;
+        claudeEssaye = true;
+        for await (const texte of flux) emitChunk(cleanChunk(texte));
+        recoNorm.flush(emit);
+        controller.close();
+        return true;
+      };
+
       if (hasOpenAI()) {
         let totalIn = 0;
         let totalOut = 0;
         try {
+          if (await parClaude()) return;
           const completion = await openai().chat.completions.create({
             model: MODEL,
             temperature: 0.4,
@@ -518,6 +533,9 @@ RESTRICTIONS, RÈGLE NON NÉGOCIABLE : les restrictions ci-dessus (familles évi
           });
           return;
         } catch (err) {
+          try {
+            if (!hasEmitted && !claudeEssaye && await parClaude(err)) return;
+          } catch { /* Claude ne répond pas non plus : suite habituelle */ }
           if (hasEmitted || !hasMistral()) {
             logAI({
               feature: "synthesis",

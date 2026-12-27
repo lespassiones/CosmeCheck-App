@@ -15,7 +15,6 @@ import {
   hasMistral,
   hasOpenAI,
   mistralChat,
-  openai,
   setCached,
   sha256Hex,
 } from "../_shared/aiClient.ts";
@@ -371,10 +370,12 @@ export async function generateCompareInsights(
     const result = await callWithFallback<CompareInsights | null>({
       feature: "compare",
       userId: opts.userId ?? null,
+      personnel: Boolean(profileOpts.profileBlock || profileOpts.restrictionsBlock || profileOpts.firstName) ||
+        Boolean(profileOpts.detectedA?.length || profileOpts.detectedB?.length),
       timeoutMs: 18_000,
-      primary: async () => {
+      primary: async (ia) => {
         if (!hasOpenAI()) throw new Error("openai disabled");
-        const resp = await openai().chat.completions.create({
+        const resp = await ia.chat.completions.create({
           model: AI_MODEL,
           temperature: 0.5,
           max_tokens: 700,

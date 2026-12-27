@@ -2,7 +2,7 @@
 // then asks GPT-4o-mini (primary) to EXTRACT (not generate) the ingredient
 // list. Mistral kept as fallback. Port of CosmetWiki
 // lib/productSearch/extractWithMistral.ts, reusing the shared aiClient.
-import { AI_MODEL, hasMistral, hasOpenAI, mistralChat, openai } from "../../_shared/aiClient.ts";
+import { AI_MODEL, hasMistral, hasOpenAI, mistralChat, iaAvecRelais } from "../../_shared/aiClient.ts";
 
 function reduceHtmlForExtraction(html: string): string {
   const stripped = html
@@ -92,17 +92,12 @@ ${ctx}
   // Primary: GPT-4o-mini. Hard 12 s timeout to stay within serverless budget.
   if (hasOpenAI()) {
     try {
-      const r = await Promise.race([
-        openai().chat.completions.create({
-          model: AI_MODEL,
-          temperature: 0,
-          max_tokens: 1500,
-          messages: [{ role: "user", content: prompt }],
-        }),
-        new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error("openai_extract_timeout")), 12_000),
-        ),
-      ]);
+      const r = await iaAvecRelais({ feature: "product_search", personnel: false, delaiMs: 12_000 }).chat.completions.create({
+        model: AI_MODEL,
+        temperature: 0,
+        max_tokens: 1500,
+        messages: [{ role: "user", content: prompt }],
+      });
       const txt = (r.choices?.[0]?.message?.content ?? "").trim();
       if (looksLikeInciList(txt)) return txt;
     } catch {
