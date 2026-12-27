@@ -53,7 +53,6 @@ const plafondJour = () => {
 const JETONS_MIN = 8_000;
 const DELAI_DEFAUT_MS = 25_000;
 const RECHERCHES_MAX = 2;
-export const SUFFIXE_RECHERCHE = "+web_search";
 
 // ── Prix et plafond ────────────────────────────────────────────────────────
 
@@ -75,8 +74,9 @@ export function coutLigne(l: LigneJournal): number {
   if (l.tokens_in == null && l.tokens_out == null) return COUT_INCONNU;
   const nom = l.model ?? "";
   const [, lu, ecrit] = PRIX.find(([p]) => nom.startsWith(p)) ?? ["", 10, 50];
-  const recherche = nom.endsWith(SUFFIXE_RECHERCHE) ? RECHERCHES_MAX * PRIX_RECHERCHE : 0;
-  return ((l.tokens_in ?? 0) * lu + (l.tokens_out ?? 0) * ecrit) / 1e6 + recherche;
+  const recherche = /\+web_search(?:_x(\d+))?$/.exec(nom);
+  const recherches = recherche ? Number(recherche[1] ?? 1) : 0;
+  return ((l.tokens_in ?? 0) * lu + (l.tokens_out ?? 0) * ecrit) / 1e6 + recherches * PRIX_RECHERCHE;
 }
 
 /** Dépense que le journal n'a pas voulu prendre : on la garde quand même en tête. */
@@ -295,6 +295,12 @@ export function versOpenAI(m: MessageClaude, veutJson: boolean): ReponseIA {
 
 type Usage = MessageClaude["usage"];
 
+/** Les recherches se paient à l'unité : leur nombre est noté au bout du modèle. */
+function nomNote(m: MessageClaude): string {
+  const n = m.usage.server_tool_use?.web_search_requests ?? 0;
+  return n === 0 ? m.model : n === 1 ? `${m.model}+web_search` : `${m.model}+web_search_x${n}`;
+}
+
 /** Jetons facturés : une demande déclinée puis reprise se paie deux fois. */
 function jetons(u: Usage): { lus: number; ecrits: number } {
   const lire = (x: { input_tokens?: number | null; cache_creation_input_tokens?: number | null; cache_read_input_tokens?: number | null }) =>
@@ -336,7 +342,6 @@ const COMMUN = {
 /** Un appel à Claude, noté dans le journal quoi qu'il arrive. */
 async function appeler(
   d: Demande,
-  suffixe: string,
   envoyer: (messages: Beta, options: { signal: AbortSignal }) => Promise<MessageClaude>,
 ): Promise<MessageClaude> {
   const debut = Date.now();
@@ -347,7 +352,7 @@ async function appeler(
     const m = await envoyer(client.beta.messages, { signal });
     const { lus, ecrits } = jetons(m.usage);
     const complete = ["end_turn", "tool_use", "pause_turn"].includes(m.stop_reason ?? "");
-    await noter(d, { model: m.model + suffixe, status: complete ? "fallback" : "error", lus, ecrits, debut });
+    await noter(d, { model: nomNote(m), status: complete ? "fallback" : "error", lus, ecrits, debut });
     return m;
   } catch (err) {
     const { status, message } = err as { status?: number; message?: string };
@@ -355,7 +360,7 @@ async function appeler(
     if (compte) claudeFermeJusqua = Date.now() + REPIT_MS;
     // Une erreur du service ne coûte rien ; un délai dépassé a pu être facturé.
     const cout = signal.aborted ? null : 0;
-    await noter(d, { model: modele() + suffixe, status: "error", lus: cout, ecrits: cout, debut });
+    await noter(d, { model: modele(), status: "error", lus: cout, ecrits: cout, debut });
     console.warn(`[claude] ${d.feature} : ${signal.aborted ? "délai dépassé" : `erreur ${status ?? "de connexion"}`}`);
     throw err;
   }
@@ -370,7 +375,7 @@ async function traduire(args: Parameters<typeof versClaude>[0]): Promise<Traduct
 /** Même demande et même réponse que `openai().chat.completions.create`. */
 export async function demanderAClaude(args: ArgsIA, d: Demande): Promise<ReponseIA> {
   const corps = await traduire(args);
-  const m = await appeler(d, "", (messages, options) =>
+  const m = await appeler(d, (messages, options) =>
     messages.create({ model: modele(), ...COMMUN, ...corps }, options));
   return versOpenAI(m, args.response_format?.type === "json_object");
 }
@@ -384,7 +389,7 @@ export async function* fluxClaude(
   const morceaux: string[] = [];
   let reveiller = () => {};
   let fini = false;
-  const appel = appeler(d, "", (messages, options) => {
+  const appel = appeler(d, (messages, options) => {
     const flux = messages.stream({ model: modele(), ...COMMUN, ...corps }, options);
     flux.on("text", (t) => { morceaux.push(t); reveiller(); });
     return flux.finalMessage();
@@ -412,7 +417,7 @@ export async function chercherAvecClaude(
   let m: MessageClaude;
   let tour = 0;
   do {
-    m = await appeler({ ...d, delaiMs: Math.max(1_000, limite - Date.now()) }, SUFFIXE_RECHERCHE, (messages, options) =>
+    m = await appeler({ ...d, delaiMs: Math.max(1_000, limite - Date.now()) }, (messages, options) =>
       messages.create({
         model: modele(),
         ...COMMUN,

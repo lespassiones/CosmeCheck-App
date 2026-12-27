@@ -41,7 +41,8 @@ function claude(d: Demande): Response {
   const message = {
     id: "msg_1", type: "message", role: "assistant", model: "claude-sonnet-5-5", content,
     stop_reason: monde.claude === "tronque" ? "max_tokens" : content.some((b) => (b as { type: string }).type === "tool_use") ? "tool_use" : "end_turn",
-    stop_sequence: null, usage: { input_tokens: 1000, output_tokens: 200 },
+    stop_sequence: null, 
+    usage: { input_tokens: 1000, output_tokens: 200, server_tool_use: { web_search_requests: content.filter((b) => (b as { type: string }).type === "server_tool_use").length } },
   };
   if (!d.stream) return rendre(message);
   const ev = (type: string, x: object) => `event: ${type}\ndata: ${JSON.stringify({ type, ...x })}\n\n`;
@@ -278,6 +279,8 @@ essai("recherche web : texte d'après la recherche, sources citées, journal mar
   const r = await ia.openaiWebSearch("s", "q", { demande: { feature: "product_search", personnel: false } });
   assertEquals(r, { text: '{"ean":null}', citations: [{ url: "https://a.fr", title: "A" }], tokensIn: 1000, tokensOut: 200, relais: true });
   assertEquals(monde.journal[0].model, "claude-sonnet-5-5+web_search");
+  const cout = (model: string) => c.coutLigne({ model, tokens_in: 1_000_000, tokens_out: 100_000 }).toFixed(2);
+  assertEquals(["", "+web_search", "+web_search_x2"].map((x) => cout("claude-sonnet-5-5" + x)), ["3.00", "3.01", "3.02"]);
   assertEquals((monde.demandes[0].tools as { max_uses: number }[])[0].max_uses, 2);
 });
 
