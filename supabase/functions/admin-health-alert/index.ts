@@ -90,7 +90,7 @@ serve(async (req) => {
     if (h.ai_errors_last_hour >= AI_ERRORS_1H_THRESHOLD) {
       problems.push({
         key: 'ai_errors',
-        line: `🤖 <b>${h.ai_errors_last_hour} appels IA en echec</b> dans la derniere heure : OpenAI/Mistral ont peut-etre un probleme (analyses et suggestions impactees).`,
+        line: `🤖 <b>${h.ai_errors_last_hour} appels IA en echec</b> dans la derniere heure : ni ChatGPT, ni Claude, ni Mistral n'ont repondu, des personnes sont restees sans resultat.`,
       })
     }
     if (
