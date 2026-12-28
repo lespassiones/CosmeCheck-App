@@ -20,7 +20,16 @@
  */
 import { corsHeaders, handleOptions, jsonResponse } from "../_shared/cors.ts";
 import { getUserFromRequest, serviceClient } from "../_shared/auth.ts";
-import { fluxDeSecours, hasMistral, hasOpenAI, logAI, MISTRAL_API_URL, openai } from "../_shared/aiClient.ts";
+import {
+  AI_MODEL,
+  fluxDeSecours,
+  hasMistral,
+  hasOpenAI,
+  logAI,
+  MISTRAL_API_URL,
+  openai,
+  reglagesOpenAI,
+} from "../_shared/aiClient.ts";
 import { NO_LONG_DASHES_RULE } from "../_shared/sanitize.ts";
 import {
   GOAL_LABEL,
@@ -34,7 +43,6 @@ import {
 import { normalizeRoutineRows } from "./routineNormalize.ts";
 import { normalizeRecoBlock } from "./normalizeAdvisorForm.ts";
 
-const MODEL = "gpt-4o-mini";
 const MISTRAL_MODEL = "ministral-14b-latest";
 
 type ChatMessage = { role: "user" | "assistant"; content: string };
@@ -504,13 +512,14 @@ RESTRICTIONS, RÈGLE NON NÉGOCIABLE : les restrictions ci-dessus (familles évi
         let totalOut = 0;
         try {
           if (await parClaude()) return;
-          const completion = await openai().chat.completions.create({
-            model: MODEL,
+          const completion = await openai().chat.completions.create(reglagesOpenAI({
+            model: AI_MODEL,
             temperature: 0.4,
             max_tokens: 900,
-            stream: true,
-            messages: [{ role: "system", content: system }, ...messages],
-          });
+            stream: true as const,
+            stream_options: { include_usage: true },
+            messages: [{ role: "system" as const, content: system }, ...messages],
+          }));
           for await (const part of completion) {
             const delta = part.choices?.[0]?.delta?.content;
             if (delta) emitChunk(cleanChunk(delta));
@@ -526,6 +535,7 @@ RESTRICTIONS, RÈGLE NON NÉGOCIABLE : les restrictions ci-dessus (familles évi
             feature: "synthesis",
             provider: "openai",
             status: "success",
+            model: AI_MODEL,
             tokens_in: totalIn,
             tokens_out: totalOut,
             duration_ms: Date.now() - t0,

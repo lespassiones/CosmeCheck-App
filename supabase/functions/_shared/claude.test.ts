@@ -297,3 +297,14 @@ essai("au fil de l'eau : Claude émet morceau par morceau et note sa réponse", 
   assertEquals(monde.journal.map((l) => [l.provider, l.tokens_in, l.tokens_out]), [["anthropic", 1000, 200]]);
   assertEquals(await ia.fluxDeSecours({ messages: [] }, { feature: "advisor", personnel: true }, new Error("autre")), null);
 });
+
+Deno.test("GPT-6 reçoit ses réglages, les autres modèles gardent les leurs", () => {
+  const messages = [{ role: "user" as const, content: "x" }];
+  assertEquals<unknown>(ia.reglagesOpenAI({ model: "gpt-6-luna", temperature: 0, max_tokens: 700, messages }), {
+    model: "gpt-6-luna", reasoning_effort: "none", temperature: 0, max_completion_tokens: 700, messages,
+  });
+  const avant = { model: "gpt-5.4-mini", reasoning_effort: "low", messages };
+  assertEquals(ia.reglagesOpenAI(avant), avant);
+  // Le relais lit max_completion_tokens comme max_tokens : même demande à Claude.
+  assert(!ia.AI_MODEL.startsWith("gpt-4"));
+});

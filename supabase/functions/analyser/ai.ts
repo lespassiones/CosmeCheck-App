@@ -115,13 +115,13 @@ export async function parseInciWithAI(
         ],
       });
       const ingredients = parseIngredientsJson(r.choices?.[0]?.message?.content ?? "{}");
-      if (!r.relais) logAI({ feature: "parse_inci", provider: "openai", status: "success", duration_ms: Date.now() - t0, user_id: userId ?? null });
+      if (!r.relais) logAI({ feature: "parse_inci", provider: "openai", status: "success", model: AI_MODEL, duration_ms: Date.now() - t0, user_id: userId ?? null });
       if (ingredients.length > 0) {
         void setCached(key, ingredients);
         return { ingredients, provider: "openai" };
       }
     } catch {
-      logAI({ feature: "parse_inci", provider: "openai", status: "error", duration_ms: Date.now() - t0, user_id: userId ?? null });
+      logAI({ feature: "parse_inci", provider: "openai", status: "error", model: AI_MODEL, duration_ms: Date.now() - t0, user_id: userId ?? null });
     }
   }
 
@@ -178,12 +178,12 @@ export async function validateInciInput(text: string, userId?: string | null): P
     });
     const parsed = JSON.parse(r.choices?.[0]?.message?.content ?? "{}") as { valid?: boolean; reason?: string };
     const value: ValidateResult = { valid: Boolean(parsed.valid), reason: parsed.reason ?? null };
-    if (!r.relais) logAI({ feature: "validate", provider: "openai", status: "success", duration_ms: Date.now() - t0, user_id: userId ?? null });
+    if (!r.relais) logAI({ feature: "validate", provider: "openai", status: "success", model: AI_MODEL, duration_ms: Date.now() - t0, user_id: userId ?? null });
     void setCached(cacheKey, value);
     return value;
   } catch {
     // En cas d'échec IA : on NE bloque pas un vrai utilisateur.
-    logAI({ feature: "validate", provider: "openai", status: "error", duration_ms: Date.now() - t0, user_id: userId ?? null });
+    logAI({ feature: "validate", provider: "openai", status: "error", model: AI_MODEL, duration_ms: Date.now() - t0, user_id: userId ?? null });
     return { valid: true, reason: null };
   }
 }
@@ -211,7 +211,7 @@ ${text}
 
   try {
     const r = await iaAvecRelais({ feature: "parse_inci", personnel: false }).chat.completions.create({
-      model: "gpt-4o-mini",
+      model: AI_MODEL,
       temperature: 0,
       max_tokens: 2000,
       messages: [{ role: "user", content: prompt }],
@@ -281,11 +281,11 @@ export async function correctTypo(
           reason: parsed.reason ?? null,
         }
       : { matchedInciId: null, matchedName: null, confidence: 0, reason: parsed.reason ?? null };
-    if (!r.relais) logAI({ feature: "typo", provider: "openai", status: "success", duration_ms: Date.now() - t0, user_id: userId ?? null });
+    if (!r.relais) logAI({ feature: "typo", provider: "openai", status: "success", model: AI_MODEL, duration_ms: Date.now() - t0, user_id: userId ?? null });
     void setCached(cacheKey, result);
     return result;
   } catch {
-    logAI({ feature: "typo", provider: "openai", status: "error", duration_ms: Date.now() - t0, user_id: userId ?? null });
+    logAI({ feature: "typo", provider: "openai", status: "error", model: AI_MODEL, duration_ms: Date.now() - t0, user_id: userId ?? null });
     return NONE;
   }
 }
@@ -336,11 +336,11 @@ export async function categorizeProduct(
     const parsed = JSON.parse(r.choices?.[0]?.message?.content ?? "{}") as { category?: string };
     const cat = (parsed.category ?? "autre") as ProductCategory;
     const value = VALID_CATEGORIES.has(cat) ? cat : "autre";
-    if (!r.relais) logAI({ feature: "categorize", provider: "openai", status: "success", duration_ms: Date.now() - t0, user_id: userId ?? null });
+    if (!r.relais) logAI({ feature: "categorize", provider: "openai", status: "success", model: AI_MODEL, duration_ms: Date.now() - t0, user_id: userId ?? null });
     void setCached(cacheKey, { category: value });
     return value;
   } catch {
-    logAI({ feature: "categorize", provider: "openai", status: "error", duration_ms: Date.now() - t0, user_id: userId ?? null });
+    logAI({ feature: "categorize", provider: "openai", status: "error", model: AI_MODEL, duration_ms: Date.now() - t0, user_id: userId ?? null });
     return "autre";
   }
 }
@@ -349,7 +349,7 @@ export async function categorizeProduct(
 // Catégorie PRÉCISE (chemin famille/sous/feuille) pour les produits analysés, en
 // plus de l'enum grossier. Le NOM du produit prime (ex. « Lait capillaire » =
 // Coiffure, pas Soin du corps) — l'enum ne voyait que les ingrédients d'où des
-// erreurs. gpt-4o-mini, caché.
+// erreurs. AI_MODEL, caché.
 const PRECISE_FAMILIES = [
   "Bien-être", "Coiffure", "Hygiène dentaire", "Hygiène du corps",
   "Manucure et pédicure", "Maquillage", "Parfum", "Produit solaire",

@@ -11,7 +11,7 @@
  *      (évite le double-débit sur double-clic).
  *   3. Débit de 1 crédit (consumeCredit "coherence") APRÈS le lookup idempotent.
  *   4. Pipeline :
- *        Step 0 : detectProductType        (IA, gpt-4o-mini json_schema → Mistral)
+ *        Step 0 : detectProductType        (IA, json_schema → Mistral)
  *        Step 1 : extractPromisesFromDescription (IA) + reclassify + dedup (déterministe)
  *        Step 2 : split catalogue effect / catalogue absence / open (déterministe)
  *        Step 3 : exploreOpenPromise        (IA, 1 appel par promesse "autre", en parallèle)

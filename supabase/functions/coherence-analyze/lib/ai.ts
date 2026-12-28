@@ -1,7 +1,7 @@
 /**
  * LLM calls for the coherence feature — Deno port of CosmetWiki/lib/ai/coherence.ts.
  * Reuses the shared aiClient (callWithFallback / openai / mistralChat / hasOpenAI /
- * hasMistral) and shared sanitize. OpenAI gpt-4o-mini json_schema primary,
+ * hasMistral) and shared sanitize. OpenAI AI_MODEL json_schema primary,
  * Mistral json_object fallback; defensive parsers; degrades to empty/fallback
  * when no AI key is configured.
  */
@@ -1045,7 +1045,7 @@ B. CHERCHER HONNÊTEMENT. Pour chaque vraie promesse d'effet, tu cherches réell
 
 ═══ CE QUI EST UNE PROMESSE (dans "promises") ═══
 Une phrase VÉRIFIABLE par un ingrédient : soit un EFFET sur la zone d'application (peau, cheveux, lèvres, ongles, dents, cuir chevelu…), soit la PRÉSENCE ou l'ABSENCE d'un ingrédient précis.
-Ex : "hydrate 24h", "apaise les rougeurs", "nourrit", "raffermit", "anti-frisottis", "enrichi en niacinamide" (présence), "sans sulfate" (absence). Sois EXHAUSTIF : n'en oublie aucune, ne les fusionne pas à tort (voir doublons).
+Ex : "hydrate 24h", "apaise les rougeurs", "nourrit", "raffermit", "anti-frisottis", "enrichi en niacinamide" (présence), "aux huiles d'argan et de jojoba" (présence, à vérifier même si une seule des deux est dans la liste), "sans sulfate" (absence). Sois EXHAUSTIF : n'en oublie aucune, ne les fusionne pas à tort (voir doublons).
 
 ═══ CE QUI N'EST PAS UNE PROMESSE (dans "unverifiable") ═══
 Tout ce qu'AUCUN ingrédient ne peut confirmer ni infirmer :
@@ -1053,7 +1053,8 @@ Tout ce qu'AUCUN ingrédient ne peut confirmer ni infirmer :
 - PUBLIC : "convient à toute la famille", "dès 3 ans", "convient à tous types de peau".
 - TEXTURE / SENSORIEL : "texture fondante", "fini non gras et non collant", "parfum frais", "odeur de vanille", "sensation de fraîcheur".
 - USAGE : "appliquer matin et soir", "laisser poser 5 min", "masser jusqu'à pénétration".
-- TOLÉRANCE : "non comédogène", "non photosensibilisant", "hypoallergénique", "testé dermatologiquement".
+- TOLÉRANCE : "non comédogène", "non photosensibilisant", "hypoallergénique", "testé dermatologiquement" (jamais dans "promises", même si aucun ingrédient ne les contredit).
+- DÉLAI seul : "résultat visible en 4 semaines", "dès 14 jours".
 - CERTIF / MARKETING VAGUE : "vegan", "bio", "99 % d'origine naturelle", "efficacité prouvée", "innovant", "longue durée" seul.
 reason ∈ {sensoriel, composition, certification, marketing_general, autre}. Ces claims NE SONT NI des promesses ratées NI "non_demontree" : ils vont en "unverifiable" et n'ont jamais d'"actif manquant".
 
@@ -1075,7 +1076,7 @@ Sois CONSERVATEUR : mieux vaut "supportive" qu'un "documented" généreux. Dans 
 - "tenue" : ≥1 ingrédient pertinent soutient la promesse.
 - "partielle" : soutien faible (un seul actif secondaire).
 - "non_demontree" : vraie promesse d'EFFET qui devrait correspondre à un type d'actif connu mais qu'AUCUN ingrédient ne soutient → found vide + 1 à 3 actifs attendus dans "missing".
-- "contredite" : "sans X" alors que X est présent dans la liste.
+- "contredite" : UNIQUEMENT une absence, "sans X" alors que X est présent dans la liste. Un ingrédient annoncé mais introuvable dans la liste ("au rétinol", "à l'acide hyaluronique") est "non_demontree", JAMAIS "contredite".
 score 0-100 : donne ton estimation, elle est INDICATIVE. Le score final est recalculé par le moteur à partir du niveau de preuve et de la POSITION réelle de chaque ingrédient dans l'INCI. Ne cherche pas à la deviner : concentre-toi sur le bon "evidence" et les bons slugs.
 
 ═══ RETROUVER L'INGRÉDIENT (avant tout non_demontree) ═══
@@ -1216,7 +1217,7 @@ function coherenceUserMsg(description: string, items: FormulaItemForLlm[]): stri
   return `DESCRIPTION :\n"""\n${description.trim().slice(0, 6000)}\n"""\n\nINGRÉDIENTS (slug — nom — fonction) :\n${itemsBlock(items)}\n\nRetourne le JSON.`;
 }
 
-/** Passe 1 : extraction + mapping (OpenAI gpt-4.1, fallback Mistral). */
+/** Passe 1 : extraction + mapping (OpenAI, fallback Mistral). */
 async function runExtractionPass(
   description: string,
   items: FormulaItemForLlm[],
@@ -1317,7 +1318,7 @@ async function reviewCoherencePass(
 
 /**
  * Analyse en DEUX passes IA : extraction+mapping (passe 1) puis CRITIQUE qui
- * relit et corrige (passe 2). Le tout sur AI_MODEL_COHERENCE (gpt-4.1). La
+ * relit et corrige (passe 2). Le tout sur AI_MODEL_COHERENCE. La
  * critique est best-effort : si elle échoue, on garde la passe 1.
  */
 export async function analyzeCoherence(

@@ -8,7 +8,7 @@
  *   3. Clé cache = 'routine-conflicts:v1:' + sha256Hex(buildCacheSeed(req)).
  *      HIT ai_cache serveur -> réponse SANS débit (cross-user, cross-device).
  *   4. MISS -> débit d'1 crédit APRÈS le miss (429 pass-through si épuisé), puis
- *      appel modèle (gpt-4o-mini json_object, fallback Mistral), parse défensif,
+ *      appel modèle (AI_MODEL json_object, fallback Mistral), parse défensif,
  *      setCached.
  *
  * Le modèle ne peut émettre que des sévérités medium/info (parseAiConflicts

@@ -2,7 +2,7 @@
  * Client IA centralisé pour les Edge Functions (Deno). Port de
  * `lib/ai/client.ts` (CosmetWiki web).
  *
- * Stratégie provider : OpenAI gpt-4o-mini en primaire pour tout (texte +
+ * Stratégie provider : OpenAI gpt-6-luna en primaire pour tout (texte +
  * vision), Claude en secours quand OpenAI ne répond plus (voir claude.ts),
  * Mistral en tout dernier. Tous les appels passent ici pour centraliser :
  * sélection du modèle, timeout, fallback, cache, logging.
@@ -27,8 +27,12 @@ import {
 const OPENAI_API_KEY = Deno.env.get("OPENAI_API_KEY");
 const MISTRAL_API_KEY = Deno.env.get("MISTRAL_API_KEY");
 
-/** Modèles - inchangés vs web. */
-export const AI_MODEL = "gpt-4o-mini";
+/**
+ * Modèles - inchangés vs web. gpt-4o-mini et gpt-4.1 s'arrêtent le 14/01/2027 ;
+ * leur remplaçant est gpt-6-luna. Retour arrière (avant cette date) : remettre
+ * les anciens noms ici, `reglagesOpenAI` s'adapte au modèle.
+ */
+export const AI_MODEL = "gpt-6-luna";
 /**
  * Modèle utilisé pour les recherches web.
  *
@@ -38,13 +42,11 @@ export const AI_MODEL = "gpt-4o-mini";
  * passent donc désormais par l'API **Responses** avec l'outil `web_search`
  * (`openaiWebSearch` ci-dessous), disponible sur les modèles standards.
  */
-export const AI_MODEL_SEARCH = "gpt-4o-mini";
+export const AI_MODEL_SEARCH = AI_MODEL;
 export const MISTRAL_MODEL = "ministral-14b-latest";
-// Modèle dédié à l'analyse de cohérence "Promesses vs Formule" (2 passes :
-// extraction + critique). gpt-4o-mini n'est pas assez fiable sur l'anti-
-// invention et le mapping INCI ; gpt-4.1 suit les consignes bien mieux.
-// Basculer sur "gpt-4o" si l'account n'a pas accès à gpt-4.1.
-export const AI_MODEL_COHERENCE = "gpt-4.1";
+// Analyse de cohérence "Promesses vs Formule". Mesuré le 28/12/2026 sur 13
+// descriptions : gpt-6-luna juste comme gpt-4.1, plus rapide, 30 fois moins cher.
+export const AI_MODEL_COHERENCE = AI_MODEL;
 
 export const MISTRAL_API_URL = "https://api.mistral.ai/v1/chat/completions";
 
@@ -78,7 +80,7 @@ export type ClientIA = {
   };
 };
 
-/** Temps minimum laissé à Claude : plus lent que gpt-4o-mini, il vaut mieux que rien. */
+/** Temps minimum laissé à Claude : plus lent que gpt-6-luna, il vaut mieux que rien. */
 const CLAUDE_DELAI_MIN_MS = 25_000;
 
 class DelaiDepasse extends Error {}
@@ -127,9 +129,37 @@ async function avecDelai<T>(appel: Promise<T>, ms: number | undefined, message: 
   }
 }
 
+/**
+ * Une demande écrite pour gpt-4o-mini, telle que GPT-6 l'accepte : `max_tokens`
+ * y est refusé (`max_completion_tokens`), et sans consigne le modèle réfléchit
+ * avant de répondre, donc plus lent, plus cher, et sans `temperature`.
+ */
+export function reglagesOpenAI<
+  T extends { model: string; max_tokens?: number | null; reasoning_effort?: unknown },
+>(args: T): T {
+  if (!args.model.startsWith("gpt-6")) return args;
+  const { max_tokens, ...reste } = args;
+  return {
+    reasoning_effort: "none",
+    ...reste,
+    ...(max_tokens ? { max_completion_tokens: max_tokens } : {}),
+  } as unknown as T;
+}
+
+/** GPT-6 écrit « l’eau » ; les garde-fous et les textes déjà en cache ont « l'eau ». */
+function apostrophesDroites(r: ReponseIA): ReponseIA {
+  for (const { message } of r.choices ?? []) message.content = message.content?.replaceAll("’", "'") ?? null;
+  return r;
+}
+
 const clientOpenAI: ClientIA = {
   relais: false,
-  chat: { completions: { create: async (args, options) => await openai().chat.completions.create(args, options) } },
+  chat: {
+    completions: {
+      create: async (args, options) =>
+        apostrophesDroites(await openai().chat.completions.create(reglagesOpenAI(args), options)),
+    },
+  },
 };
 
 const clientClaude = (d: Demande): ClientIA => ({
@@ -258,6 +288,8 @@ async function rechercheOpenAI(
           { type: "web_search", search_context_size: opts.searchContextSize ?? "medium" },
         ],
         tool_choice: "auto",
+        // Sans consigne, GPT-6 réfléchit longuement et relance des recherches payantes.
+        ...((opts.model ?? AI_MODEL_SEARCH).startsWith("gpt-6") ? { reasoning: { effort: "low" } } : {}),
         ...(opts.maxOutputTokens ? { max_output_tokens: opts.maxOutputTokens } : {}),
       }),
       signal: ctl.signal,
@@ -338,7 +370,7 @@ type LogEntry = {
   feature: AIFeature;
   provider: AIProvider;
   status: "success" | "fallback" | "error";
-  /** Modèle exact (ex. "gpt-4o-mini+web_search") → coût précis côté admin. */
+  /** Modèle exact (ex. "gpt-6-luna+web_search") → coût précis côté admin. */
   model?: string | null;
   tokens_in?: number | null;
   tokens_out?: number | null;
@@ -461,7 +493,7 @@ export async function mistralChat(opts: {
 export async function callWithFallback<T>(opts: {
   feature: AIFeature;
   userId?: string | null;
-  /** Modèle OpenAI primaire (défaut gpt-4o-mini) → coût précis côté admin. */
+  /** Modèle OpenAI primaire (défaut AI_MODEL) → coût précis côté admin. */
   model?: string;
   /** false seulement si rien dans la demande ne vient de la personne. */
   personnel: boolean;

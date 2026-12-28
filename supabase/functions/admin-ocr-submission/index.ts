@@ -9,7 +9,7 @@
  *   1. télécharge la photo choisie depuis le bucket `cosmetwiki-products`
  *   2. la passe en base64 et réutilise la MÊME logique OCR que le scan mobile
  *      (`ocr-scan/lib.ts`) : `ocrFromImageBase64` (INCI) + `ocrFrontFromImageBase64`
- *      (marque / nom depuis le devant) — gpt-4o-mini vision, aucune duplication.
+ *      (marque / nom depuis le devant) — vision OpenAI, aucune duplication.
  *   3. persiste le résultat (extracted_inci / name / brand) pour relecture.
  *
  * L'admin RELIT/CORRIGE, puis publie via `admin-score-upsert` (score V2 + catalogue).

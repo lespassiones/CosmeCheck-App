@@ -6,7 +6,7 @@
 // lecture seule dans le profil et injecté comme INDICES dans personal-insights
 // et le Beauty Advisor).
 //
-// ASSURANCE multi-modèles (demande user) : proposition gpt-4o-mini → relecture
+// ASSURANCE multi-modèles (demande user) : proposition AI_MODEL → relecture
 // gpt-5-mini → relecture Mistral (fournisseur différent) → relecture finale
 // gpt-5-mini SEULEMENT si la passe précédente a encore modifié la liste.
 // ARRÊT ANTICIPÉ dès qu'un relecteur répond « complet, rien à changer ».
@@ -22,7 +22,7 @@
 
 import { serve } from "https://deno.land/std@0.208.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { hasMistral, hasOpenAI, mistralChat, MISTRAL_MODEL, iaAvecRelais, sha256Hex } from "../_shared/aiClient.ts";
+import { AI_MODEL, hasMistral, hasOpenAI, mistralChat, MISTRAL_MODEL, iaAvecRelais, sha256Hex } from "../_shared/aiClient.ts";
 import { loadUserContext } from "../synthesis/lib.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
@@ -213,10 +213,10 @@ serve(async (req) => {
       let passes = 0;
       const ia = iaAvecRelais({ feature: "restriction_inference", personnel: true, userId });
 
-      // ── Passe 1 : PROPOSITION (gpt-4o-mini) ─────────────────────────────
+      // ── Passe 1 : PROPOSITION (AI_MODEL) ─────────────────────────────
       if (hasOpenAI()) {
         const r1 = await ia.chat.completions.create({
-          model: "gpt-4o-mini",
+          model: AI_MODEL,
           temperature: 0.2,
           max_tokens: 600,
           response_format: { type: "json_object" },
@@ -227,7 +227,7 @@ serve(async (req) => {
         });
         const parsed = parseJson<{ items: unknown }>(r1.choices?.[0]?.message?.content);
         items = cleanItems(parsed?.items, familyBySlug, slugByName, explicitNorms);
-        models.push(r1.relais ? r1.model : "gpt-4o-mini");
+        models.push(r1.relais ? r1.model : AI_MODEL);
         passes++;
       }
 

@@ -5,7 +5,7 @@
  * utilisateurs, gardent ChatGPT. Aucune donnée d'utilisateur : tout est inventé.
  */
 import OpenAI from "openai";
-import { type ArgsIA, callWithFallback, fluxDeSecours, iaAvecRelais, openaiWebSearch } from "../_shared/aiClient.ts";
+import { AI_MODEL, type ArgsIA, callWithFallback, fluxDeSecours, iaAvecRelais, openaiWebSearch } from "../_shared/aiClient.ts";
 import { oublierFermetures } from "../_shared/claude.ts";
 
 export type Verification = { ok: boolean; sorte: string; modele?: string; extrait?: string; detail: string };
@@ -28,7 +28,7 @@ export const creditVide = () =>
 
 const demande = { feature: "surveillance", personnel: true } as const;
 const json = (contenu: ArgsIA["messages"][number]["content"]): ArgsIA =>
-  ({ model: "gpt-4o-mini", response_format: { type: "json_object" }, messages: [{ role: "user", content: contenu }] }) as ArgsIA;
+  ({ model: AI_MODEL, response_format: { type: "json_object" }, messages: [{ role: "user", content: contenu }] }) as ArgsIA;
 
 /** Le crédit vide fait passer cette fonction, et elle seule, sur Claude. */
 async function texte(): Promise<Partial<Verification>> {

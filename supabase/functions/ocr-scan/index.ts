@@ -2,7 +2,7 @@
  * Edge Function `ocr-scan` — port de `CosmetWiki/app/api/ocr/route.ts` +
  * `lib/ai/ocr.ts`.
  *
- * OCR Vision (gpt-4o-mini) de l'étiquette DOS d'un cosmétique (liste INCI) +
+ * OCR Vision (AI_MODEL) de l'étiquette DOS d'un cosmétique (liste INCI) +
  * optionnellement la face AVANT (identité produit). Le client mobile envoie
  * les images en base64 (PAS de multipart) — il a déjà redimensionné à 1600px.
  *

@@ -6,7 +6,7 @@
  *   2. Validation du body { products: [{ itemId, name, category?, ingredients? }] }.
  *   3. Lecture du profil peau (personnalisation légère).
  *   4. Débit 1 crédit (l'action est explicite : 1 tap = 1 crédit).
- *   5. Appel gpt-4o-mini (json_object) fallback Mistral : renvoie, par produit,
+ *   5. Appel AI_MODEL (json_object) fallback Mistral : renvoie, par produit,
  *      un créneau binaire 'morning' | 'evening' (règles cosmétiques + profil).
  *   6. Parse défensif -> { ok, placements: [{ itemId, timeOfDay }] }.
  *

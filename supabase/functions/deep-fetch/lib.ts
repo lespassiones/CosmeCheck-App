@@ -4,7 +4,7 @@
  * garde-fou SSRF (le web n'avait pas de whitelist domaine, mais on bloque ici
  * les cibles internes : loopback, RFC1918, link-local, .local, etc.).
  */
-import { hasMistral, hasOpenAI, mistralChat, iaAvecRelais } from "../_shared/aiClient.ts";
+import { AI_MODEL, hasMistral, hasOpenAI, mistralChat, iaAvecRelais } from "../_shared/aiClient.ts";
 import { safeFetch } from "../_shared/safeFetch.ts";
 
 // ── SSRF guard (mutualisé dans _shared/ssrfGuard.ts) ────────────────────────
@@ -129,7 +129,7 @@ ${ctx}
   if (hasOpenAI()) {
     try {
       const r = await iaAvecRelais({ feature: "product_search", personnel: false, delaiMs: 12_000 }).chat.completions.create({
-        model: "gpt-4o-mini",
+        model: AI_MODEL,
         temperature: 0,
         max_tokens: 1500,
         messages: [{ role: "user", content: prompt }],

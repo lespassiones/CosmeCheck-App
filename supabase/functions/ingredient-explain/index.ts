@@ -131,10 +131,10 @@ Réponds avec UNIQUEMENT le texte de l'explication (2 phrases sur 2 lignes), san
       const cleaned = stripLongDashes((r.choices?.[0]?.message?.content ?? "").trim());
       if (cleaned) {
         text = cleaned;
-        if (!r.relais) logAI({ feature: "explain", provider: "openai", status: "success", duration_ms: Date.now() - t0, user_id: userId });
+        if (!r.relais) logAI({ feature: "explain", provider: "openai", status: "success", model: AI_MODEL, duration_ms: Date.now() - t0, user_id: userId });
       }
     } catch {
-      logAI({ feature: "explain", provider: "openai", status: "fallback", duration_ms: Date.now() - t0, user_id: userId });
+      logAI({ feature: "explain", provider: "openai", status: "fallback", model: AI_MODEL, duration_ms: Date.now() - t0, user_id: userId });
     }
   }
 
