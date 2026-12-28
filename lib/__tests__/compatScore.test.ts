@@ -10,6 +10,7 @@
  * Le breakdown (base + lignes) doit SOMMER au score (hors clamp/plancher).
  */
 import {
+  alignWatchWithBreakdown,
   buildCompatLines,
   colorCeiling,
   composeCompatScore,
@@ -365,5 +366,43 @@ describe('negativeSubtitle — sous 60, on parle du danger, jamais du bénéfice
       .toBe('composition pénalisée par des ingrédients à risque')
     expect(negativeSubtitle({ ...base, score: 30, restrictionLabels: [] }))
       .toBe('la qualité de la composition est insuffisante')
+  })
+})
+
+describe('alignWatchWithBreakdown : jamais « Rien à surveiller » si des points sont retirés', () => {
+  const rien = { title: 'Rien à surveiller', description: 'Aucun ingrédient à risque.', tone: 'vert' }
+  const detail = (against: { name: string; need: string }[]) =>
+    composeCompatScore({
+      scoreOver20: 16,
+      orange: 0,
+      red: 0,
+      iaLines: buildCompatLines({ contributors: [{ name: 'glycérine' }], against }),
+      restrictionLabels: [],
+    }).breakdown
+
+  it('parfum × peau sensible (0 orange, 0 rouge) → ambre, ingrédients nommés', () => {
+    const w = alignWatchWithBreakdown(rien, detail([
+      { name: 'PARFUM', need: 'ta peau sensible' },
+      { name: 'LIMONENE', need: 'ta peau sensible' },
+      { name: 'Limonène', need: 'tes rougeurs' },
+    ]))
+    expect(w.tone).toBe('ambre')
+    expect(`${w.title} ${w.description}`).not.toMatch(/rien à surveiller|aucun ingrédient/i)
+    expect(w.description).toBe('À éviter pour ta peau sensible et tes rougeurs : parfum, limonène.')
+  })
+
+  it('allergie déclarée → rouge', () => {
+    const w = alignWatchWithBreakdown(rien, detail([{ name: 'parfum', need: 'ton allergie au parfum' }]))
+    expect(w.tone).toBe('rouge')
+  })
+
+  it('aucun point retiré → « Rien à surveiller » reste', () => {
+    expect(alignWatchWithBreakdown(rien, detail([]))).toEqual(rien)
+    expect(alignWatchWithBreakdown(rien, undefined)).toEqual(rien)
+  })
+
+  it('un bloc déjà ambre ou rouge garde son texte', () => {
+    const deja = { title: 'Conservateur', description: 'Un conservateur à surveiller.', tone: 'rouge' }
+    expect(alignWatchWithBreakdown(deja, detail([{ name: 'parfum', need: 'ta peau sensible' }]))).toEqual(deja)
   })
 })

@@ -28,6 +28,7 @@ import { stripLongDashes } from "../_shared/sanitize.ts";
 import { buildPrompt, PERSONAL_PROMPT_VERSION, type PersonalInput } from "./prompt.ts";
 import {
   AGAINST_MAX,
+  alignWatchWithBreakdown,
   buildCompatLines,
   composeCompatScore,
   majorityByIngredient,
@@ -520,6 +521,8 @@ export async function generatePersonalBlocks(input: PersonalInput): Promise<Pers
       forcedAgainst: input.forcedAgainst,
       productContext: input.productContext ?? null,
     });
+    // Des points retirés pour un ingrédient = jamais « Rien à surveiller ».
+    blocks.watch = alignWatchWithBreakdown(blocks.watch, compatibility?.breakdown);
     const result: PersonalResult = { blocks, compatibility };
     void setCached(cacheKey, result);
     return result;

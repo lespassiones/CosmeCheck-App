@@ -118,6 +118,43 @@ export function negativeSubtitle(ctx: {
   return "la qualité de la composition est insuffisante";
 }
 
+/**
+ * Le bloc « à surveiller » accordé au détail du calcul (déc 2026).
+ *
+ * Son ton ne regardait que les pastilles orange/rouge et les restrictions. Or
+ * une contre-indication personnelle retire aussi des points sur un ingrédient
+ * jaune ou vert (parfum × peau sensible) : l'app affichait « Rien à surveiller »
+ * au-dessus d'un « Parfum : à éviter pour ta peau sensible, -5 ».
+ *
+ * Un bloc déjà ambre ou rouge signale autre chose de plus grave : on n'y touche pas.
+ */
+export function alignWatchWithBreakdown<
+  W extends { title: string; description: string; tone: string },
+>(watch: W, breakdown: CompatBreakdown | null | undefined): W {
+  if (watch.tone !== "vert" && watch.tone !== "neutre") return watch;
+  const names: string[] = [];
+  const needs: string[] = [];
+  const seen = new Set<string>();
+  const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+  for (const l of breakdown?.lines ?? []) {
+    const m = l.points < 0 ? /^(.+?) : à éviter pour (.+)$/.exec(l.label) : null;
+    if (!m) continue;
+    const need = m[2].trim();
+    if (!needs.includes(need)) needs.push(need);
+    const k = norm(m[1]); // « LIMONENE » et « Limonène » : un seul ingrédient
+    if (seen.has(k)) continue;
+    seen.add(k);
+    names.push(k === "limonene" ? "limonène" : m[1].trim().toLowerCase());
+  }
+  if (names.length === 0) return watch;
+  return {
+    ...watch,
+    title: "Ingrédients à surveiller",
+    description: `À éviter pour ${needs.slice(0, 2).join(" et ")} : ${names.slice(0, 4).join(", ")}.`,
+    tone: needs.some((n) => n.startsWith("ton allergie")) ? "rouge" : "ambre",
+  };
+}
+
 export type ContributorInput = { name: string };
 export type AgainstInput = { name: string; need: string };
 

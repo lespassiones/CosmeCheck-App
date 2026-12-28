@@ -73,7 +73,9 @@ import {
 // ZONE + USAGE du produit (productContext.ts), profil limité à la zone, filets
 // et sensibilités déduites filtrés par zone, visage et corps distincts, ton de
 // la note corrigé (amber/rose). Régénération GRATUITE des blocs déjà payés.
-export const PERSONAL_PROMPT_VERSION = 32;
+// v33 (28 déc 2026) : « à surveiller » suit aussi les points retirés pour un
+// ingrédient jaune ou vert (parfum × peau sensible). Régénération gratuite.
+export const PERSONAL_PROMPT_VERSION = 33;
 
 export type PersonalInput = {
   enriched: {
