@@ -14,6 +14,8 @@ import type { QueryClient } from '@tanstack/react-query'
 
 export const ANALYSIS_LIST_ROOT_KEYS = [
   'history',
+  // Scans de l'Historique (hooks/useScanHistory) : relus à l'ouverture de l'onglet.
+  'scan-history',
   'dashboard',
   'favorites',
   'has-analyses',

@@ -1,102 +1,79 @@
 /**
  * HistoryScreen — onglet Historique.
  *
- * Twin RN de app/history/page.tsx + components/history/* (CosmetWiki).
- *
- * - Liste les 50 dernières analyses de l'utilisateur (demi-donut + score + date).
- * - Recherche par nom de produit OU par ingrédient (tokens issus de result_json).
  * - En-tête (28/09/2026) : titre + « Comparer » à droite (à la place des crédits
  *   et du bouton menu), puis sélecteur Analyses / Favoris / Promesses. L'onglet
  *   Promesses (ex-onglet de la barre du bas) rend PromessesList ; `?tab=` choisit
  *   l'onglet à l'ouverture (ROUTES.TABS.PROMESSES y mène).
- * - Mode "Comparer 2 analyses" : sélection de max 2 (remplace la plus ancienne),
- *   CTA → /compare?ids=a,b.
- * - Feuille d'actions par ligne : renommer (update analyses.name) / supprimer
+ * - « Analyses » (31/12/2026) montre TOUT ce qui a été scanné ou analysé : une
+ *   ligne par produit, rangée par jour ou par note. Les analyses viennent de
+ *   `lib/history/loadAnalyses`, les produits scannés sans avoir été ouverts de
+ *   `hooks/useScanHistory`. Fusion, journées, comptes et phrase de tête : fonctions
+ *   pures testées (`lib/history/timeline`, `lib/history/historyView`).
+ * - Recherche par nom, marque OU ingrédient (ingrédients des 50 dernières analyses).
+ * - « Comparer » et « Favoris » ne montrent que des analyses. Comparer : sélection
+ *   de max 2 (remplace la plus ancienne), CTA → /compare?ids=a,b.
+ * - Feuille d'actions par analyse : renommer (update analyses.name) / supprimer
  *   (delete analyses), via une Modal bottom-sheet.
- * - CTA par ligne "Analyser la promesse" → /promesses/{coherenceId} si une
- *   analyse de cohérence existe déjà, sinon /promesses/nouvelle.
+ * - CTA par analyse "Analyser la promesse" → /promesses/{coherenceId} si une
+ *   analyse de cohérence existe déjà, sinon PromesseFlowModal.
  */
 
-import { type FC, useCallback, useEffect, useMemo, useState } from 'react'
+import { type FC, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   FlatList,
   StyleSheet,
   Text,
   View,
+  type ListRenderItemInfo,
 } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { router, useLocalSearchParams, useNavigation } from 'expo-router'
 import type { ParamListBase } from '@react-navigation/native'
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { formatDistanceToNow } from 'date-fns'
-import { fr } from 'date-fns/locale'
-import { Ionicons } from '@expo/vector-icons'
 
 import { colors } from '@/constants/colors'
 import { spacing, radius } from '@/constants/spacing'
 import { fontFamilies, typography } from '@/constants/typography'
 import { ROUTES } from '@/constants/routes'
 import { db } from '@/lib/supabase/client'
+import { prefetchEanAnalysis } from '@/lib/analysis/eanAnalysisPrefetch'
+import { invalidateAnalysisLists } from '@/lib/analysis/invalidateLists'
+import { phCapture } from '@/lib/analytics/posthog'
+import { fetchProductByEan } from '@/lib/catalog/productByEan'
+import type { HistoryItem } from '@/lib/history/analysisItem'
+import { deviceOffsetAt } from '@/lib/history/days'
+import { historyView, type HistoryScope, type HistorySort } from '@/lib/history/historyView'
+import { loadAnalyses, readAnalysisInci } from '@/lib/history/loadAnalyses'
+import type { ScannedProductInfo } from '@/lib/history/scanPages'
+import { mergeHistory, type HistoryRow, type MergedHistory } from '@/lib/history/timeline'
 import { invalidateCachedAnalysisRow } from '@/lib/storage/session'
-import { filterHistory } from '@/lib/history/filterHistory'
-import { showToast } from '@/components/shared/Toast'
-import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
-import {
-  parseAnalyseResponse,
-  toneToColorRating,
-  getColorRatingFromScore,
-  type ColorRating,
-} from '@/lib/analysis/types'
-import { categoryLabel, type ProductCategory } from '@/lib/categoryLabel'
-import { decodeHtml } from '@/lib/decodeHtml'
 import { useAuth } from '@/hooks/useAuth'
+import { useLaunchAlternative } from '@/hooks/useLaunchAlternative'
+import { useScanHistory } from '@/hooks/useScanHistory'
+import { useScreenActive } from '@/hooks/useScreenActive'
 import { BackgroundGlow } from '@/components/design/BackgroundGlow'
 import { StaggerItem } from '@/components/design/motion'
+import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
+import { ProcessingOverlay } from '@/components/shared/ProcessingOverlay'
 import { ScreenHeader } from '@/components/shared/ScreenHeader'
 import { SearchBar } from '@/components/shared/SearchBar'
 import { SegmentedControl } from '@/components/shared/SegmentedControl'
-import { PromessesList } from '@/components/promesses/PromessesList'
-import { HistoryRowCard, type HistoryItemView } from '@/components/history/HistoryRowCard'
+import { showToast } from '@/components/shared/Toast'
+import { HistoryDayHeader } from '@/components/history/HistoryDayHeader'
+import { HistoryEmptyState } from '@/components/history/HistoryEmptyState'
 import { HistoryItemActions } from '@/components/history/HistoryItemActions'
+import { HistoryNoticeLine } from '@/components/history/HistoryNoticeLine'
+import { HistoryRowCard } from '@/components/history/HistoryRowCard'
+import { HistorySortToggle } from '@/components/history/HistorySortToggle'
+import { ScannedRowCard } from '@/components/history/ScannedRowCard'
+import { UnknownCodesRow } from '@/components/history/UnknownCodesRow'
 import { PromesseFlowModal } from '@/components/promesses/PromesseFlowModal'
+import { PromessesList } from '@/components/promesses/PromessesList'
+import { ContributeProductSheet } from '@/components/scan/ContributeProductSheet'
 import { TAB_CONTENT_BOTTOM } from '@/components/navigation/BottomTabBar'
-import { invalidateAnalysisLists } from '@/lib/analysis/invalidateLists'
-
-interface AnalysisRow {
-  id: string
-  name: string | null
-  product_label: string | null
-  brand: string | null
-  ean: string | null
-  product_type: string | null
-  input_text: string | null
-  score: number | null
-  result_json: unknown
-  category: string | null
-  favori: boolean | null
-  created_at: string
-}
-
-interface CoherenceRow {
-  id: string
-  analysis_id: string
-  created_at: string
-}
-
-/** Modèle de vue enrichi consommé par la liste + filtrage. */
-interface HistoryItem extends HistoryItemView {
-  searchTokens: string[]
-  rawName: string
-  // Données nécessaires à la PromesseFlowModal (flow auto depuis l'historique).
-  brand: string | null
-  productLabel: string | null
-  productType: string | null
-  inciText: string
-}
-
-type CountsTuple = { vert: number; jaune: number; orange: number; rouge: number }
 
 type HistoryTab = 'analyses' | 'favoris' | 'promesses'
 
@@ -109,77 +86,23 @@ const TABS = [
 const parseTab = (raw: unknown): HistoryTab =>
   raw === 'favoris' || raw === 'promesses' ? raw : 'analyses'
 
-function emptyCounts(): CountsTuple {
-  return { vert: 0, jaune: 0, orange: 0, rouge: 0 }
-}
+const NOTHING: MergedHistory<HistoryItem> = { entries: [], unknown: [] }
 
-function buildItem(row: AnalysisRow, latestCoherenceId: string | null): HistoryItem {
-  const parsed = parseAnalyseResponse(row.result_json)
+/** Sous ce nombre de lignes, l'écran n'est pas plein : on lit la suite sans attendre. */
+const FULL_SCREEN_ROWS = 12
 
-  // Couleur dérivée UNIQUEMENT du score (source unique) → même pastille partout.
-  const rating: ColorRating = getColorRatingFromScore(parsed?.score ?? row.score ?? 0)
+/** Composition trop courte pour être analysée (même seuil que `useLaunchAlternative`). */
+const MIN_INCI_LENGTH = 10
 
-  const counts: CountsTuple = parsed
-    ? {
-        vert: parsed.counts.vert ?? 0,
-        jaune: parsed.counts.jaune ?? 0,
-        orange: parsed.counts.orange ?? 0,
-        rouge: parsed.counts.rouge ?? 0,
-      }
-    : emptyCounts()
-
-  // Tokens de recherche : nom + label + chaque ingrédient (name + input brut).
-  const tokenSet = new Set<string>()
-  const pushToken = (raw: string | null | undefined) => {
-    const t = (raw ?? '').trim().toLowerCase()
-    if (t) tokenSet.add(t)
-  }
-  pushToken(row.name)
-  pushToken(row.product_label)
-  if (parsed) {
-    for (const it of parsed.items) {
-      pushToken(it.name)
-      pushToken(it.input)
-    }
-  }
-
-  const productType = parsed?.productType ?? null
-  const rawCategory = (parsed?.category ?? row.category) as ProductCategory | null
-  const category = categoryLabel(rawCategory) ?? productType
-
-  const title = decodeHtml(row.name?.trim() || row.product_label?.trim()) || 'Analyse'
-
-  const dateLabel = formatDistanceToNow(new Date(row.created_at), {
-    addSuffix: true,
-    locale: fr,
-  })
-
-  return {
-    id: row.id,
-    title,
-    rawName: decodeHtml(row.name?.trim() || row.product_label?.trim()) || 'Analyse',
-    category,
-    score: row.score,
-    rating,
-    counts,
-    dateLabel,
-    latestCoherenceId,
-    favori: row.favori ?? false,
-    ean: row.ean?.trim() || null,
-    imageUrl: null,
-    searchTokens: Array.from(tokenSet),
-    brand: decodeHtml(row.brand?.trim()) || null,
-    productLabel: decodeHtml(row.product_label?.trim() || row.name?.trim()) || null,
-    productType: row.product_type ?? parsed?.productType ?? null,
-    inciText: row.input_text ?? '',
-  }
-}
+const openAnalysis = (item: HistoryItem) => router.push(ROUTES.ANALYSE.DETAIL(item.id))
+const openScanner = () => router.push({ pathname: ROUTES.TABS.SCAN, params: { mode: 'barcode' } })
 
 const HistoryScreen: FC = () => {
   const { user } = useAuth()
   const userId = user?.id ?? null
   const insets = useSafeAreaInsets()
   const queryClient = useQueryClient()
+  const active = useScreenActive()
   // Écran d'origine à retrouver si l'onglet a été ouvert depuis une autre page
   // (ex. la feuille « Vérifier une promesse »). Affiche alors un chevron retour
   // dans l'en-tête.
@@ -190,12 +113,16 @@ const HistoryScreen: FC = () => {
   const returnTo = typeof returnToParam === 'string' && returnToParam ? returnToParam : null
 
   const [search, setSearch] = useState('')
+  const [sort, setSort] = useState<HistorySort>('date')
   const [tab, setTab] = useState<HistoryTab>(() => parseTab(tabParam))
-  const favorisOnly = tab === 'favoris'
   const [selectMode, setSelectMode] = useState(false)
   const [selected, setSelected] = useState<string[]>([])
   const [promesseModalFor, setPromesseModalFor] = useState<HistoryItem | null>(null)
   const [actionsFor, setActionsFor] = useState<HistoryItem | null>(null)
+  /** Code sans fiche dont on envoie les photos. */
+  const [photosFor, setPhotosFor] = useState<string | null>(null)
+  /** Journées dont les codes sans fiche sont dépliés. */
+  const [openDays, setOpenDays] = useState<number[]>([])
 
   // Arrivée par la barre du bas : « Analyses » par défaut. Un onglet reste
   // monté, donc sans ça le dernier choix (Favoris, Promesses) survivait. Mais
@@ -217,84 +144,93 @@ const HistoryScreen: FC = () => {
     router.setParams({ tab: undefined })
   }, [tabParam])
 
+  // ── Lecture ────────────────────────────────────────────────────────────────
+  // Périmées par `invalidateAnalysisLists` ou un scan, les deux listes sont relues
+  // au retour sur l'écran, jamais pendant qu'il est caché (l'onglet reste monté).
   const queryKey = ['history', userId] as const
-
   const {
-    data: items = [],
-    isLoading,
-    refetch,
-    isRefetching,
+    data: items,
+    isError: analysesFailed,
+    refetch: refetchAnalyses,
   } = useQuery<HistoryItem[]>({
     queryKey,
-    enabled: Boolean(userId),
-    staleTime: 60 * 1000,
-    queryFn: async () => {
-      if (!userId) return []
-      // Deux requêtes parallèles : analyses (50 dernières) + cohérences (200).
-      // La RLS restreint déjà les deux à l'utilisateur connecté.
-      const [analysesRes, coherencesRes] = await Promise.all([
-        db()
-          .from('analyses')
-          .select('id,name,product_label,brand,ean,product_type,input_text,score,result_json,category,favori,created_at')
-          .eq('user_id', userId)
-          .order('created_at', { ascending: false })
-          .limit(50),
-        db()
-          .from('coherence_analyses')
-          .select('id,analysis_id,created_at')
-          .eq('user_id', userId)
-          .order('created_at', { ascending: false })
-          .limit(200),
-      ])
-
-      if (analysesRes.error) throw analysesRes.error
-
-      const rows = (analysesRes.data as AnalysisRow[] | null) ?? []
-      // coherence_analyses peut échouer (table/RLS) → on dégrade sans planter.
-      const coherenceRows =
-        (!coherencesRes.error ? (coherencesRes.data as CoherenceRow[] | null) : null) ?? []
-
-      // Première occurrence gagne (tri DESC) → cohérence la plus récente.
-      const latestByAnalysis = new Map<string, string>()
-      for (const c of coherenceRows) {
-        if (!latestByAnalysis.has(c.analysis_id)) {
-          latestByAnalysis.set(c.analysis_id, c.id)
-        }
-      }
-
-      const built = rows.map((r) => buildItem(r, latestByAnalysis.get(r.id) ?? null))
-
-      // Résolution image EN LOT (EAN = source de vérité) : une seule requête
-      // catalog (public read) pour tous les EAN de la page, au lieu d'un appel
-      // RPC par carte → fiable et les images sont prêtes au rendu.
-      const eans = Array.from(
-        new Set(built.map((it) => it.ean).filter((e): e is string => Boolean(e))),
-      )
-      if (eans.length > 0) {
-        const { data: catRows } = await db()
-          .from('catalog')
-          .select('ean, image_url')
-          .in('ean', eans)
-        const imageByEan = new Map<string, string>()
-        for (const c of (catRows as { ean: string; image_url: string | null }[] | null) ?? []) {
-          if (c.image_url) imageByEan.set(c.ean, c.image_url)
-        }
-        for (const it of built) {
-          if (it.ean && imageByEan.has(it.ean)) it.imageUrl = imageByEan.get(it.ean) ?? null
-        }
-      }
-
-      return built
-    },
+    enabled: active && userId !== null,
+    queryFn: () => loadAnalyses(userId as string),
   })
+  const {
+    lines,
+    status: scanStatus,
+    frontier,
+    moreFailed,
+    isFetching: scansFetching,
+    canLoadMore,
+    loadMore,
+    refresh: refreshScans,
+  } = useScanHistory(userId, active && tab === 'analyses')
 
-  const filtered = useMemo(
-    () => filterHistory(items, search, favorisOnly),
-    [items, search, favorisOnly],
+  // L'heure qui nomme les journées, remise à jour à chaque retour sur l'écran.
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (active) setNow(Date.now())
+  }, [active])
+
+  const [refreshing, setRefreshing] = useState(false)
+  const refresh = useCallback(async () => {
+    if (!userId) return
+    setRefreshing(true)
+    const [analyses, scansOk] = await Promise.all([refetchAnalyses(), refreshScans()])
+    setNow(Date.now())
+    setRefreshing(false)
+    if (analyses.isError || !scansOk) {
+      showToast("Impossible d'actualiser. Vérifie ta connexion.", 'error')
+    }
+  }, [userId, refetchAnalyses, refreshScans])
+
+  // ── Ce que la liste montre ─────────────────────────────────────────────────
+  const favorisOnly = tab === 'favoris'
+  const scope: HistoryScope = favorisOnly ? 'favoris' : selectMode ? 'analyses' : 'tout'
+  const merged = useMemo(
+    // Sans les analyses, un produit déjà étudié passerait pour « seulement scanné ».
+    () => (items ? mergeHistory(items, lines) : NOTHING),
+    [items, lines],
   )
-  // Liste de l'onglet sans la recherche : base de la sélection « Comparer ».
-  const tabItems = useMemo(() => filterHistory(items, '', favorisOnly), [items, favorisOnly])
-  const listData = selectMode ? tabItems : filtered
+  const view = useMemo(
+    () =>
+      historyView(merged, {
+        scope,
+        sort,
+        search: selectMode ? '' : search,
+        scans: { status: scanStatus, frontier, moreFailed, isFetching: scansFetching },
+        now,
+        offsetAt: deviceOffsetAt,
+      }),
+    [merged, scope, sort, search, selectMode, scanStatus, frontier, moreFailed, scansFetching, now],
+  )
+  const hasHistory = merged.entries.length > 0 || merged.unknown.length > 0
+  const comparableCount = useMemo(
+    () => merged.entries.filter((e) => e.kind === 'analysis' && (!favorisOnly || e.favori)).length,
+    [merged, favorisOnly],
+  )
+
+  // Suite des scans : en bas de la liste, tant que l'écran n'est pas plein, ou tout
+  // d'un coup quand la vue en a besoin (tri par note, recherche). La fin de liste est
+  // retenue AVEC son nombre de lignes : un paquet qui n'en ajoute aucune (rien que
+  // des produits déjà vus) laisse la liste telle quelle, et FlatList ne préviendrait
+  // pas une seconde fois.
+  const rowCount = view.rows.length
+  const [endReachedAt, setEndReachedAt] = useState(-1)
+  const wantsMore =
+    tab === 'analyses' &&
+    !selectMode &&
+    (view.needsAllScans || endReachedAt === rowCount || rowCount < FULL_SCREEN_ROWS)
+  useEffect(() => {
+    if (active && wantsMore && canLoadMore && !moreFailed) loadMore()
+  }, [active, wantsMore, canLoadMore, moreFailed, loadMore])
+
+  const retryScans = () => {
+    if (scanStatus === 'error') void refreshScans()
+    else loadMore()
+  }
 
   // ── Mutations renommer / supprimer ─────────────────────────────────────────
   const renameMutation = useMutation({
@@ -325,7 +261,7 @@ const HistoryScreen: FC = () => {
     onError: () => showToast('Suppression impossible. Réessaie.', 'error'),
   })
 
-  const favoriMutation = useMutation({
+  const { mutate: saveFavori } = useMutation({
     mutationFn: async ({ id, favori }: { id: string; favori: boolean }) => {
       const { error } = await db().from('analyses').update({ favori }).eq('id', id)
       if (error) throw error
@@ -335,7 +271,7 @@ const HistoryScreen: FC = () => {
       await queryClient.cancelQueries({ queryKey })
       const prev = queryClient.getQueryData<HistoryItem[]>(queryKey)
       queryClient.setQueryData<HistoryItem[]>(queryKey, (old) =>
-        (old ?? []).map((it) => (it.id === id ? { ...it, favori } : it)),
+        old?.map((it) => (it.id === id ? { ...it, favori } : it)),
       )
       return { prev }
     },
@@ -352,15 +288,15 @@ const HistoryScreen: FC = () => {
 
   const toggleFavori = useCallback(
     (item: HistoryItem) => {
-      const next = !item.favori
-      void favoriMutation.mutateAsync({ id: item.id, favori: next })
-      showToast(next ? 'Ajouté aux favoris' : 'Retiré des favoris', 'success')
+      const favori = !item.favori
+      saveFavori({ id: item.id, favori })
+      showToast(favori ? 'Ajouté aux favoris' : 'Retiré des favoris', 'success')
     },
-    [favoriMutation],
+    [saveFavori],
   )
 
   // ── Sélection / comparaison ─────────────────────────────────────────────────
-  const toggleSelect = useCallback((id: string) => {
+  const toggleSelect = useCallback(({ id }: HistoryItem) => {
     setSelected((prev) => {
       if (prev.includes(id)) return prev.filter((x) => x !== id)
       if (prev.length < 2) return [...prev, id]
@@ -391,32 +327,130 @@ const HistoryScreen: FC = () => {
     cancelSelect()
   }
 
-  const goToPromesse = useCallback((item: HistoryItem) => {
-    if (item.latestCoherenceId) {
-      router.push(ROUTES.PROMESSES.DETAIL(item.latestCoherenceId))
-    } else {
-      // Ouvre le flow auto (PromesseFlowModal) comme sur l'écran d'analyse.
-      setPromesseModalFor(item)
-    }
+  // ── Ouvertures ─────────────────────────────────────────────────────────────
+  const goToPromesse = useCallback(
+    async (item: HistoryItem) => {
+      if (item.latestCoherenceId) {
+        router.push(ROUTES.PROMESSES.DETAIL(item.latestCoherenceId))
+        return
+      }
+      // Ouvre le flow auto (PromesseFlowModal) comme sur l'écran d'analyse. La
+      // composition d'une analyse ancienne n'est lue qu'à ce moment-là.
+      try {
+        const inciText = item.inciText ?? (await readAnalysisInci(item.id))
+        if (navigation.isFocused()) setPromesseModalFor({ ...item, inciText })
+      } catch {
+        showToast('Impossible de lire cette analyse. Vérifie ta connexion.', 'error')
+      }
+    },
+    [navigation],
+  )
+
+  const { analyze, isAnalyzing } = useLaunchAlternative()
+  const analyzeRef = useRef(analyze)
+  useEffect(() => {
+    analyzeRef.current = analyze
+  }, [analyze])
+
+  // Produit seulement scanné : sa composition est lue ici, pas dans la liste, puis
+  // la fiche s'ouvre comme depuis une alternative (chemin rapide compris).
+  const [openingEan, setOpeningEan] = useState<string | null>(null)
+  const openingRef = useRef(false)
+  const openScanned = useCallback(
+    async (product: ScannedProductInfo) => {
+      if (openingRef.current) return
+      openingRef.current = true
+      setOpeningEan(product.ean)
+      try {
+        const [row] = await Promise.all([
+          fetchProductByEan(product.ean),
+          prefetchEanAnalysis(queryClient, product.ean),
+        ])
+        // Partie ailleurs pendant la lecture : on n'ouvre rien par-dessus.
+        if (!navigation.isFocused()) return
+        const ingredientsText = row?.ingredients_text?.trim() ?? ''
+        if (ingredientsText.length < MIN_INCI_LENGTH) {
+          showToast("On n'a pas encore la composition de ce produit.")
+          return
+        }
+        phCapture('history_scan_opened')
+        await analyzeRef.current({
+          ean: product.ean,
+          brand: product.brand,
+          name: product.name,
+          imageUrl: product.imageUrl,
+          score: row?.score ?? null,
+          scoreLabel: null,
+          scoreTone: null,
+          countTotal: null,
+          ingredientsText,
+          countOrange: row?.count_orange ?? 0,
+          countRouge: row?.count_rouge ?? 0,
+        })
+      } catch {
+        showToast("Impossible d'ouvrir ce produit. Vérifie ta connexion.", 'error')
+      } finally {
+        openingRef.current = false
+        setOpeningEan(null)
+      }
+    },
+    [navigation, queryClient],
+  )
+
+  const toggleDay = useCallback((day: number) => {
+    setOpenDays((prev) => (prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day]))
   }, [])
 
   // ── Rendu ──────────────────────────────────────────────────────────────────
   const renderItem = useCallback(
-    ({ item, index }: { item: HistoryItem; index: number }) => (
-      <StaggerItem index={index}>
-        <HistoryRowCard
-          item={item}
-          selectMode={selectMode}
-          selected={selected.includes(item.id)}
-          onPress={() => router.push(ROUTES.ANALYSE.DETAIL(item.id))}
-          onToggleSelect={() => toggleSelect(item.id)}
-          onOpenActions={() => setActionsFor(item)}
-          onAnalysePromesse={() => goToPromesse(item)}
-          onToggleFavori={() => toggleFavori(item)}
-        />
-      </StaggerItem>
-    ),
-    [selectMode, selected, toggleSelect, goToPromesse, toggleFavori],
+    ({ item: row, index }: ListRenderItemInfo<HistoryRow<HistoryItem>>) => {
+      if (row.type === 'day') return <HistoryDayHeader label={row.label} count={row.count} />
+      if (row.type === 'unknown') {
+        return (
+          <UnknownCodesRow
+            day={row.day}
+            codes={row.codes}
+            open={openDays.includes(row.day)}
+            onToggle={toggleDay}
+            onSendPhotos={setPhotosFor}
+          />
+        )
+      }
+      const { entry } = row
+      return (
+        <StaggerItem index={index} style={styles.card}>
+          {entry.kind === 'analysis' ? (
+            <HistoryRowCard
+              item={entry.item}
+              selectMode={selectMode}
+              selected={selected.includes(entry.item.id)}
+              onOpen={openAnalysis}
+              onToggleSelect={toggleSelect}
+              onOpenActions={setActionsFor}
+              onAnalysePromesse={goToPromesse}
+              onToggleFavori={toggleFavori}
+            />
+          ) : (
+            <ScannedRowCard
+              product={entry.product}
+              opening={openingEan === entry.product.ean}
+              onOpen={openScanned}
+            />
+          )}
+        </StaggerItem>
+      )
+    },
+    [
+      openDays,
+      toggleDay,
+      selectMode,
+      selected,
+      toggleSelect,
+      goToPromesse,
+      toggleFavori,
+      openingEan,
+      openScanned,
+    ],
   )
 
   const hint = useMemo(() => {
@@ -425,95 +459,103 @@ const HistoryScreen: FC = () => {
     return 'Prêt à comparer'
   }, [selected.length])
 
-  const listEmpty = () => {
-    if (isLoading) {
+  const emptyState = () => {
+    const analysesMissing = userId !== null && items === undefined
+    if (
+      (analysesMissing && analysesFailed) ||
+      (!analysesMissing && !hasHistory && view.head?.kind === 'failed')
+    ) {
+      return (
+        <HistoryEmptyState
+          icon="cloud-offline-outline"
+          title="Impossible de charger ton historique"
+          text="Vérifie ta connexion, puis réessaie."
+          action="Réessayer"
+          onAction={() => void refresh()}
+        />
+      )
+    }
+    if (analysesMissing || (!hasHistory && view.head?.kind === 'busy')) {
       return (
         <View style={styles.center}>
           <ActivityIndicator color={colors.rose} />
         </View>
       )
     }
-    if (favorisOnly && search.trim().length === 0) {
+    const query = selectMode ? '' : search.trim()
+    if (favorisOnly && query.length === 0) {
       return (
-        <View style={styles.emptyWrap}>
-          <Ionicons name="bookmark-outline" size={42} color={colors.inkLight} />
-          <Text style={styles.emptyTitle}>Aucun favori</Text>
-          <Text style={styles.emptyText}>
-            Mets des produits en favori (icône signet) pour les retrouver ici.
-          </Text>
-          <Pressable onPress={() => changeTab('analyses')} hitSlop={8}>
-            <Text style={styles.emptyLink}>Voir tout l'historique</Text>
-          </Pressable>
-        </View>
+        <HistoryEmptyState
+          icon="bookmark-outline"
+          title="Aucun favori"
+          text="Mets des produits en favori (icône signet) pour les retrouver ici."
+          action="Voir tout l'historique"
+          onAction={() => changeTab('analyses')}
+        />
       )
     }
-    if (search.trim().length > 0) {
+    if (query.length > 0) {
+      // Des scans manquent encore : la ligne de tête le dit, rien n'est conclu.
+      if (view.head) return null
       return (
-        <View style={styles.emptyWrap}>
-          <Ionicons name="search-outline" size={40} color={colors.inkLight} />
-          <Text style={styles.emptyTitle}>Aucun résultat</Text>
-          <Text style={styles.emptyText}>
-            Aucune analyse ne correspond à « {search.trim()} ».
-          </Text>
-          <Pressable onPress={() => setSearch('')} hitSlop={8}>
-            <Text style={styles.emptyLink}>Effacer la recherche</Text>
-          </Pressable>
-        </View>
+        <HistoryEmptyState
+          icon="search-outline"
+          title="Aucun résultat"
+          text={`Aucun produit ne correspond à « ${query} ».`}
+          action="Effacer la recherche"
+          onAction={() => setSearch('')}
+        />
       )
     }
     return (
-      <View style={styles.emptyWrap}>
-        <Ionicons name="time-outline" size={44} color={colors.inkLight} />
-        <Text style={styles.emptyTitle}>Aucune analyse pour l’instant</Text>
-        <Text style={styles.emptyText}>
-          Vérifie si un produit te correspond vraiment. Tes analyses apparaîtront ici.
-        </Text>
-      </View>
+      <HistoryEmptyState
+        icon="time-outline"
+        title="Ton historique est vide"
+        text="Scanne un produit : il s'affiche ici, même sans ouvrir sa fiche."
+        action="Scanner un produit"
+        onAction={openScanner}
+        primary
+      />
     )
   }
 
   const canCompare = selected.length === 2
+  const canSort = scope === 'tout' && merged.entries.length > 1
 
   // En-tête de la LISTE (scrolle avec le contenu ; l'en-tête d'écran, lui,
-  // reste fixe). Recherche, ou consigne de sélection en mode « Comparer ».
-  const listHeaderElement =
-    items.length === 0 ? null : (
-      <View style={styles.headerWrap}>
-        {selectMode ? (
-          <View style={styles.toolbar}>
-            <Text style={styles.hint}>{hint}</Text>
-            <Pressable
-              onPress={compare}
-              haptic="primary"
-              disabled={!canCompare}
-              style={[styles.compareBtn, !canCompare && styles.compareBtnDisabled]}
-            >
-              <Text style={styles.compareText}>Comparer ({selected.length}/2)</Text>
-            </Pressable>
-          </View>
-        ) : (
-          <>
-            <SearchBar
-              value={search}
-              onChangeText={setSearch}
-              placeholder="Rechercher un produit ou un ingrédient…"
-            />
-            {search.trim().length > 0 ? (
-              <Text style={styles.searchCount}>
-                {filtered.length === 0
-                  ? 'Aucune analyse ne correspond.'
-                  : `${filtered.length} résultat${filtered.length > 1 ? 's' : ''}.`}
-              </Text>
-            ) : null}
-          </>
-        )}
-      </View>
-    )
+  // reste fixe) : recherche, phrase et tri, ou consigne en mode « Comparer ».
+  const listHeader = !hasHistory ? null : selectMode ? (
+    <View style={[styles.headerWrap, styles.toolbar]}>
+      <Text style={styles.hint}>{hint}</Text>
+      <Pressable
+        onPress={compare}
+        haptic="primary"
+        disabled={!canCompare}
+        style={[styles.compareBtn, !canCompare && styles.compareBtnDisabled]}
+      >
+        <Text style={styles.compareText}>Comparer ({selected.length}/2)</Text>
+      </Pressable>
+    </View>
+  ) : (
+    <View style={styles.headerWrap}>
+      <SearchBar
+        value={search}
+        onChangeText={setSearch}
+        placeholder="Produit, marque ou ingrédient…"
+      />
+      {view.head || canSort ? (
+        <View style={styles.headRow}>
+          {view.head ? <HistoryNoticeLine notice={view.head} onRetry={retryScans} /> : <View />}
+          {canSort ? <HistorySortToggle value={sort} onChange={setSort} /> : null}
+        </View>
+      ) : null}
+    </View>
+  )
 
   // « Comparer » à droite du titre : entre en sélection, puis devient « Annuler ».
   // Rien sur l'onglet Promesses (on n'y compare pas d'analyses).
   const headerAction =
-    tab !== 'promesses' && tabItems.length >= 2 ? (
+    tab !== 'promesses' && comparableCount >= 2 ? (
       <Pressable
         onPress={selectMode ? cancelSelect : startSelect}
         hitSlop={10}
@@ -546,27 +588,38 @@ const HistoryScreen: FC = () => {
           <PromessesList />
         ) : (
           <FlatList
-            data={listData}
-            keyExtractor={(item) => item.id}
+            data={view.rows}
+            keyExtractor={(row) => row.key}
             renderItem={renderItem}
-            ListHeaderComponent={listHeaderElement}
-            ListEmptyComponent={listEmpty}
+            ListHeaderComponent={listHeader}
+            // Un élément, pas une fonction : elle serait remontée à chaque rendu.
+            ListEmptyComponent={rowCount === 0 ? emptyState() : null}
+            ListFooterComponent={
+              view.foot ? (
+                <HistoryNoticeLine notice={view.foot} onRetry={retryScans} style={styles.foot} />
+              ) : null
+            }
             contentContainerStyle={[
               styles.listContent,
               { paddingBottom: insets.bottom + TAB_CONTENT_BOTTOM },
-              listData.length === 0 && styles.listContentEmpty,
+              rowCount === 0 && styles.listContentEmpty,
             ]}
-            ItemSeparatorComponent={() => <View style={{ height: spacing.md }} />}
+            // Des centaines de lignes possibles : moins d'écrans gardés montés.
+            windowSize={11}
+            onEndReached={() => setEndReachedAt(rowCount)}
+            onEndReachedThreshold={0.6}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
             showsVerticalScrollIndicator={false}
-            refreshing={isRefetching}
-            onRefresh={() => void refetch()}
+            refreshing={refreshing}
+            onRefresh={() => void refresh()}
           />
         )}
       </SafeAreaView>
 
       <HistoryItemActions
         visible={actionsFor !== null}
-        currentName={actionsFor?.rawName ?? ''}
+        currentName={actionsFor?.title ?? ''}
         favori={actionsFor?.favori ?? false}
         onClose={() => setActionsFor(null)}
         onRename={async (newName) => {
@@ -589,6 +642,14 @@ const HistoryScreen: FC = () => {
         brand={promesseModalFor?.brand ?? null}
         productType={promesseModalFor?.productType ?? null}
       />
+
+      <ContributeProductSheet
+        visible={photosFor !== null}
+        ean={photosFor ?? ''}
+        onClose={() => setPhotosFor(null)}
+      />
+
+      <ProcessingOverlay visible={isAnalyzing} message="On décode la composition…" />
     </View>
   )
 }
@@ -601,6 +662,16 @@ const styles = StyleSheet.create({
     paddingTop: spacing.sm,
     paddingBottom: spacing.md,
   },
+  // Phrase à gauche, tri à droite ; le tri passe dessous si la phrase est longue.
+  headRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    columnGap: spacing.sm,
+    rowGap: spacing.xs,
+    marginTop: spacing.md,
+  },
   toolbar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -611,30 +682,21 @@ const styles = StyleSheet.create({
   headerAction: { fontFamily: fontFamilies.semiBold, fontSize: 16, color: colors.ink },
   headerActionPressed: { opacity: 0.6 },
   compareBtn: {
-    backgroundColor: colors.accent,
+    backgroundColor: colors.rose,
     paddingHorizontal: spacing.base,
     paddingVertical: 8,
     borderRadius: radius.full,
   },
   compareBtnDisabled: { opacity: 0.4 },
   compareText: { ...typography.xsSemiBold, color: colors.surface },
-  searchCount: { ...typography.xs, color: colors.inkMuted, marginTop: spacing.sm },
+  card: { marginBottom: spacing.md },
+  foot: { justifyContent: 'center', paddingVertical: spacing.md },
   listContent: {
     paddingHorizontal: spacing.sm,
     paddingTop: spacing.xs,
   },
   listContentEmpty: { flexGrow: 1 },
   center: { paddingTop: spacing['3xl'], alignItems: 'center' },
-  emptyWrap: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: spacing.xl,
-    gap: spacing.sm,
-  },
-  emptyTitle: { ...typography.h4, color: colors.ink, marginTop: spacing.sm, textAlign: 'center' },
-  emptyText: { ...typography.small, color: colors.inkMuted, textAlign: 'center' },
-  emptyLink: { ...typography.smallSemiBold, color: colors.rose, marginTop: spacing.sm },
 })
 
 export default HistoryScreen

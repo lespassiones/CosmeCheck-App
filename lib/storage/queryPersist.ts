@@ -45,8 +45,8 @@ function rootKey(queryKey: unknown): string | null {
  *                          repartir frais (ne jamais servir un flag/maintenance
  *                          périmé au cold start).
  *
- * Tout le reste est persisté (routine, dashboard, history, ingredient,
- * dailyPicks, etc.).
+ * Tout le reste est persisté (routine, dashboard, history, scan-history,
+ * ingredient, dailyPicks, etc.).
  */
 export function shouldPersistQueryKey(queryKey: unknown): boolean {
   const k = rootKey(queryKey)
@@ -84,11 +84,33 @@ export const NON_PERSISTED_ROOT_KEYS: ReadonlySet<string> = new Set<string>([
   'skinPhotoUrl',
 ])
 
+/**
+ * L'Historique est sans limite, le stockage de l'appareil non : tout tient dans une
+ * seule ligne AsyncStorage (2 Mo au plus sur Android), réécrite à chaque changement
+ * de cache. Au-delà de ces tailles (300 à 600 octets par ligne), la liste est
+ * simplement relue au prochain lancement.
+ */
+const HISTORY_MAX_PERSISTED_ANALYSES = 500
+/** Une recherche ou le tri par note déroule TOUS les paquets de scans. */
+const SCAN_HISTORY_MAX_PERSISTED_PAGES = 3
+
+function isTooHeavyToPersist(query: Query): boolean {
+  const data = query.state.data
+  switch (rootKey(query.queryKey)) {
+    case 'history':
+      return Array.isArray(data) && data.length > HISTORY_MAX_PERSISTED_ANALYSES
+    case 'scan-history':
+      return ((data as { pages?: unknown[] })?.pages?.length ?? 0) > SCAN_HISTORY_MAX_PERSISTED_PAGES
+    default:
+      return false
+  }
+}
+
 /** Predicate `dehydrateOptions.shouldDehydrateQuery` attendue par react-query. */
 export function shouldDehydrateQuery(query: Query): boolean {
   // Ne persiste que les requêtes complètes (sinon on rejoue des erreurs).
   if (query.state.status !== 'success') return false
-  return shouldPersistQueryKey(query.queryKey)
+  return shouldPersistQueryKey(query.queryKey) && !isTooHeavyToPersist(query)
 }
 
 /**
@@ -97,7 +119,9 @@ export function shouldDehydrateQuery(query: Query): boolean {
  */
 // v2 : purge les blobs persistés avant l'ajout de 'alternatives'/'eanAnalysis'
 // à la blacklist (ils pouvaient peser lourd au JSON.parse du cold start).
-export const QUERY_PERSIST_BUSTER = 'cosmecheck-rq-v2'
+// v3 : les lignes de 'history' portent une date et une note calculée (rangement
+// par jour, tri par note) ; les anciennes n'en ont pas.
+export const QUERY_PERSIST_BUSTER = 'cosmecheck-rq-v3'
 
 /** Clé AsyncStorage utilisée par le persister. */
 export const QUERY_PERSIST_KEY = 'cosmecheck:react-query-cache'

@@ -1,15 +1,20 @@
 /**
- * HistoryRowCard — une carte de la liste d'historique.
+ * HistoryRowCard : la carte d'une analyse dans l'historique (un produit scanné
+ * sans l'avoir ouvert a la sienne, plus légère : `ScannedRowCard`).
  *
  * Affiche :
  *  - l'IMAGE produit à gauche (résolue via EAN = source de vérité, fallback
- *    placeholder si le produit n'a pas d'image) — remplace l'ancien demi-donut ;
+ *    placeholder si le produit n'a pas d'image) ;
  *  - le titre (nom > product_label > fallback) + chip catégorie + CTA promesse ;
  *  - à droite : un ANNEAU de proportion des ingrédients (vert/jaune/orange/rouge)
- *    juste au-dessus du favori (signet) et du kebab (•••).
+ *    juste au-dessus du favori (signet) et du kebab (•••). Une analyse ancienne
+ *    arrive sans ses ingrédients (`counts` null) : 5 étoiles remplacent l'anneau.
  *
  * En mode sélection (comparaison), la carte devient un toggle avec coche, image
  * compacte + titre.
+ *
+ * Les actions reçoivent l'analyse en paramètre : l'écran passe toujours les mêmes
+ * fonctions, et `memo` évite de redessiner toute la liste à chaque lettre tapée.
  */
 
 import { memo, useEffect, useState } from 'react'
@@ -22,39 +27,20 @@ import { colors } from '@/constants/colors'
 import { radius, spacing } from '@/constants/spacing'
 import { typography } from '@/constants/typography'
 import { WhiteCard } from '@/components/design/WhiteCard'
+import { HistoryStars } from '@/components/history/HistoryStars'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
+import type { ColorCounts, HistoryItem } from '@/lib/history/analysisItem'
 import { getProductImage } from '@/lib/storage/productImageCache'
-import type { ColorRating } from '@/lib/analysis/types'
-
-/** Affichage de la date relative (« il y a 8 h »). Désactivé pour libérer de la
- *  place au nom du produit. Repasser à true pour le réactiver. */
-const SHOW_DATE = false
-
-export interface HistoryItemView {
-  id: string
-  title: string
-  category: string | null
-  score: number | null
-  rating: ColorRating
-  counts: { vert: number; jaune: number; orange: number; rouge: number }
-  dateLabel: string
-  latestCoherenceId: string | null
-  favori: boolean
-  ean: string | null
-  brand: string | null
-  /** Image produit résolue en lot (par EAN) dans la requête historique. */
-  imageUrl: string | null
-}
 
 interface Props {
-  item: HistoryItemView
+  item: HistoryItem
   selectMode: boolean
   selected: boolean
-  onPress: () => void
-  onToggleSelect: () => void
-  onOpenActions: () => void
-  onAnalysePromesse: () => void
-  onToggleFavori: () => void
+  onOpen: (item: HistoryItem) => void
+  onToggleSelect: (item: HistoryItem) => void
+  onOpenActions: (item: HistoryItem) => void
+  onAnalysePromesse: (item: HistoryItem) => void
+  onToggleFavori: (item: HistoryItem) => void
 }
 
 const RING_ORDER = ['vert', 'jaune', 'orange', 'rouge'] as const
@@ -65,7 +51,7 @@ const ProportionRing = memo(function ProportionRing({
   size = 40,
   stroke = 7,
 }: {
-  counts: HistoryItemView['counts']
+  counts: ColorCounts
   size?: number
   stroke?: number
 }) {
@@ -117,7 +103,7 @@ const ProportionRing = memo(function ProportionRing({
  * produits hors catalogue (coller-lien / photo) dont l'image a été stockée à
  * l'analyse.
  */
-function useProductImage(item: HistoryItemView): string | null {
+function useProductImage(item: HistoryItem): string | null {
   const [url, setUrl] = useState<string | null>(item.imageUrl ?? null)
   useEffect(() => {
     if (item.imageUrl) {
@@ -170,18 +156,20 @@ export const HistoryRowCard = memo(function HistoryRowCard({
   item,
   selectMode,
   selected,
-  onPress,
+  onOpen,
   onToggleSelect,
   onOpenActions,
   onAnalysePromesse,
   onToggleFavori,
 }: Props) {
   const imageUrl = useProductImage(item)
+  // Analyse ancienne, lue sans ses ingrédients : des étoiles au lieu de l'anneau.
+  const stars = item.counts ? null : <HistoryStars score={item.score} style={styles.stars} />
 
   if (selectMode) {
     return (
       <WhiteCard
-        onPress={onToggleSelect}
+        onPress={() => onToggleSelect(item)}
         padding={spacing.base}
         borderRadius={radius.lg}
         style={selected ? styles.cardSelected : undefined}
@@ -195,20 +183,23 @@ export const HistoryRowCard = memo(function HistoryRowCard({
             <Text style={styles.title} numberOfLines={2}>
               {item.title}
             </Text>
-            {SHOW_DATE ? <Text style={styles.date}>{item.dateLabel}</Text> : null}
+            {stars}
           </View>
-          <View style={styles.selfCenter}>
-            <ProportionRing counts={item.counts} size={36} stroke={6} />
-          </View>
+          {item.counts ? (
+            <View style={styles.selfCenter}>
+              <ProportionRing counts={item.counts} size={36} stroke={6} />
+            </View>
+          ) : null}
         </View>
       </WhiteCard>
     )
   }
 
   const hasCoherence = Boolean(item.latestCoherenceId)
+  const promesseTint = hasCoherence ? colors.success : colors.rose
 
   return (
-    <WhiteCard onPress={onPress} padding={spacing.base} borderRadius={radius.lg}>
+    <WhiteCard onPress={() => onOpen(item)} padding={spacing.base} borderRadius={radius.lg}>
       <View style={styles.row}>
         <ProductThumb url={imageUrl} width={64} iconSize={24} flush />
 
@@ -221,31 +212,15 @@ export const HistoryRowCard = memo(function HistoryRowCard({
               {item.category}
             </Text>
           ) : null}
-          {SHOW_DATE ? (
-            <Text style={styles.date} numberOfLines={1}>
-              {item.dateLabel}
-            </Text>
-          ) : null}
+          {stars}
 
           <Pressable
-            onPress={onAnalysePromesse}
-            style={[
-              styles.promesseCta,
-              { borderColor: hasCoherence ? colors.success : colors.accent },
-            ]}
+            onPress={() => onAnalysePromesse(item)}
+            style={[styles.promesseCta, { borderColor: promesseTint }]}
             accessibilityRole="button"
           >
-            <Ionicons
-              name="sparkles"
-              size={12}
-              color={hasCoherence ? colors.success : colors.accent}
-            />
-            <Text
-              style={[
-                styles.promesseText,
-                { color: hasCoherence ? colors.success : colors.accent },
-              ]}
-            >
+            <Ionicons name="sparkles" size={12} color={promesseTint} />
+            <Text style={[styles.promesseText, { color: promesseTint }]}>
               {hasCoherence ? "Voir l'analyse de la promesse" : 'Analyser la promesse'}
             </Text>
           </Pressable>
@@ -253,10 +228,10 @@ export const HistoryRowCard = memo(function HistoryRowCard({
 
         {/* Colonne de droite : anneau de proportion au-dessus du favori + kebab. */}
         <View style={styles.rightCol}>
-          <ProportionRing counts={item.counts} size={44} stroke={8} />
+          {item.counts ? <ProportionRing counts={item.counts} size={44} stroke={8} /> : null}
           <View style={styles.actions}>
             <Pressable
-              onPress={onToggleFavori}
+              onPress={() => onToggleFavori(item)}
               haptic="selection"
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 0 }}
               style={styles.kebab}
@@ -270,7 +245,7 @@ export const HistoryRowCard = memo(function HistoryRowCard({
               />
             </Pressable>
             <Pressable
-              onPress={onOpenActions}
+              onPress={() => onOpenActions(item)}
               hitSlop={{ top: 8, bottom: 8, left: 0, right: 8 }}
               style={styles.kebab}
               accessibilityRole="button"
@@ -323,7 +298,7 @@ const styles = StyleSheet.create({
   main: { flex: 1, minWidth: 0, alignSelf: 'center' },
   title: { ...typography.bodySemiBold, color: colors.ink },
   subtitle: { ...typography.xs, color: colors.inkMuted, marginTop: 2 },
-  date: { ...typography.xs, color: colors.inkLight, marginTop: 2 },
+  stars: { marginTop: 6 },
   // Anneau (44 px) poussé vers le bord droit : la colonne mord sur le padding de
   // la carte, il reste ~8 px jusqu'au bord.
   rightCol: {
