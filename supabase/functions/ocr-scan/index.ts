@@ -7,11 +7,13 @@
  * les images en base64 (PAS de multipart) — il a déjà redimensionné à 1600px.
  *
  * Pipeline (ordre IDENTIQUE au web) :
- *   1. Gate : auth Bearer + rate-limit IP + débit de 1 crédit (feature "ocr").
+ *   1. Gate : auth Bearer + rate-limit IP, sans crédit (offre du 31/12/2026).
  *   2. Parse body + valide les images (mime allowlist + taille décodée ≤ 6 Mo).
  *      Pas de court-circuit 503 : comme le web, l'absence de clé OpenAI N'est
  *      PAS gérée ici ; `ocrFromImageBase64` renvoie { found:false,
  *      reason:"openai_unavailable" } (réponse 200) → le client bascule Tesseract.
+ *      Puis la limite du jour (3 en gratuit), une fois les images acceptées :
+ *      une photo trop lourde ou au mauvais format ne compte pas.
  *   3. Lance back (requis) + front (optionnel) en parallèle. La validation des
  *      tokens passe par cosme_check_match_inci_batch (service-role) pour le flag.
  *   4. Réponse rétro-compatible : top-level found/text/uncertain/validation
@@ -20,11 +22,12 @@
  * Entrée : { image_back: base64, image_front?: base64, mimeType: string }
  * Sortie (succès dos) : { found:true, text, uncertain, validation, front? }
  * Sortie (échec dos)  : { found:false, reason, front? }
- * Crédit : 1.
+ * Crédit : 0. Au-delà de la limite du jour : 429 { code: "daily_limit", limit }.
  */
 import { handleOptions, jsonResponse } from "../_shared/cors.ts";
 import { gate } from "../_shared/gate.ts";
 import { serviceClient } from "../_shared/auth.ts";
+import { takeDaily } from "../_shared/dailyLimit.ts";
 import {
   ocrFrontFromImageBase64,
   ocrFromImageBase64,
@@ -88,8 +91,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
     return jsonResponse({ error: "Méthode non autorisée." }, { status: 405 });
   }
 
-  // ── 1. Gate : auth + rate-limit + débit 1 crédit. ─────────────────────────
-  const g = await gate(req, { feature: "ocr", costCredits: 1 });
+  // ── 1. Gate : auth + rate-limit, sans crédit. ─────────────────────────────
+  const g = await gate(req, { feature: "ocr", costCredits: 0 });
   if (!g.ok) return g.response;
   const userId = g.user.id;
 
@@ -125,6 +128,9 @@ Deno.serve(async (req: Request): Promise<Response> => {
   // Le lookup catalogue (validation) tourne en service-role (catalogue public,
   // comme supabaseAnon côté web).
   const svc = serviceClient();
+
+  const day = await takeDaily(svc, userId, "ocr");
+  if (!day.ok) return day.response;
 
   try {
     const [back, front] = await Promise.all([

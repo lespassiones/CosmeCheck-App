@@ -11,12 +11,22 @@
  *   4. Web fallback (page 1, merged < threshold): OpenAI web search (DDG
  *      fallback), dedup vs catalogue, then prevalidate → clickable cards only.
  *
- * Body: { query, page?, hp? }
- * Response: { candidates, hasMore, page, webCandidates }
+ * Body: { query, page?, hp?, deep? }
+ * Response: { candidates, hasMore, page, webCandidates, webLimit? }
+ *
+ * Crédits (offre du 31/12/2026) : la recherche internet n'en coûte plus. Une
+ * version à jour envoie `deep: true` et ne débite rien ; l'étape 4 prend alors
+ * une place dans la limite du jour (1 en gratuit, 10 en Premium), seulement si
+ * elle part vraiment. Plus de place : 429 `daily_limit`, sauf si les étapes
+ * gratuites ont déjà trouvé quelque chose (alors `webLimit` = la limite).
+ * Sans `deep` (jusqu'à la 1.0.10), l'appli a déjà débité 1 crédit : rien ne
+ * change pour elle.
  * Degrades without AI keys: normalization → raw query, webCandidates → [].
  */
 import { handleOptions, jsonResponse } from "../_shared/cors.ts";
 import { gate } from "../_shared/gate.ts";
+import { serviceClient } from "../_shared/auth.ts";
+import { takeDaily } from "../_shared/dailyLimit.ts";
 import { searchOpenBeautyFactsList } from "./lib/openBeautyFacts.ts";
 import { searchInciDecoderList } from "./lib/inciDecoder.ts";
 import { collectDuckDuckGoCandidates } from "./lib/duckduckgo.ts";
@@ -35,7 +45,7 @@ const INCIDECODER_LIMIT = 20;
 const WEB_FALLBACK_THRESHOLD = 5;
 const WEB_FALLBACK_LIMIT = 8;
 
-type RequestBody = { query?: string; page?: number; hp?: string };
+type RequestBody = { query?: string; page?: number; hp?: string; deep?: boolean };
 
 function normalize(s: string): string {
   return s
@@ -160,7 +170,18 @@ Deno.serve(async (req: Request) => {
 
   // Web fallback when the catalogue is thin (page 1 only).
   let webCandidates: Awaited<ReturnType<typeof prevalidateCandidates>>["validated"] = [];
-  if (isFirstPage && merged.length < WEB_FALLBACK_THRESHOLD) {
+  let webLimit: number | undefined;
+  let webAllowed = isFirstPage && merged.length < WEB_FALLBACK_THRESHOLD;
+  if (webAllowed) {
+    const deep = body.deep === true;
+    const day = await takeDaily(serviceClient(), userId, deep ? "deep_search" : "deep_search_paid");
+    if (!day.ok) {
+      if (deep && merged.length === 0) return day.response;
+      if (deep) webLimit = day.limit;
+      webAllowed = false;
+    }
+  }
+  if (webAllowed) {
     try {
       let raw = await collectOpenAIWebCandidates(query, 16);
       if (raw.length === 0) {
@@ -180,6 +201,7 @@ Deno.serve(async (req: Request) => {
     hasMore: obf.hasMore,
     page,
     webCandidates,
+    ...(webLimit === undefined ? {} : { webLimit }),
   });
 });
 

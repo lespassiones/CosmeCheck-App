@@ -1,0 +1,21 @@
+Ce dossier contient des changements de base PRÉPARÉS mais PAS ENCORE APPLIQUÉS.
+Rien ici n'est en production tant que Brian n'a pas dit oui. Une fois appliqué, le fichier part dans supabase/migrations/.
+
+Offre « gratuit serré » (31/12/2026), dans l'ordre :
+  1. offre_1_socle.sql           à appliquer AVANT d'envoyer la version aux magasins. N'enlève rien, ne change rien pour personne.
+  2. offre_2_bascule.sql         à appliquer LE JOUR où la version est en ligne. Change le gratuit : 3 produits la première
+                                 semaine, puis 1 par semaine.
+  offre_2_retour_arriere.sql     annule la bascule (retour à 5 par semaine).
+  offre_1_retour_arriere.sql     retire le socle (seulement si la nouvelle version n'est plus utilisée).
+
+Desserrer sans nouvelle version, en une ligne :
+  update cosme_check.credit_tiers set credit_amount = 2, updated_at = now() where tier = 'free';       -- 2 produits par semaine
+  update cosme_check.app_config set free_replacements = 3 where id = 1;                                 -- 3 remplaçants offerts
+  update cosme_check.app_config set free_replacements = -1 where id = 1;                                -- remplaçants ouverts à tous
+  update cosme_check.app_config set paywall_return_days = 14 where id = 1;                              -- l'offre revient tous les 14 jours
+
+Essais : C:\Chantier\cosmecheck-conversion\base (base locale, comptes fictifs), « python -X utf8 outils/essais_offre.py » (66 essais)
+et « outils/essais_api.py --sans-ia » (14 essais par la vraie porte d'entrée : demandes en même temps, limites du jour).
+
+Fonctions du serveur changées, à mettre en ligne avec le socle : product-suggest (recherche internet à 0 crédit, 1 par jour, si l'appli envoie
+« deep: true » ; les anciennes versions ne voient aucune différence) et ocr-scan (0 crédit, 3 par jour).
