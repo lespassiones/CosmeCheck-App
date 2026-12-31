@@ -121,54 +121,65 @@ Composition INCI & skincare
 cosmecheck,routine,crème,visage,beauté,peau,bio,naturelle,allergène,ingrédient,soin,analyse,produit
 ```
 
-### Texte promotionnel (modifiable sans vérification)  ·  140 / 170
+### Texte promotionnel (modifiable sans vérification)  ·  160 / 170
 
 ```
-Une crème, un shampoing, un déo : scanne-le, lis sa composition INCI en clair, et vois s'il convient à ta peau et si ses promesses tiennent.
+Un scan, trois réponses : ce qu'il y a dedans, s'il a de quoi tenir sa promesse, et s'il est fait pour ta peau. Scan, note et ingrédients gratuits, sans limite.
 ```
 
-### Nouveautés de la 1.0.11 (à relire)  ·  366 / 4000
+### Nouveautés de la 1.0.11 (à relire)  ·  964 / 4000
 
 ```
-Cosme Check est de nouveau gratuit pour tout le monde.
+Cosme Check redevient gratuit pour commencer, et il répond à la vraie question : est-ce que ce produit est fait pour moi ?
 
-• Plus d'abonnement obligatoire : tu scannes tes produits, tu lis leur note et chaque ingrédient, et tu reçois 5 crédits par semaine pour les analyses faites pour ta peau.
-• Premium devient un choix : 50 crédits par jour, et « Plus tard » est toujours visible.
-• Si tu es déjà Premium, rien ne change pour toi.
+• Plus d'abonnement obligatoire. Scan, note et ingrédients : gratuits, sans limite.
+• Nouveau : dis ce que ton produit te promet. Cosme Check regarde si sa liste d'ingrédients a de quoi tenir cette promesse, et te montre comment il le sait.
+• Nouveau : un produit ne te va pas ? Vois par quoi le remplacer. Le premier remplaçant est offert.
+• Nouveau : ton historique garde tous tes scans, même ceux dont tu n'as pas ouvert la fiche, rangés par jour.
+• Le scan lit chaque code deux fois : moins de « produit inconnu » par erreur.
+
+En gratuit, tu as 3 produits vérifiés pour toi la première semaine, puis 1 par semaine.
+Tu avais déjà un compte ? Tout ce que tu as analysé reste ouvert. Tu reçois 2 réponses et 1 remplaçant offerts pour essayer. Ensuite, c'est 1 réponse par semaine au lieu de 5.
+Tu es déjà Premium ? Rien ne change pour toi.
 ```
 
-### Description  ·  2647 / 4000
+### Description  ·  2588 / 4000
 
 ```
-Tu dépenses parfois des dizaines d'euros dans une crème... sans savoir si elle est vraiment faite pour ta peau. Cosme Check scanne ton cosmétique et te dit en quelques secondes ce qu'il contient, s'il convient à ton type de peau et s'il tient les promesses de son emballage.
+Tu lis le devant du flacon. Ta peau, elle, reçoit le dos.
 
-CE QUE COSME CHECK T'APPORTE
+Scanne un cosmétique : Cosme Check te dit ce qu'il contient, si sa composition a de quoi tenir sa promesse, et s'il est fait pour ta peau.
 
-• Décrypte la composition INCI
-Chaque ingrédient de la liste INCI est expliqué simplement : à quoi il sert, et pourquoi il compte pour toi. Les allergènes réglementés en Europe et les ingrédients que tu veux éviter sont signalés.
+CE QUE TU SAIS APRÈS UN SCAN
 
-• Un score de compatibilité avec ta peau
-Type de peau, sensibilités, préférences : la note tient compte de ton profil, pas d'une moyenne.
+• Ce qu'il y a dedans
+Une note sur 20, et chaque ingrédient de la composition INCI expliqué simplement : à quoi il sert, et pourquoi il compte pour toi. Les allergènes réglementés en Europe et les ingrédients que tu veux éviter sont toujours signalés.
 
-• Vérifie les promesses
-Hydratant, anti-âge, sans sulfates, naturel... Cosme Check regarde si la composition tient ce que la marque affiche. Tu ne paies plus pour du marketing.
+• S'il a de quoi tenir sa promesse
+Hydratant, anti-âge, apaisant, éclat... Cosme Check cherche dans sa liste les ingrédients connus pour ça et te montre leur place. Tu vois aussi comment on le sait, avec la source.
 
-• Note toute ta routine skincare
-Ajoute tes soins visage, corps et cheveux : tu vois ce à quoi ta peau est exposée au total, les produits qui se contredisent, et ta progression vers tes objectifs beauté.
+• S'il est fait pour toi
+Type de peau, sensibilités, ce que tu préfères éviter : ton score de compatibilité part de tes réponses, pas d'une moyenne.
 
-• Trouve mieux, dans la même catégorie
-Une crème te convient peu ? Cosme Check te propose des alternatives mieux notées et de la même forme : une crème pour une crème, un shampoing pour un shampoing.
+• Par quoi le remplacer
+Une crème ne te va pas ? Cosme Check te montre celles qui te vont mieux, dans le même rayon : une crème pour une crème, un shampoing pour un shampoing.
 
-• Perle, ta conseillère beauté
-Pose tes questions sur tes produits et ta routine, et reçois des réponses adaptées à ton profil.
+• Toute ta routine skincare
+Range tes soins visage, corps et cheveux : tu vois ce à quoi ta peau est exposée au total, et ce que tu peux remplacer.
 
-3 FAÇONS D'ANALYSER UN PRODUIT
+• Perle, quand tu hésites
+Perle est une IA. Pose-lui tes questions sur tes produits et ta routine : elle répond en pensant à ta peau.
+
+3 FAÇONS DE TROUVER UN PRODUIT
 • Scan du code-barres, en magasin ou chez toi
-• Recherche dans le catalogue
-• Photo ou copier-coller de la liste d'ingrédients
+• Recherche par son nom
+• Copier-coller de la liste d'ingrédients
+Produit introuvable ? Envoie ses photos : une fois vérifié, il entre dans le catalogue.
 
-GRATUIT, ET PREMIUM SI TU EN VEUX PLUS
-Cosme Check s'utilise gratuitement : tu scannes tes produits, tu lis leur note et chaque ingrédient, sans limite de produits. Tu reçois aussi des crédits chaque semaine pour les analyses faites pour ta peau : tes conseils personnels, les promesses vérifiées, tes questions à Perle, ta routine organisée. L'abonnement Premium est facultatif. Mensuel ou annuel, il garde les mêmes fonctions et te donne beaucoup plus de crédits, chaque jour. Pour un premier abonnement, l'annuel commence par 3 jours d'essai gratuits. Son tarif s'affiche dans l'app avant tout achat. L'abonnement se renouvelle automatiquement sauf résiliation au moins 24 heures avant la fin de la période en cours. Il se gère et se résilie à tout moment dans les réglages de ton compte App Store.
+GRATUIT, ET PREMIUM QUAND TU VEUX TOUT SAVOIR
+Gratuit : scan, note et ingrédients sans limite, l'alerte sur ce que tu évites, et tout ton historique. Avec 3 produits vérifiés pour toi la première semaine, puis 1 par semaine, et un premier remplaçant offert.
+Premium : tous tes produits vérifiés pour ta peau (jusqu'à 50 réponses par jour), tous les remplaçants, tes objectifs.
+L'abonnement est facultatif, au mois ou à l'année. Pour un premier abonnement, l'année commence par 3 jours d'essai gratuits. Son tarif s'affiche dans l'app avant tout achat. L'abonnement se renouvelle automatiquement sauf résiliation au moins 24 heures avant la fin de la période en cours. Il se gère et se résilie à tout moment dans les réglages de ton compte App Store.
 Conditions d'utilisation : https://cosme-check.com/cgu
 Politique de confidentialité : https://cosme-check.com/privacy
 
@@ -200,38 +211,43 @@ Cosme Check: scan cosmétique
 Scanne tes cosmétiques : composition INCI, allergènes, routine skincare et peau
 ```
 
-### Description complète  ·  2663 / 4000
+### Description complète  ·  2604 / 4000
 
 ```
-Tu dépenses parfois des dizaines d'euros dans une crème... sans savoir si elle est vraiment faite pour ta peau. Cosme Check scanne ton cosmétique et te dit en quelques secondes ce qu'il contient, s'il convient à ton type de peau et s'il tient les promesses de son emballage.
+Tu lis le devant du flacon. Ta peau, elle, reçoit le dos.
 
-CE QUE COSME CHECK T'APPORTE
+Scanne un cosmétique : Cosme Check te dit ce qu'il contient, si sa composition a de quoi tenir sa promesse, et s'il est fait pour ta peau.
 
-• Décrypte la composition INCI
-Chaque ingrédient de la liste INCI est expliqué simplement : à quoi il sert, et pourquoi il compte pour toi. Les allergènes réglementés en Europe et les ingrédients que tu veux éviter sont signalés.
+CE QUE TU SAIS APRÈS UN SCAN
 
-• Un score de compatibilité avec ta peau
-Type de peau, sensibilités, préférences : la note tient compte de ton profil, pas d'une moyenne.
+• Ce qu'il y a dedans
+Une note sur 20, et chaque ingrédient de la composition INCI expliqué simplement : à quoi il sert, et pourquoi il compte pour toi. Les allergènes réglementés en Europe et les ingrédients que tu veux éviter sont toujours signalés.
 
-• Vérifie les promesses
-Hydratant, anti-âge, sans sulfates, naturel... Cosme Check regarde si la composition tient ce que la marque affiche. Tu ne paies plus pour du marketing.
+• S'il a de quoi tenir sa promesse
+Hydratant, anti-âge, apaisant, éclat... Cosme Check cherche dans sa liste les ingrédients connus pour ça et te montre leur place. Tu vois aussi comment on le sait, avec la source.
 
-• Note toute ta routine skincare
-Ajoute tes soins visage, corps et cheveux : tu vois ce à quoi ta peau est exposée au total, les produits qui se contredisent, et ta progression vers tes objectifs beauté.
+• S'il est fait pour toi
+Type de peau, sensibilités, ce que tu préfères éviter : ton score de compatibilité part de tes réponses, pas d'une moyenne.
 
-• Trouve mieux, dans la même catégorie
-Une crème te convient peu ? Cosme Check te propose des alternatives mieux notées et de la même forme : une crème pour une crème, un shampoing pour un shampoing.
+• Par quoi le remplacer
+Une crème ne te va pas ? Cosme Check te montre celles qui te vont mieux, dans le même rayon : une crème pour une crème, un shampoing pour un shampoing.
 
-• Perle, ta conseillère beauté
-Pose tes questions sur tes produits et ta routine, et reçois des réponses adaptées à ton profil.
+• Toute ta routine skincare
+Range tes soins visage, corps et cheveux : tu vois ce à quoi ta peau est exposée au total, et ce que tu peux remplacer.
 
-3 FAÇONS D'ANALYSER UN PRODUIT
+• Perle, quand tu hésites
+Perle est une IA. Pose-lui tes questions sur tes produits et ta routine : elle répond en pensant à ta peau.
+
+3 FAÇONS DE TROUVER UN PRODUIT
 • Scan du code-barres, en magasin ou chez toi
-• Recherche dans le catalogue
-• Photo ou copier-coller de la liste d'ingrédients
+• Recherche par son nom
+• Copier-coller de la liste d'ingrédients
+Produit introuvable ? Envoie ses photos : une fois vérifié, il entre dans le catalogue.
 
-GRATUIT, ET PREMIUM SI TU EN VEUX PLUS
-Cosme Check s'utilise gratuitement : tu scannes tes produits, tu lis leur note et chaque ingrédient, sans limite de produits. Tu reçois aussi des crédits chaque semaine pour les analyses faites pour ta peau : tes conseils personnels, les promesses vérifiées, tes questions à Perle, ta routine organisée. L'abonnement Premium est facultatif. Mensuel ou annuel, il garde les mêmes fonctions et te donne beaucoup plus de crédits, chaque jour. Pour un premier abonnement, l'annuel commence par 3 jours d'essai gratuits. Son tarif s'affiche dans l'app avant tout achat. L'abonnement se renouvelle automatiquement sauf résiliation avant la fin de la période en cours. Il se gère et se résilie à tout moment dans Google Play, rubrique Abonnements.
+GRATUIT, ET PREMIUM QUAND TU VEUX TOUT SAVOIR
+Gratuit : scan, note et ingrédients sans limite, l'alerte sur ce que tu évites, et tout ton historique. Avec 3 produits vérifiés pour toi la première semaine, puis 1 par semaine, et un premier remplaçant offert.
+Premium : tous tes produits vérifiés pour ta peau (jusqu'à 50 réponses par jour), tous les remplaçants, tes objectifs.
+L'abonnement est facultatif, au mois ou à l'année. Pour un premier abonnement, l'année commence par 3 jours d'essai gratuits. Son tarif s'affiche dans l'app avant tout achat. L'abonnement se renouvelle automatiquement sauf résiliation avant la fin de la période en cours. Il se gère et se résilie à tout moment dans Google Play, rubrique Abonnements.
 Conditions d'utilisation : https://cosme-check.com/cgu
 Politique de confidentialité : https://cosme-check.com/privacy
 

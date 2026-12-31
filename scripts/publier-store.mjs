@@ -27,10 +27,12 @@ const BUILD_IOS = EXPO.ios.buildNumber
 const CODE_ANDROID = EXPO.android.versionCode
 
 /** 500 caracteres au plus. */
-const NOTES_PLAY = `Cosme Check est de nouveau gratuit pour tout le monde.
-• Plus d'abonnement obligatoire : scanne tes produits, lis leur note et chaque ingrédient, et reçois 5 crédits par semaine pour les analyses faites pour ta peau.
-• Premium devient un choix : 50 crédits par jour, et « Plus tard » est toujours visible.
-• Déjà Premium ? Rien ne change pour toi.`
+const NOTES_PLAY = `Cosme Check redevient gratuit pour commencer : plus d'abonnement obligatoire.
+• Nouveau : vois si un produit a de quoi tenir sa promesse, et par quoi le remplacer. Le premier remplaçant est offert.
+• Ton historique garde tous tes scans, rangés par jour.
+• En gratuit : 3 produits vérifiés pour toi la première semaine, puis 1 par semaine.
+• Déjà un compte ? Tout reste ouvert. 2 réponses offertes, puis 1 par semaine au lieu de 5.
+• Déjà Premium ? Rien ne change.`
 
 /**
  * Section « IN-APP PURCHASE » des notes au verificateur, remplacee a chaque envoi
@@ -40,11 +42,11 @@ const NOTES_PLAY = `Cosme Check est de nouveau gratuit pour tout le monde.
  */
 const NOTES_ACHAT = `IN-APP PURCHASE
 Two auto-renewable subscriptions, Premium Yearly and Premium Monthly, both OPTIONAL.
-CHANGED IN THIS VERSION: a subscription is no longer required. A new user answers questions, scans one product, then sees the Premium offer. "Plus tard" (Later) is always visible and leads to a free account. Free and Premium have the same features: scans, ratings and ingredient details are free; AI features use credits (free: 5 per week, Premium: 50 per day).
-Premium Yearly still starts with a 3-day free trial (StoreKit introductory offer) for people who never subscribed. The offer shows the price charged next, the first payment date and how to cancel. No trial on Monthly.
-The offer also has Restore Purchases and "J'ai déjà un compte" (sign in). Subscribing before creating an account is possible: the account is linked right after.
-Demo account: tap "Se connecter" on the first screen. To see the offer as a new user, go through the onboarding signed out.
-Each plan shows its title, length and StoreKit price, with the Terms of Use (https://cosme-check.com/cgu) and Privacy Policy (https://cosme-check.com/privacy).
+CHANGED IN THIS VERSION: a subscription is no longer required. A new user scans one product, answers questions about their skin, sees one better product for free, then the Premium offer. "Plus tard" (Later) is always visible and leads to a free account.
+Free, no limit: scans, ratings, ingredients, alerts, history. Also free: 3 skin checks in week one, then 1 per week, and 1 replacement. Premium: all products (up to 50 AI answers per day), all replacements, routine goals.
+Yearly starts with a 3-day free trial (StoreKit introductory offer) for new subscribers. The offer shows the price charged next, the first payment date, how to cancel, Restore Purchases and sign in. No trial on Monthly. Subscribing before creating an account works: it is linked right after.
+Demo account: tap "Se connecter" on the first screen. To see the offer, go through the onboarding signed out.
+Each plan shows its title, length and StoreKit price, Terms of Use (https://cosme-check.com/cgu) and Privacy Policy (https://cosme-check.com/privacy).
 `
 
 const b64url = (b) => Buffer.from(b).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
@@ -125,6 +127,9 @@ function notesPrevues(avant) {
       'OpenAI GPT models (the technology behind ChatGPT) and Mistral AI for ingredient explanations',
       'OpenAI GPT models (the technology behind ChatGPT), with Anthropic Claude and Mistral AI as backups, for ingredient explanations',
     )
+    // La regle 5.1.2 veut que la personne sache quelles IA recoivent ses reponses, avant.
+    .replace('no identifying data sent, Open Beauty Facts', 'no identifying data sent and a consent screen names all three first, Open Beauty Facts')
+    .replace('None. The app behaves identically in every region, same features and same content, interface in French. Nothing is geo-gated.', 'None. Same features and content in every region, interface in French.')
     // Aucun iPhone n'essaie cette version avant l'envoi : ne pas le laisser croire.
     .replace('iOS 26.6.1, via TestFlight on a physical device.', 'iOS 26.6.1, physical device (earlier versions).')
   if (!notes.includes('Anthropic')) throw new Error('Anthropic absent des notes : a relire a la main')
