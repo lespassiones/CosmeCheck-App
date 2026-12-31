@@ -1,16 +1,16 @@
 /**
  * Qualification renforcée du parcours (12/12/2026), en données pures.
  *
- * Demande de Brian avec le hard paywall : appuyer davantage sur la douleur et
- * la relier à la solution. Nouveaux écrans et réutilisations :
+ * Demande de Brian : appuyer davantage sur la douleur et la relier à la
+ * solution. Nouveaux écrans et réutilisations :
  *   - A : les situations vécues deviennent un choix multiple (`PAIN_KEYS`), et
  *     chacune revient au paywall sous forme de ce qui change (`PAIN_FIXES`) ;
  *   - B : prix moyen d'un soin (`PRICE_OPTIONS`), d'où les euros perdus cette
  *     année en produits arrêtés (`wastedEuros`), repris au plan et au paywall ;
  *   - C : depuis quand dure le souci (`SINCE_OPTIONS`) et ce qui a déjà été
  *     essayé (`TRIED_OPTIONS`), juste avant « La vérité » ;
- *   - E : l'engagement à garder appuyé, avant le compte (`COMMIT_*`) ;
- *   - G : la transparence sur l'abonnement, sur ce même écran.
+ *   - E : l'engagement à garder appuyé, juste avant l'offre (`COMMIT_*`) ;
+ *   - G : sur ce même écran, ce que signer n'est pas : un achat (`commitNotice`).
  *
  * Règle tenue partout : chaque chiffre vient des réponses de la personne,
  * jamais d'une statistique inventée. Tutoiement, aucun accord de genre, aucun
@@ -170,7 +170,7 @@ export function triedReaction(tried: readonly TriedKey[]): string | null {
   return `${tried.length} pistes essayées. Il en reste une : lire ce qu'il y a vraiment dedans. C'est exactement mon métier.`
 }
 
-// ── E et G : l'engagement, et la transparence sur l'abonnement ───────────
+// ── E et G : l'engagement, et ce qu'il n'est pas ─────────────────────────
 export const COMMIT_TITLE = "Je ne veux plus acheter à l'aveugle."
 export const COMMIT_HOLD_MS = 1200
 
@@ -185,9 +185,22 @@ export function commitLines(p: { pains: readonly PainKey[]; wasted: number | nul
   return lines.slice(0, 3)
 }
 
-/** Transparence avant le compte (G) : le premier scan était offert, la suite est Premium. */
-export const PREMIUM_NOTICE =
-  "Ton premier scan était offert. Pour scanner tous tes produits, comparer et suivre ta routine, CosmeCheck fonctionne avec un abonnement Premium."
+/**
+ * Sous le contrat, pour un invité (G) : signer n'est pas acheter, et l'appli
+ * s'utilise en gratuit. Le nombre de crédits est LU (`credit_tiers`) ; quand il
+ * manque, la phrase s'en passe. Jusqu'au 31/12/2026, cet écran annonçait un
+ * abonnement obligatoire.
+ */
+export function commitNotice(free: { amount: number; per: string } | null): { lead: string; rest: string } {
+  const lead = "C'est une promesse, pas un achat."
+  const known = free !== null && free.amount > 0 && free.per !== ''
+  return {
+    lead,
+    rest: known
+      ? `CosmeCheck marche aussi en gratuit, avec ${free.amount} crédit${free.amount > 1 ? 's' : ''} ${free.per}.`
+      : 'CosmeCheck marche aussi en gratuit.',
+  }
+}
 
 // ── F : récapitulatif du paywall ─────────────────────────────────────────
 export interface PaywallRecap {

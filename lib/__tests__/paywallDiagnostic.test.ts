@@ -14,8 +14,6 @@ const base: DiagnosticInput = {
   yearlyPerDay: null,
   yearlyPrice: null,
   fallbackGoals: [],
-  avoided: [],
-  premiumCredits: null,
 }
 
 const full = {
@@ -114,29 +112,12 @@ describe('buildPaywallDiagnostic', () => {
       expect(d.product).toBeNull()
       expect(d.money).toBeNull()
       expect(d.changes).toEqual([])
-      expect(d.unlocks.length).toBe(6)
-      expect(d.creditsNote).toBeNull()
     }
   })
 
-  it('nomme ce qu’elle évite dans les alertes, sinon reste générique', () => {
-    const named = buildPaywallDiagnostic({ ...base, avoided: ['du parfum', 'des sulfates'] })
-    expect(named.unlocks.find((u) => u.key === 'alerts')?.sub).toBe(
-      "Je te préviens dès qu'un produit contient du parfum ou des sulfates.",
-    )
-    const many = buildPaywallDiagnostic({ ...base, avoided: ['a', 'b', 'c', 'd'] })
-    expect(many.unlocks.find((u) => u.key === 'alerts')?.sub).toBe(
-      "Je te préviens dès qu'un produit contient ce que tu évites.",
-    )
-  })
-
-  it('cite le vrai quota Premium, rien sans période lisible', () => {
-    const d = buildPaywallDiagnostic({ ...base, premiumCredits: { amount: 50, per: 'par jour' } })
-    expect(d.creditsNote).toBe(
-      '50 crédits IA par jour inclus, partagés entre les fonctions IA (score perso, Beauty Advisor, comparaisons).',
-    )
-    expect(buildPaywallDiagnostic({ ...base, premiumCredits: { amount: 50, per: '' } }).creditsNote).toBeNull()
-    expect(buildPaywallDiagnostic({ ...base, premiumCredits: { amount: 0, per: 'par jour' } }).creditsNote).toBeNull()
+  it('ne prétend pas que Premium débloque des fonctions que le gratuit a déjà', () => {
+    const d = buildPaywallDiagnostic({ ...base, onboarding: full, yearlyPerDay: '0,16 €' })
+    expect(Object.keys(d).sort()).toEqual(['changes', 'changesFromPains', 'changesTitle', 'money', 'product'])
   })
 
   it('coupe une situation en titre et suite au deux-points', () => {
@@ -153,8 +134,6 @@ describe('buildPaywallDiagnostic', () => {
       ...base,
       onboarding: { ...full, pains: ['pique', 'serum', 'naturel', 'etiquette', 'boutons'] },
       yearlyPerDay: '0,16 €',
-      premiumCredits: { amount: 50, per: 'par jour' },
-      avoided: ['du parfum'],
     })
     const all = JSON.stringify(d)
     expect(all).not.toMatch(/[\u2014\u2013]/)

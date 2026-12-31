@@ -1,16 +1,16 @@
 /**
- * « Tu t'engages avec moi ? » : dernier écran du parcours, juste avant le compte
- * (12/12/2026, hard paywall après l'inscription).
+ * « Tu t'engages avec moi ? » : dernier écran du parcours, juste avant l'offre
+ * (12/12/2026).
  *
  * Un petit contrat entre la personne et Perle : la phrase d'engagement, ce à
  * quoi elle s'engage (repris de SES réponses, `commitLines`), sa signature, et
  * un bouton à garder appuyé. Pendant l'appui, tout se remplit ensemble : le
  * bouton, les cases du contrat une à une, la signature qui s'écrit, avec de
  * légères vibrations. Lâcher trop tôt défait tout en douceur. Au bout :
- * vibration de réussite, tampon « Signé », « C'est noté ! », puis le compte.
+ * vibration de réussite, tampon « Signé », « C'est noté ! », puis la suite.
  *
- * Transparence (invité seulement) : le premier scan était offert, la suite
- * passe par Premium. C'est dit AVANT le compte, pas découvert après.
+ * Sous le contrat (invité seulement) : signer n'est pas acheter, l'appli
+ * s'utilise en gratuit. L'offre arrive à l'écran suivant, rien n'est caché.
  *
  * Accessibilité : un lecteur d'écran ne peut pas garder appuyé, l'action
  * « activer » engage directement. « Réduire les animations » : entrées, halo
@@ -55,7 +55,8 @@ import { colors } from '@/constants/colors'
 import { fontFamilies } from '@/constants/typography'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 import { haptic } from '@/lib/haptics'
-import { COMMIT_HOLD_MS, COMMIT_TITLE, PREMIUM_NOTICE, commitLines, wastedEuros } from '@/lib/onboarding/qualify'
+import { periodLabel, useCreditTiers } from '@/hooks/useCreditTiers'
+import { COMMIT_HOLD_MS, COMMIT_TITLE, commitLines, commitNotice, wastedEuros } from '@/lib/onboarding/qualify'
 import { EASE_OUT, RM, fade, fadeSide, fadeUp, softScaleIn } from '@/components/onboarding/flow/motion'
 import { Sparkle } from '@/components/onboarding/flow/icons'
 import {
@@ -81,7 +82,7 @@ const INVITE_AFTER = 600
 
 /** Vibrations légères pendant l'appui : une tous les huitièmes. */
 const TICKS = 8
-/** Le temps de voir « C'est noté ! » et le tampon, puis le compte. */
+/** Le temps de voir « C'est noté ! » et le tampon, puis la suite. */
 const NEXT_AFTER_MS = 650
 /** Durée du conseil « Garde le doigt appuyé » après un appui trop court. */
 const HINT_MS = 1800
@@ -291,13 +292,13 @@ const ContractCard: FC<{
   )
 }
 
-/** Transparence avant le compte : la première phrase en gras, le reste en clair. */
-const PremiumNotice: FC<{ delay: number }> = ({ delay }) => {
+/** Signer n'est pas acheter : la première phrase en gras, le reste en clair. */
+const FreeNotice: FC<{ delay: number }> = ({ delay }) => {
   const fit = useFit()
   const size = fitFont(13.5, fit)
-  const cut = PREMIUM_NOTICE.indexOf('. ')
-  const lead = cut > 0 ? PREMIUM_NOTICE.slice(0, cut + 1) : ''
-  const rest = cut > 0 ? PREMIUM_NOTICE.slice(cut + 1) : PREMIUM_NOTICE
+  const { data: tiers } = useCreditTiers()
+  const free = tiers?.free
+  const { lead, rest } = commitNotice(free ? { amount: free.amount, per: periodLabel(free.period) } : null)
   return (
     <Animated.View
       entering={fadeUp(delay, 10, 420)}
@@ -305,8 +306,7 @@ const PremiumNotice: FC<{ delay: number }> = ({ delay }) => {
     >
       <Ionicons name="information-circle-outline" size={fitSize(20, fit)} color={colors.inkMuted} />
       <Text style={[styles.noticeText, { fontSize: size, lineHeight: Math.round(size * 1.42) }]}>
-        {lead ? <Text style={styles.noticeLead}>{lead}</Text> : null}
-        {rest}
+        <Text style={styles.noticeLead}>{lead}</Text> {rest}
       </Text>
     </Animated.View>
   )
@@ -599,7 +599,7 @@ export const CommitStep: FC<StepProps> = ({ draft, update, next, mode, firstName
       {showNotice ? (
         <>
           <Gap h={14} />
-          <PremiumNotice delay={noticeAt} />
+          <FreeNotice delay={noticeAt} />
         </>
       ) : null}
     </StepLayout>

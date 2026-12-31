@@ -33,13 +33,6 @@ import {
 import { colors } from '@/constants/colors'
 import { ROUTES } from '@/constants/routes'
 import { PurchaseLinker } from '@/components/paywall/PurchaseLinker'
-import {
-  getPendingPurchase,
-  isPendingPurchaseReady,
-  subscribePendingPurchase,
-} from '@/lib/paywall/pendingPurchase'
-import { isHardPaywallLocked } from '@/lib/paywall/hardPaywall'
-import { isStoreEntitled, subscribeStoreEntitlement } from '@/lib/revenucat/entitlementStore'
 import { resolveAuthRoute } from '@/lib/navigation/authRoute'
 import {
   canOpenNotificationRoute,
@@ -170,9 +163,8 @@ startQueryCacheJanitor(queryClient)
  *   - sinon : on laisse passer.
  */
 function AuthGuard() {
-  const { isLoading: authLoading, isAuthenticated, user } = useAuth()
+  const { isLoading: authLoading, isAuthenticated } = useAuth()
   const {
-    profile,
     isProfileComplete,
     onboardingShown,
     paywallShown,
@@ -181,39 +173,6 @@ function AuthGuard() {
   } = useProfile()
   const segments = useSegments()
   const router = useRouter()
-
-  // Hard paywall (12/12/2026) : abonnement vu par le SDK, observable pour que la
-  // garde se rejoue dès l'achat, avant même le webhook.
-  const storeEntitled = useSyncExternalStore(
-    subscribeStoreEntitlement,
-    isStoreEntitled,
-    isStoreEntitled,
-  )
-  // Achat fait avant le compte, pas encore confirmé par le serveur : la personne
-  // a PAYÉ, elle ne revoit jamais le paywall.
-  const pendingPurchase = useSyncExternalStore(
-    subscribePendingPurchase,
-    getPendingPurchase,
-    getPendingPurchase,
-  )
-  const purchaseReady = useSyncExternalStore(
-    subscribePendingPurchase,
-    isPendingPurchaseReady,
-    isPendingPurchaseReady,
-  )
-  // Décidé seulement quand le profil est lu : sans `tier`, on ne sait pas.
-  const hardPaywallLocked =
-    isAuthenticated &&
-    purchaseReady &&
-    !profileLoading &&
-    !profileUnavailable &&
-    !!profile &&
-    isHardPaywallLocked({
-      preferences: profile.preferences,
-      userCreatedAt: user?.created_at ?? null,
-      tier: profile.tier,
-      storeEntitled: storeEntitled || pendingPurchase !== null,
-    })
 
   // Les deux drapeaux MÉMOIRE que ce garde consulte. Ils étaient lus dans
   // l'effet sans figurer dans ses dépendances : quand le guard s'abstenait à
@@ -266,7 +225,6 @@ function AuthGuard() {
       onboardingShown,
       isProfileComplete,
       paywallShown,
-      hardPaywallLocked,
       draftPending,
       preOnbSeen,
       group,
@@ -282,8 +240,8 @@ function AuthGuard() {
         router.replace(ROUTES.ONBOARDING.INDEX)
         break
       case 'paywall':
-        // Le paywall EST la page /offre (UI custom). `fromOnboarding=1` y active
-        // le bouton « Plus tard » skippable + marque paywall_shown au choix.
+        // Le paywall EST la page /offre (UI custom). `fromOnboarding=1` : son
+        // « Plus tard » pose paywall_shown et ouvre l'accueil.
         router.replace({
           pathname: ROUTES.OFFRE.INDEX as any,
           params: { fromOnboarding: '1' },
@@ -307,7 +265,7 @@ function AuthGuard() {
         isAuthenticated,
         profileLoading,
         draftPending,
-        paywallShown: paywallShown && !hardPaywallLocked,
+        paywallShown,
         guardTarget: target,
         group,
       })
@@ -328,7 +286,6 @@ function AuthGuard() {
     onboardingShown,
     isProfileComplete,
     paywallShown,
-    hardPaywallLocked,
     draftPending,
     preOnbSeen,
     pendingNotifRoute,

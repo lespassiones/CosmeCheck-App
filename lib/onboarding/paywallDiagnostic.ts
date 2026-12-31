@@ -1,6 +1,6 @@
 /**
- * « Ton diagnostic » : le bloc qui remplace le tableau Gratuit / Premium dans
- * le hard paywall (12/12/2026), en données pures.
+ * « Ton diagnostic » : le bloc qui ouvre le paywall, au-dessus du tableau
+ * Gratuit / Premium (12/12/2026), en données pures.
  *
  * Il rappelle à la personne SA douleur et SON résultat, puis la solution :
  *   - le produit scanné pendant le parcours, avec son score de compatibilité
@@ -8,13 +8,16 @@
  *   - les euros perdus cette année en produits ratés, posés à côté du prix
  *     de Premium (les deux chiffres en clair, sans conclusion à sa place) ;
  *   - ce qui change pour elle (`PAIN_FIXES` des situations cochées), sinon
- *     ses objectifs ;
- *   - ce que Premium débloque, fonctions réelles de l'app seulement.
+ *     ses objectifs.
  *
- * Règles tenues : chaque chiffre vient de ses réponses ou du magasin (prix)
- * ou de `credit_tiers` (crédits), jamais d'une statistique inventée ; chaque
- * bloc disparaît quand sa donnée manque (consentement refusé, scan sauté,
- * ancien brouillon). Tutoiement, aucun accord de genre, aucun tiret long.
+ * Pas de liste « ce que tu débloques » (retirée le 31/12/2026) : le gratuit a
+ * toutes les fonctions, seul le nombre de crédits change. C'est le tableau qui
+ * le dit, avec les vrais chiffres.
+ *
+ * Règles tenues : chaque chiffre vient de ses réponses ou du magasin (prix),
+ * jamais d'une statistique inventée ; chaque bloc disparaît quand sa donnée
+ * manque (consentement refusé, scan sauté, ancien brouillon). Tutoiement, aucun
+ * accord de genre, aucun tiret long.
  *
  * Testé dans `lib/__tests__/paywallDiagnostic.test.ts`.
  */
@@ -24,8 +27,6 @@ import { labelForScore, toneForScore, type CompatTone } from '../../supabase/fun
 
 /** Espace insécable : « 60 € » et « ≈ 60 » ne se coupent jamais. */
 const NBSP = String.fromCharCode(0xa0)
-
-export type UnlockKey = 'compat' | 'scan' | 'alerts' | 'advisor' | 'routine' | 'compare'
 
 export interface DiagnosticProduct {
   brand: string | null
@@ -59,9 +60,6 @@ export interface PaywallDiagnostic {
   changes: string[]
   /** Vrai si la liste vient des situations cochées (les objectifs restent libres). */
   changesFromPains: boolean
-  unlocks: { key: UnlockKey; title: string; sub: string }[]
-  /** Quota réel de crédits Premium, ou null s'il n'a pas pu être lu. */
-  creditsNote: string | null
 }
 
 export interface DiagnosticInput {
@@ -73,20 +71,9 @@ export interface DiagnosticInput {
   yearlyPrice: string | null
   /** Objectifs déjà mis en forme (pastilles de la promesse), repli de la liste. */
   fallbackGoals: readonly string[]
-  /** Ce qu'elle évite, forme « du parfum » (`RESTRICTION_OPTIONS[].alert`). */
-  avoided: readonly string[]
-  /** Quota Premium lu dans `credit_tiers` et sa période (« par jour »). */
-  premiumCredits: { amount: number; per: string } | null
 }
 
 const MAX_LIST = 3
-const MAX_AVOIDED = 3
-
-/** « a », « a ou b », « a, b ou c ». */
-function joinOr(items: readonly string[]): string {
-  if (items.length <= 1) return items[0] ?? ''
-  return `${items.slice(0, -1).join(', ')} ou ${items[items.length - 1]}`
-}
 
 /**
  * « 2 points à surveiller pour toi ». Sans consentement, les points viennent
@@ -145,35 +132,6 @@ function readMoney(wasted: number | null, input: DiagnosticInput): DiagnosticMon
   return { euros: Math.round(wasted), amount: formatEuros(wasted), caption: 'jetés cette année en produits ratés', premium }
 }
 
-function buildUnlocks(avoided: readonly string[]): PaywallDiagnostic['unlocks'] {
-  const list = avoided.filter((a) => a.trim()).slice(0, MAX_AVOIDED + 1)
-  const alertsSub =
-    list.length > 0 && list.length <= MAX_AVOIDED
-      ? `Je te préviens dès qu'un produit contient ${joinOr(list)}.`
-      : "Je te préviens dès qu'un produit contient ce que tu évites."
-  return [
-    {
-      key: 'compat',
-      title: 'Ton score de compatibilité',
-      sub: 'Sur chaque produit, calculé pour ta peau, tes objectifs et ce que tu évites.',
-    },
-    {
-      key: 'scan',
-      title: 'Scans illimités',
-      sub: "Code-barres, recherche ou liste d'ingrédients : tout ton placard passe au crible.",
-    },
-    { key: 'alerts', title: 'Alertes ingrédients', sub: alertsSub },
-    { key: 'advisor', title: 'Le Beauty Advisor', sub: 'Pose-moi tes questions : je connais ta peau et ta routine.' },
-    { key: 'routine', title: 'Ta routine sans conflit', sub: 'Je repère les associations à éviter entre tes produits.' },
-    { key: 'compare', title: 'Comparaisons', sub: 'Deux produits côte à côte : tu vois lequel te va le mieux.' },
-  ]
-}
-
-function creditsNote(c: DiagnosticInput['premiumCredits']): string | null {
-  if (!c || !Number.isFinite(c.amount) || c.amount <= 0 || !c.per.trim()) return null
-  return `${Math.floor(c.amount)} crédits IA ${c.per.trim()} inclus, partagés entre les fonctions IA (score perso, Beauty Advisor, comparaisons).`
-}
-
 export function buildPaywallDiagnostic(input: DiagnosticInput): PaywallDiagnostic {
   const recap = readPaywallRecap(input.onboarding)
   const fixes = (recap?.fixes ?? []).slice(0, MAX_LIST)
@@ -184,7 +142,5 @@ export function buildPaywallDiagnostic(input: DiagnosticInput): PaywallDiagnosti
     changesTitle: fromPains ? 'CE QUI CHANGE POUR TOI' : 'TES OBJECTIFS',
     changes: fromPains ? fixes : input.fallbackGoals.filter((g) => g.trim()).slice(0, MAX_LIST),
     changesFromPains: fromPains,
-    unlocks: buildUnlocks(input.avoided),
-    creditsNote: creditsNote(input.premiumCredits),
   }
 }

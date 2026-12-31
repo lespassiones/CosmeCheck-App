@@ -1,9 +1,9 @@
 /**
  * Mesure du parcours et du paywall (17/12/2026).
  *
- * Pourquoi : depuis le hard paywall, on ne crée un compte qu'APRÈS avoir payé.
- * Tout ce qui se passe avant était invisible : impossible de savoir si les gens
- * partent pendant les questions, devant le prix, ou sur un paiement refusé.
+ * Pourquoi : le parcours et l'offre passent AVANT le compte. Sans mesure, tout
+ * ça est invisible : impossible de savoir si les gens partent pendant les
+ * questions, devant le prix, ou sur un paiement refusé.
  *
  * Entonnoir à lire dans PostHog :
  *   onboarding_step_viewed (par `step`) → paywall_viewed → checkout_started →
@@ -19,8 +19,11 @@
  */
 import { phCapture, phFlush } from '@/lib/analytics/posthog'
 
-/** Où le paywall est affiché : parcours (sans compte), compte bloqué, reste de l'app. */
-export type PaywallSource = 'onboarding' | 'locked' | 'app'
+/**
+ * Où le paywall est affiché : parcours (sans compte) ou reste de l'app. Les
+ * versions 1.0.8 à 1.0.10 envoyaient aussi `locked` (compte sans sortie).
+ */
+export type PaywallSource = 'onboarding' | 'app'
 type Plan = 'monthly' | 'yearly'
 
 // Une étape compte une fois par lancement : revenir en arrière ne gonfle rien.
@@ -40,7 +43,8 @@ type PaywallEvents = {
   paywall_prices_unavailable: { guest: boolean; storefront: string | null }
   paywall_plan_selected: { plan: Plan }
   paywall_signin_tapped: Record<string, never>
-  paywall_dismissed: Record<string, never>
+  /** « Plus tard », ou retour Android dans le parcours. Rien avant le 31/12/2026 dans le parcours : il n'y avait pas de sortie. */
+  paywall_dismissed: { source: PaywallSource }
   paywall_restored: { found: boolean }
   /** Bouton d'achat appuyé alors que le magasin n'a pas donné de produit. */
   checkout_blocked: { reason: 'prices_unavailable' | 'no_plan'; plan: Plan }

@@ -1,11 +1,13 @@
 /**
- * Paywall du parcours, AVANT le compte (12/12/2026) : on paie, puis on crée
- * son compte. L'achat part sous l'identifiant anonyme de RevenueCat ; il est noté
- * sur l'appareil puis rattaché au compte ouvert ensuite, quel que soit le mode
- * de connexion (`components/paywall/PurchaseLinker.tsx`).
+ * Paywall du parcours, AVANT le compte (12/12/2026). Deux sorties, toutes les
+ * deux vers le compte :
+ *   - on s'abonne : l'achat part sous l'identifiant anonyme de RevenueCat ; il
+ *     est noté sur l'appareil puis rattaché au compte ouvert ensuite, quel que
+ *     soit le mode de connexion (`components/paywall/PurchaseLinker.tsx`) ;
+ *   - « Plus tard » (31/12/2026) : on crée son compte et on utilise l'appli en
+ *     gratuit. L'offre ne se remontre pas après l'inscription.
  *
- * Aucune sortie sans payer. « J'ai déjà un compte » mène à la connexion : un
- * ancien compte y retrouve son accès, un compte neuf retombe sur /offre.
+ * « J'ai déjà un compte » mène à la connexion.
  */
 import { useEffect, useMemo, useRef, type FC } from 'react'
 
@@ -20,18 +22,12 @@ import {
 } from '@/lib/onboarding/buildPreferences'
 import { markPurchaseToLink } from '@/lib/paywall/pendingPurchase'
 
-export const PaywallStep: FC<StepProps & { onPaid: () => void; onSignIn: () => void }> = ({
-  draft,
-  update,
-  firstName,
-  onPaid,
-  onSignIn,
-}) => {
+export const PaywallStep: FC<
+  StepProps & { onPaid: () => void; onLater: () => void; onSignIn: () => void }
+> = ({ draft, firstName, onPaid, onLater, onSignIn }) => {
   const left = useRef(false)
   const paid = () => {
-    if (left.current) return
     left.current = true
-    update({ purchased: true, paywallSeen: true })
     onPaid()
   }
   const checkout = usePaywallCheckout({ guest: true, onPurchased: paid })
@@ -59,6 +55,7 @@ export const PaywallStep: FC<StepProps & { onPaid: () => void; onSignIn: () => v
     <OnboardingPaywall
       checkout={checkout}
       person={person}
+      onLater={onLater}
       onSignIn={() => {
         trackPaywall('paywall_signin_tapped', {})
         onSignIn()

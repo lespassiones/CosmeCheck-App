@@ -84,11 +84,11 @@ export const STEP_ORDER: readonly StepId[] = [
   // Couverture des objectifs par ce produit, puis le paywall : le bouton de
   // cet écran est l'élan vers l'abonnement (demande du 24/10/2026).
   'goalsCoverage',
-  // Engagement et transparence sur l'abonnement, dernier écran avant le compte
-  // (12/12/2026, hard paywall juste après l'inscription).
+  // L'engagement, dernier écran avant l'offre (12/12/2026).
   'commit',
-  // Paywall sans sortie, AVANT le compte (demande de Brian du 12/12/2026) : on
-  // paie, on se connecte, et l'abonnement est rattaché au compte ouvert.
+  // L'offre, AVANT le compte (12/12/2026) : on s'abonne ou on choisit « Plus
+  // tard » (31/12/2026), puis on se connecte. Un abonnement pris ici est
+  // rattaché au compte ouvert.
   'paywall',
 ]
 

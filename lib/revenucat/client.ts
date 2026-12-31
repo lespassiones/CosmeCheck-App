@@ -217,7 +217,7 @@ export async function loginUser(userId: string): Promise<void> {
   try {
     if (!(await ensureConfigured())) return
     const { customerInfo } = await Purchases.logIn(userId)
-    // Hard paywall : l'abonnement est connu dès la connexion, sans attendre le webhook.
+    // L'abonnement est connu dès la connexion, sans attendre le webhook.
     setStoreEntitled(isPremium(customerInfo))
   } catch (err) {
     console.warn('[RevenueCat] login failed:', err)

@@ -66,12 +66,6 @@ export interface AuthRouteInput {
   isProfileComplete: boolean
   paywallShown: boolean
   /**
-   * Hard paywall (12/12/2026) : compte créé après la bascule ET pas abonné.
-   * Voir `lib/paywall/hardPaywall.ts`. Vrai = le paywall est la seule page
-   * accessible une fois le parcours fini ; on ne le traverse pas sans payer.
-   */
-  hardPaywallLocked?: boolean
-  /**
    * Un parcours d'onboarding terminé AVANT le compte attend d'être écrit dans
    * le profil (`lib/onboarding/draft.ts`). Tant qu'il l'est, on ne décide rien.
    */
@@ -95,7 +89,6 @@ export function resolveAuthRoute(input: AuthRouteInput): AuthRouteTarget {
     onboardingShown,
     isProfileComplete,
     paywallShown,
-    hardPaywallLocked = false,
     draftPending,
     preOnbSeen,
     group,
@@ -160,7 +153,7 @@ export function resolveAuthRoute(input: AuthRouteInput): AuthRouteTarget {
   // 5. Sur une page auth/pré-onboarding alors qu'on est connecté → destination.
   if (inAuthGroup || inPreOnboarding) {
     if (needsOnboarding) return 'onboarding'
-    if (!paywallShown || hardPaywallLocked) return 'paywall'
+    if (!paywallShown) return 'paywall'
     return 'home'
   }
 
@@ -172,18 +165,13 @@ export function resolveAuthRoute(input: AuthRouteInput): AuthRouteTarget {
   //    remplir 2 sections en cours de questionnaire éjecterait l'utilisateur.
   if (onboardingShown && inOnboarding) {
     // Si paywall pas vu, aller au paywall sinon home
-    return !paywallShown || hardPaywallLocked ? 'paywall' : 'home'
+    return !paywallShown ? 'paywall' : 'home'
   }
 
-  // 8. Hard paywall : parcours fini, pas abonné, compte récent. Toute page
-  //    autre que /offre (et la bienvenue Premium juste après l'achat) renvoie au
-  //    paywall. Les documents légaux s'ouvrent DANS le paywall (LegalModal).
-  if (hardPaywallLocked && !needsOnboarding && !inOffre && !inPremiumWelcome && !inOnboarding) {
-    return 'paywall'
-  }
-
-  // 9. Paywall pas vu et profil complet → paywall, sauf si on y est déjà ou si
-  //    on est sur l'écran de bienvenue post-achat.
+  // 8. Paywall pas vu et profil complet → paywall, UNE fois, sauf si on y est
+  //    déjà ou si on est sur l'écran de bienvenue post-achat. Il se referme
+  //    toujours par « Plus tard », qui pose `paywall_shown` : personne n'est
+  //    jamais retenu ici (le mur du 12/12 a été retiré le 31/12/2026).
   //
   //    On ne fait PAS l'inverse (éjecter de /offre quand le paywall a été vu) :
   //    /offre est aussi une page ordinaire, ouverte depuis le menu ou le profil

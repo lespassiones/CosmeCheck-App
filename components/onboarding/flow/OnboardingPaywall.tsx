@@ -6,15 +6,14 @@
  * Personnalisé avec le profil qui vient d'être écrit (prénom, peau, soucis,
  * ingrédients évités) et bâti sur la même logique d'achat que /offre
  * (`usePaywallCheckout`). Règles tenues :
- *   - « Plus tard » visible dès l'arrivée pour les comptes d'avant le 12/12/2026.
- *     Hard paywall pour les autres (sans `onLater`) : pas de sortie sans payer,
- *     pas de tableau, déconnexion et suppression du compte en bas ;
- *   - à la place du tableau, le hard paywall montre « Ton diagnostic »
- *     (12/12/2026, `lib/onboarding/paywallDiagnostic`) : SON produit scanné et
- *     son score, les euros perdus cette année posés à côté du prix, ce qui
- *     change pour elle, puis ce que Premium débloque. Chiffres tirés de ses
- *     réponses, du magasin ou de `credit_tiers`, jamais inventés ; chaque bloc
- *     s'efface quand sa donnée manque ;
+ *   - « Plus tard » est TOUJOURS là, lisible dès l'arrivée, pour tout le monde
+ *     (le mur sans sortie du 12/12/2026 a été retiré le 31/12/2026) : il mène au
+ *     compte dans le parcours invité, à l'appli gratuite ailleurs ;
+ *   - « Ton diagnostic » (12/12/2026, `lib/onboarding/paywallDiagnostic`) ouvre
+ *     l'écran : SON produit scanné et son score, les euros perdus cette année
+ *     posés à côté du prix, ce qui change pour elle. Chiffres tirés de ses
+ *     réponses ou du magasin, jamais inventés ; chaque bloc s'efface quand sa
+ *     donnée manque ;
  *   - prix, durée, renouvellement et liens légaux lisibles avant l'achat
  *     (Apple 3.1.2). Formules, bouton et liens sont FIXÉS en bas (visibles sans
  *     défiler) ; le texte complet de renouvellement clôt la zone qui défile ;
@@ -25,8 +24,7 @@
  *     badge « 3 jours gratuits », prix annuel en grand sur la carte (plus le prix
  *     par jour : Apple 3.1.2 veut le montant prélevé plus visible que tout calcul),
  *     bouton « Commencer mes 3 jours gratuits », et dessous « puis 59,99 € par an »
- *     avec le jour du premier paiement. Le mur reste dur : l'essai passe par le
- *     magasin, il n'y a toujours pas d'accès sans abonnement ;
+ *     avec le jour du premier paiement ;
  *   - formules sur le modèle validé par Brian le 10/11/2026 : l'annuel en haut,
  *     présélectionné, badge « Économise XX % », prix ramené à la journée à
  *     droite, montant facturé par an en clair (le montant prélevé reste le
@@ -36,7 +34,8 @@
  *     ne met AUCUNE croix mensongère : aucune fonction n'est réservée à
  *     Premium, la différence est le nombre de crédits IA. Les chiffres sont
  *     lus en direct dans `credit_tiers` (`useCreditTiers`), et une note dit
- *     que les crédits sont partagés entre les fonctions.
+ *     que les crédits sont partagés entre les fonctions. Donc jamais « Premium
+ *     débloque » une fonction que le gratuit a déjà.
  */
 
 import { useEffect, useRef, useState, type FC } from 'react'
@@ -62,7 +61,6 @@ import {
   type DiagnosticMoney,
   type DiagnosticProduct,
   type PaywallDiagnostic,
-  type UnlockKey,
 } from '@/lib/onboarding/paywallDiagnostic'
 import { trackPaywall, type PaywallSource } from '@/lib/analytics/funnel'
 import { getPermissionStatus } from '@/lib/notifications/scheduler'
@@ -76,7 +74,7 @@ import { HapticPressable as Pressable } from '@/components/shared/HapticPressabl
 const LAUREL_L = require('../../../assets/images/onboarding/laurel-left.webp')
 const LAUREL_R = require('../../../assets/images/onboarding/laurel-right.webp')
 const PERLE = require('../../../assets/images/onboarding/perle.webp')
-import { FLOW_MAX_WIDTH, PERLE_AVATAR, PrimaryButton } from '@/components/onboarding/flow/ui'
+import { FLOW_MAX_WIDTH, PrimaryButton } from '@/components/onboarding/flow/ui'
 import { EASE_OUT, RM, fadeUp } from '@/components/onboarding/flow/motion'
 
 /** Fond crème réservé à l'offre Premium (règle du design system). */
@@ -90,7 +88,7 @@ const NIGHT_GRADIENT = ['#120D12', '#2A1520'] as const
 /** Rose éclairci : `rose` pur manque de contraste sur la nuit. */
 const ROSE_ON_NIGHT = '#FB7185'
 const PRIX_INCONNU = '…'
-/** En dessous (en dp), les formules du hard paywall se resserrent. */
+/** En dessous (en dp), les formules du pied fixe se resserrent. */
 const COMPACT_HEIGHT = 740
 /** Espace insécable : « 50 % » ne se coupe jamais. */
 const NBSP = String.fromCharCode(0xa0)
@@ -218,7 +216,7 @@ function describe(c: Cell): string {
   return c.value
 }
 
-// ── Hard paywall : « Ton diagnostic » (12/12/2026) ───────────────────────
+// ── « Ton diagnostic » (12/12/2026) ──────────────────────────────────────
 
 type Tone = NonNullable<DiagnosticProduct['tone']>
 
@@ -228,14 +226,6 @@ const TONE: Record<Tone, { fg: string; bg: string }> = {
   jaune: { fg: colors.rating.jaune.DEFAULT, bg: colors.rating.jaune.bg },
   orange: { fg: colors.rating.orange.DEFAULT, bg: colors.rating.orange.bg },
   rouge: { fg: colors.rating.rouge.DEFAULT, bg: colors.rating.rouge.bg },
-}
-
-const UNLOCK_ICON: Record<Exclude<UnlockKey, 'advisor'>, keyof typeof Ionicons.glyphMap> = {
-  compat: 'pie-chart-outline',
-  scan: 'barcode-outline',
-  alerts: 'shield-checkmark-outline',
-  routine: 'layers-outline',
-  compare: 'git-compare-outline',
 }
 
 const RING = 68
@@ -362,12 +352,9 @@ const SectionTitle: FC<{ children: string }> = ({ children }) => (
   </Text>
 )
 
-/**
- * Remplace le tableau dans le hard paywall : sa douleur et son résultat
- * (produit, euros), puis la solution (ce qui change, ce qui se débloque).
- */
-const HardDiagnostic: FC<{ diag: PaywallDiagnostic }> = ({ diag }) => {
-  const { product, money, changes, unlocks, creditsNote } = diag
+/** Sa douleur et son résultat (produit, euros), puis ce qui change pour elle. */
+const Diagnostic: FC<{ diag: PaywallDiagnostic }> = ({ diag }) => {
+  const { product, money, changes } = diag
   let i = 0
   return (
     <>
@@ -403,33 +390,6 @@ const HardDiagnostic: FC<{ diag: PaywallDiagnostic }> = ({ diag }) => {
           </View>
         </StaggerItem>
       ) : null}
-
-      <StaggerItem index={i++} step={90}>
-        <SectionTitle>CE QUE TU DÉBLOQUES</SectionTitle>
-        <View style={[styles.card, styles.unlockCard]}>
-          {unlocks.map((u, n) => (
-            <View
-              key={u.key}
-              style={[styles.unlockRow, n > 0 && styles.unlockDivider]}
-              accessible
-              accessibilityLabel={`${u.title}. ${u.sub}`}
-            >
-              <View style={styles.unlockIcon}>
-                {u.key === 'advisor' ? (
-                  <Image source={PERLE_AVATAR} style={styles.unlockAvatar} contentFit="cover" />
-                ) : (
-                  <Ionicons name={UNLOCK_ICON[u.key]} size={20} color={colors.rose} />
-                )}
-              </View>
-              <View style={styles.flex}>
-                <Text style={styles.unlockTitle}>{u.title}</Text>
-                <Text style={styles.unlockSub}>{u.sub}</Text>
-              </View>
-            </View>
-          ))}
-          {creditsNote ? <Text style={styles.unlockNote}>{creditsNote}</Text> : null}
-        </View>
-      </StaggerItem>
     </>
   )
 }
@@ -450,14 +410,8 @@ export interface PaywallPerson {
 
 interface Props {
   checkout: ReturnType<typeof usePaywallCheckout>
-  /**
-   * « Plus tard ». ABSENT = hard paywall (12/12/2026, `lib/paywall/hardPaywall`) :
-   * aucune sortie sans payer, pas de tableau Gratuit / Premium (il n'y a pas de
-   * formule gratuite pour ces comptes), et `account` ou `onSignIn` est fourni.
-   */
-  onLater?: () => void
-  /** Hard paywall : déconnexion et suppression du compte (Apple 5.1.1 v). */
-  account?: { onSignOut: () => void; onDelete: () => void }
+  /** « Plus tard ». OBLIGATOIRE : aucun paywall de l'app n'est sans sortie. */
+  onLater: () => void
   /** Paywall du parcours, avant le compte : « J'ai déjà un compte ». */
   onSignIn?: () => void
   /** Réponses du parcours invité ; absent = lire le profil enregistré. */
@@ -466,12 +420,11 @@ interface Props {
   embedded?: boolean
 }
 
-export const OnboardingPaywall: FC<Props> = ({ checkout, onLater, account, onSignIn, person, embedded = false }) => {
-  const hard = !onLater
+export const OnboardingPaywall: FC<Props> = ({ checkout, onLater, onSignIn, person, embedded = false }) => {
   // Petit écran (iPhone SE) : le pied fixe prenait 60 % de la hauteur et cachait
   // « Ton diagnostic ». Formules resserrées, prix et durée restent lisibles.
   const { height: windowHeight } = useWindowDimensions()
-  const compact = hard && windowHeight < COMPACT_HEIGHT
+  const compact = windowHeight < COMPACT_HEIGHT
   const profile = useProfile()
   const firstName = person ? person.firstName : profile.firstName
   // Affiché en tête de titre : « brian » tapé au clavier devient « Brian ».
@@ -512,28 +465,22 @@ export const OnboardingPaywall: FC<Props> = ({ checkout, onLater, account, onSig
     without: withoutLabel(avoided.map((o) => o.short)),
   })
 
-  // Hard paywall : « Ton diagnostic » à la place du tableau. La trace du
-  // parcours (`preferences.onboarding`) n'existe qu'avec un compte ; un prix
-  // indicatif (magasin muet) n'est jamais comparé aux euros perdus.
+  // « Ton diagnostic » au-dessus du tableau. Trace du parcours : le brouillon
+  // d'un invité, sinon `preferences.onboarding`. Un prix indicatif (magasin
+  // muet) n'est jamais comparé aux euros perdus.
   const prefs = profile.profile?.preferences as unknown as Record<string, unknown> | null | undefined
-  const diag = hard
-    ? buildPaywallDiagnostic({
-        onboarding: person ? person.onboarding : prefs?.onboarding,
-        yearlyPerDay: isFallbackPrice ? null : labels.yearlyPerDay,
-        yearlyPrice: isFallbackPrice ? null : labels.yearlyPrice,
-        fallbackGoals: promise.pills,
-        avoided: avoided.map((o) => o.alert),
-        premiumCredits: tiers?.premium
-          ? { amount: tiers.premium.amount, per: periodLabel(tiers.premium.period) }
-          : null,
-      })
-    : null
+  const diag = buildPaywallDiagnostic({
+    onboarding: person ? person.onboarding : prefs?.onboarding,
+    yearlyPerDay: isFallbackPrice ? null : labels.yearlyPerDay,
+    yearlyPrice: isFallbackPrice ? null : labels.yearlyPrice,
+    fallbackGoals: promise.pills,
+  })
   // Objectifs déjà repris dans le diagnostic (aucune situation cochée) : pas en double plus bas.
-  const pillsShownAbove = !!diag && !diag.changesFromPains && diag.changes.length > 0
+  const pillsShownAbove = !diag.changesFromPains && diag.changes.length > 0
 
   // « Vu » = resté affiché une seconde : sur /offre, l'offre peut apparaître un
   // instant avant que le profil d'un abonné soit lu.
-  const source: PaywallSource = onSignIn ? 'onboarding' : account ? 'locked' : 'app'
+  const source: PaywallSource = onSignIn ? 'onboarding' : 'app'
   const seen = useRef<{ source: PaywallSource; trial: boolean | null }>({ source, trial: null })
   seen.current = { source, trial: isLoadingPrices ? null : labels.yearlyTrial !== null }
   useEffect(() => {
@@ -551,6 +498,16 @@ export const OnboardingPaywall: FC<Props> = ({ checkout, onLater, account, onSig
     await handlePurchase()
   }
 
+  // Deux appuis rapprochés refermeraient aussi l'écran du dessous.
+  const leftAt = useRef(0)
+  const later = () => {
+    const now = Date.now()
+    if (now - leftAt.current < 800) return
+    leftAt.current = now
+    trackPaywall('paywall_dismissed', { source })
+    onLater()
+  }
+
   const yearlyPrice = labels.yearlyPrice ?? PRIX_INCONNU
   const monthlyPrice = labels.monthlyPrice ?? PRIX_INCONNU
   // Essai seulement si le magasin l'accorde à cette personne, pour cette formule.
@@ -561,39 +518,22 @@ export const OnboardingPaywall: FC<Props> = ({ checkout, onLater, account, onSig
     <SafeAreaView style={styles.safe} edges={[]}>
       <StatusBar style="light" />
       {/* « Plus tard » reste fixe (Apple 3.1.1) ; l'en-tête sombre défile dessous. */}
-      {onLater ? (
-        <View style={[styles.topBar, { paddingTop: (embedded ? 0 : insets.top) + 6 }]}>
-          <Pressable
-            onPress={() => {
-              trackPaywall('paywall_dismissed', {})
-              onLater()
-            }}
-            haptic="secondary"
-            hitSlop={12}
-            accessibilityRole="button"
-            accessibilityLabel="Plus tard"
-          >
-            <Text style={styles.later}>Plus tard</Text>
-          </Pressable>
-        </View>
-      ) : null}
-      {/* Sans « Plus tard », le contenu passait sous l'heure et la batterie
-          (icônes blanches sur crème) : bandeau nuit fixe, invisible au repos. */}
-      {hard && !embedded ? (
-        <View style={[styles.statusStrip, { height: insets.top }]} pointerEvents="none" />
-      ) : null}
+      <View style={[styles.topBar, { paddingTop: (embedded ? 0 : insets.top) + 6 }]}>
+        <Pressable
+          onPress={later}
+          haptic="secondary"
+          hitSlop={12}
+          accessibilityRole="button"
+          accessibilityLabel="Plus tard"
+        >
+          <Text style={styles.later}>Plus tard</Text>
+        </Pressable>
+      </View>
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         {/* Nuit prolongée au-dessus : le rebond iOS ne découvre jamais de crème. */}
         <View style={styles.overscroll} pointerEvents="none" />
         {/* En-tête sombre (03/11/2026) : Perle et la promesse. */}
-        {/* Sans « Plus tard » (hard paywall), rien ne réserve la zone sûre du
-            haut : l'en-tête la prend lui-même, sinon Perle passe sous l'encoche. */}
-        <LinearGradient
-          colors={NIGHT_GRADIENT}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 0, y: 1 }}
-          style={[styles.hero, !onLater && { paddingTop: (embedded ? 0 : insets.top) + 18 }]}
-        >
+        <LinearGradient colors={NIGHT_GRADIENT} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={styles.hero}>
           <View style={styles.column}>
             {/* Perle à gauche, la promesse à droite, sur la même ligne. */}
             <Animated.View entering={fadeUp(0)} style={styles.heroHead}>
@@ -614,21 +554,15 @@ export const OnboardingPaywall: FC<Props> = ({ checkout, onLater, account, onSig
         </LinearGradient>
 
         <View style={[styles.column, styles.body]}>
-          {/* Hard paywall : pas de colonne « Gratuit », ces comptes n'ont pas de
-              formule gratuite. Le diagnostic personnel prend sa place. */}
-          {diag ? (
-            <HardDiagnostic diag={diag} />
-          ) : (
-            <>
-              <StaggerItem index={0}>
-                <ComparisonTable rows={rows} />
-              </StaggerItem>
-              {note ? <Text style={styles.note}>{note}</Text> : null}
-            </>
-          )}
+          <Diagnostic diag={diag} />
+          <StaggerItem index={2} step={90}>
+            <SectionTitle>LA DIFFÉRENCE</SectionTitle>
+            <ComparisonTable rows={rows} />
+          </StaggerItem>
+          {note ? <Text style={styles.note}>{note}</Text> : null}
           {trial ? <TrialTimeline trial={trial} canNotify={canNotify} /> : null}
-          {/* Preuve juste sous le tableau (ou le diagnostic). */}
-          <View style={[styles.proof, diag && styles.proofAfterDiag]}>
+          {/* Preuve juste sous le tableau. */}
+          <View style={styles.proof}>
             <Image source={LAUREL_L} style={styles.laurel} contentFit="contain" />
             <View style={styles.proofCol}>
               <Text style={styles.proofNum} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
@@ -750,17 +684,6 @@ export const OnboardingPaywall: FC<Props> = ({ checkout, onLater, account, onSig
               </Text>
             </Text>
           ) : null}
-          {account ? (
-            <Text style={styles.links} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
-              <Text style={styles.link} onPress={account.onSignOut} accessibilityRole="button">
-                Se déconnecter
-              </Text>
-              <Text style={styles.dot}>{'   ·   '}</Text>
-              <Text style={styles.link} onPress={account.onDelete} accessibilityRole="button">
-                Supprimer mon compte
-              </Text>
-            </Text>
-          ) : null}
         </View>
       </View>
       <LegalModal doc={legalDoc} onClose={() => setLegalDoc(null)} />
@@ -869,7 +792,7 @@ const TrialTimeline: FC<{ trial: TrialOffer; canNotify: boolean }> = ({ trial, c
   <View>
     <SectionTitle>COMMENT MARCHE TON ESSAI</SectionTitle>
     <View style={styles.card}>
-      <TimelineStep icon="lock-open" strong title="Aujourd'hui" text="Tu débloques tout, sans rien payer." />
+      <TimelineStep icon="lock-open" strong title="Aujourd'hui" text="Premium commence, sans rien payer." />
       {canNotify && trial.reminder ? (
         <TimelineStep icon="notifications" title={`Le ${nb(trial.reminder)}`} text="On te rappelle que l'essai se termine." />
       ) : null}
@@ -948,10 +871,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 22,
     backgroundColor: NIGHT_GRADIENT[0],
   },
-  // Discret à la demande (03/11/2026) mais PAS en dessous de 0,25 : Apple 3.1.1
-  // veut une sortie visible, un « Plus tard » invisible fait refuser la review.
-  later: { fontFamily: fontFamilies.medium, fontSize: 16, color: 'rgba(255,255,255,0.25)', paddingVertical: 6 },
-  statusStrip: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 5, backgroundColor: NIGHT_GRADIENT[0] },
+  // Lisible (31/12/2026) : contraste 12:1 sur la nuit. Il était à 0,25, presque
+  // invisible ; Apple 3.1.1 veut une vraie sortie, et on ne cache rien.
+  later: { fontFamily: fontFamilies.semiBold, fontSize: 16, color: 'rgba(255,255,255,0.8)', paddingVertical: 6 },
   scroll: { paddingBottom: 28 },
   column: { width: '100%', maxWidth: FLOW_MAX_WIDTH, alignSelf: 'center' },
   overscroll: {
@@ -1006,7 +928,6 @@ const styles = StyleSheet.create({
   body: { paddingHorizontal: 20 },
 
   table: {
-    marginTop: 18,
     backgroundColor: colors.surface,
     borderRadius: 20,
     borderWidth: 1,
@@ -1064,8 +985,7 @@ const styles = StyleSheet.create({
     marginTop: 10,
     paddingHorizontal: 8,
   },
-  proof: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, marginTop: 16 },
-  proofAfterDiag: { marginTop: 26 },
+  proof: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, marginTop: 26 },
   laurel: { width: 20, height: 46 },
   proofCol: { alignItems: 'center' },
   proofNum: { fontFamily: fontFamilies.bold, fontSize: 24, color: colors.ink },
@@ -1163,7 +1083,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: 12,
   },
-  // ── « Ton diagnostic » (hard paywall) ──
+  // ── « Ton diagnostic » ──
   sectionTitle: {
     fontFamily: fontFamilies.semiBold,
     fontSize: 12.5,
@@ -1241,32 +1161,6 @@ const styles = StyleSheet.create({
   },
   changeHead: { fontFamily: fontFamilies.semiBold, fontSize: 15.5, lineHeight: 21, color: colors.ink },
   changeTail: { fontFamily: fontFamilies.regular, fontSize: 14, lineHeight: 19, color: colors.inkMuted, marginTop: 1 },
-  unlockCard: { paddingVertical: 6 },
-  unlockRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11 },
-  unlockDivider: { borderTopWidth: 1, borderTopColor: colors.gray100 },
-  unlockIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.roseSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-  },
-  unlockAvatar: { width: 40, height: 40 },
-  unlockTitle: { fontFamily: fontFamilies.semiBold, fontSize: 15, lineHeight: 20, color: colors.ink },
-  unlockSub: { fontFamily: fontFamilies.regular, fontSize: 13, lineHeight: 18, color: colors.inkMuted, marginTop: 1 },
-  unlockNote: {
-    fontFamily: fontFamilies.regular,
-    fontSize: 12.5,
-    lineHeight: 17,
-    color: colors.inkMuted,
-    marginTop: 4,
-    marginBottom: 8,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: colors.gray100,
-  },
 
   links: { textAlign: 'center', marginTop: 8, fontFamily: fontFamilies.regular, fontSize: 12.5, lineHeight: 18 },
   link: { fontFamily: fontFamilies.regular, fontSize: 12.5, color: 'rgba(255,255,255,0.6)', textDecorationLine: 'underline' },

@@ -3,7 +3,7 @@
  * `cosme_check.credit_tiers` (lecture publique, aucune écriture).
  *
  * Le tableau comparatif du paywall s'en sert pour afficher les VRAIS chiffres
- * (5 par jour en gratuit, 50 par jour en Premium le 28/09/2026) au lieu d'un
+ * (le 31/12/2026 : 5 par semaine en gratuit, 50 par jour en Premium) au lieu d'un
  * nombre écrit en dur qui dérive dès que l'admin change le réglage (l'ancienne
  * page /offre annonçait « 100 crédits/mois » ; retirée le 28/09/2026, /offre
  * rend désormais ce même paywall).

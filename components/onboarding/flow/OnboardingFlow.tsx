@@ -11,7 +11,8 @@
  *   - la liste des écrans visibles est recalculée à chaque pas
  *     (`visibleSteps`), car elle dépend des réponses (consentement refusé,
  *     produit scanné ou non) ;
- *   - un invité paie AVANT le compte (étape `paywall`, sans sortie) ;
+ *   - un invité voit l'offre AVANT le compte (étape `paywall`) : il s'abonne ou
+ *     choisit « Plus tard », et arrive au compte dans les deux cas ;
  *   - en fin de parcours invité, on marque le parcours comme terminé et on
  *     ouvre l'écran de compte ; l'écriture dans le profil se fera à
  *     l'inscription (`OnboardingDraftFlusher`) ;
@@ -38,7 +39,7 @@ import { ROUTES } from '@/constants/routes'
 import { useAndroidBack } from '@/hooks/useAndroidBack'
 import { useAuth } from '@/hooks/useAuth'
 import { useProfile } from '@/hooks/useProfile'
-import { trackOnboardingStep } from '@/lib/analytics/funnel'
+import { trackOnboardingStep, trackPaywall } from '@/lib/analytics/funnel'
 import { askAdsConsentOnce } from '@/lib/ads/metaAds'
 import { getPendingPurchase, loadPendingPurchase } from '@/lib/paywall/pendingPurchase'
 import { hasSeenPreOnboardingThisLaunch, markPreOnboardingDone } from '@/lib/storage/preOnboarding'
@@ -50,6 +51,7 @@ import {
   saveDraft,
   type OnboardingDraft,
 } from '@/lib/onboarding/draft'
+import { guestResume } from '@/lib/onboarding/resume'
 import {
   NO_CHROME,
   STEP_ORDER,
@@ -167,19 +169,16 @@ export const OnboardingFlow: FC<{ mode: FlowMode }> = ({ mode }) => {
       await loadPendingPurchase()
       let loaded = (await loadDraft()) ?? emptyDraft()
       if (!alive) return
-      const paid = Boolean(loaded.purchased || getPendingPurchase())
-      const atEnd = loaded.completed || loaded.step === 'paywall'
-      if (mode === 'guest' && atEnd) {
-        // Payé, ou déjà parti se connecter pendant CE lancement (le retour de
-        // Google repasse par ici) : on reprend au compte.
-        if (paid || (loaded.completed && hasSeenPreOnboardingThisLaunch())) {
+      if (mode === 'guest') {
+        const paid = Boolean(loaded.purchased || getPendingPurchase())
+        const where = guestResume(loaded, { paid, seenThisLaunch: hasSeenPreOnboardingThisLaunch() })
+        if (where === 'account') {
           saveDraft({ ...loaded, completed: true, purchased: paid })
           markPreOnboardingDone()
           router.replace(ROUTES.AUTH.WELCOME)
           return
         }
-        // Parcours fini mais pas payé : on reprend au paywall.
-        loaded = { ...loaded, step: 'paywall' }
+        if (where === 'paywall') loaded = { ...loaded, step: 'paywall' }
       }
       let d = { ...loaded, completed: false }
       if (mode === 'member' && !d.consent) {
@@ -224,6 +223,19 @@ export const OnboardingFlow: FC<{ mode: FlowMode }> = ({ mode }) => {
     }
   }, [mode, knownName, user?.id, queryClient])
 
+  // Sortie du paywall, une seule fois : payé, « Plus tard » ou retour Android.
+  // Même suite pour tous, l'écran de compte.
+  const paywallLeft = useRef(false)
+  const leavePaywall = useCallback(
+    (patch: Partial<OnboardingDraft>) => {
+      if (paywallLeft.current) return
+      paywallLeft.current = true
+      update({ ...patch, paywallSeen: true })
+      void finish()
+    },
+    [update, finish],
+  )
+
   // Deux appuis rapprochés sur « Continuer » avançaient de DEUX étapes (prénom
   // ou question obligatoire sautés) : une avance au plus par 400 ms.
   const lastAdvanceAt = useRef(0)
@@ -247,14 +259,18 @@ export const OnboardingFlow: FC<{ mode: FlowMode }> = ({ mode }) => {
     if (!current) return false
     // Montage et score ne se rejouent pas en arrière.
     if (current === 'montage' || current === 'compat' || current === 'goalsCoverage' || current === 'commit') return true
-    // Paywall : le retour Android quitte l'app, il ne contourne rien.
-    if (current === 'paywall') return false
+    // Paywall : le retour Android vaut « Plus tard », comme sur /offre.
+    if (current === 'paywall') {
+      if (!paywallLeft.current) trackPaywall('paywall_dismissed', { source: 'onboarding' })
+      leavePaywall({})
+      return true
+    }
     const steps = visibleSteps(contextFor(draftRef.current))
     const target = previousStep(current, steps)
     if (!target) return false
     goTo(target, 'back')
     return true
-  }, [contextFor, goTo])
+  }, [contextFor, goTo, leavePaywall])
 
   // Geste / bouton retour Android : écran précédent, sinon comportement normal.
   // Seulement quand le parcours est affiché (useAndroidBack suit le focus) :
@@ -293,7 +309,8 @@ export const OnboardingFlow: FC<{ mode: FlowMode }> = ({ mode }) => {
     return (
       <PaywallStep
         {...props}
-        onPaid={() => void finish()}
+        onPaid={() => leavePaywall({ purchased: true })}
+        onLater={() => leavePaywall({})}
         onSignIn={() => {
           const done = { ...draftRef.current, completed: true }
           draftRef.current = done
