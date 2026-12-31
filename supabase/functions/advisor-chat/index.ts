@@ -303,7 +303,7 @@ Deno.serve(async (req: Request) => {
   if (!credit.ok) {
     return jsonResponse(
       {
-        error: "Tu as utilisé tous tes crédits du jour. Reviens demain ou passe en Premium pour en avoir plus.",
+        error: "Tu as utilisé tous tes crédits pour le moment. Premium t'en donne chaque jour.",
         code: "no_credits",
         credits: credit,
       },

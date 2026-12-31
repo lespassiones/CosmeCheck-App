@@ -43,7 +43,8 @@ import {
 const V = ONBOARDING_GOALS_VERSION;
 /** Les notes produit ne dépendent pas de la consigne des suggestions : version à part. */
 const RATE_V = 1;
-const AI_TIMEOUT_MS = 20_000;
+/** L'app attend 25 s : passé 10 s sans réponse de ChatGPT (5,7 s au pire), Claude répond. */
+const AI_TIMEOUT_MS = 10_000;
 const RATE_MAX = 30;
 const RATE_WINDOW_SEC = 600;
 
@@ -55,7 +56,7 @@ function clientIp(headers: Headers): string {
 
 /** `personnel` : false pour les notes d'un produit, qui ne disent rien de la personne. */
 async function callJson(system: string, user: string, personnel: boolean, auRelais: () => void): Promise<string | null> {
-  const r = await iaAvecRelais({ feature: "goals_coverage", personnel }).chat.completions.create(
+  const r = await iaAvecRelais({ feature: "goals_coverage", personnel, delaiMs: AI_TIMEOUT_MS }).chat.completions.create(
     {
       model: "gpt-5.4-mini",
       reasoning_effort: "low",
@@ -65,7 +66,7 @@ async function callJson(system: string, user: string, personnel: boolean, auRela
         { role: "user", content: user },
       ],
     } as never,
-    { timeout: AI_TIMEOUT_MS, maxRetries: 1 },
+    { maxRetries: 1 },
   );
   if (r.relais) auRelais();
   return r.choices?.[0]?.message?.content ?? null;

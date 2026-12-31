@@ -397,7 +397,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   if (remainingNow < COST) {
     return jsonResponse(
       {
-        error: "Tu as utilisé tous tes crédits du jour.",
+        error: "Tu as utilisé tous tes crédits pour le moment.",
         code: "no_credits",
         credits: { used: bal.used ?? 0, limit: bal.limit ?? 0, remaining: remainingNow },
       },

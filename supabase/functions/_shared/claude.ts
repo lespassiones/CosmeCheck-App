@@ -8,6 +8,7 @@
  * Réglages (secrets Supabase) :
  *   - ANTHROPIC_API_KEY       sans elle, aucun relais : tout marche comme avant ;
  *   - CLAUDE_MODELE           défaut claude-sonnet-5-5 ;
+ *   - CLAUDE_EFFORT           défaut medium (low, medium ou high) ;
  *   - CLAUDE_PLAFOND_JOUR_USD défaut 3 (jour UTC, appli et site ensemble) ;
  *     au-delà, on passe directement à Mistral.
  * Réglage en base : cosme_check.app_config.ia_secours_personnel. À false, les
@@ -44,6 +45,11 @@ export type Demande = {
 const variable = (nom: string) => Deno.env.get(nom)?.trim() || "";
 export const claudePret = () => Boolean(variable("ANTHROPIC_API_KEY"));
 const modele = () => variable("CLAUDE_MODELE") || "claude-sonnet-5-5";
+/** Mesuré le 31/12/2026 dans chaque fonction : medium répond aussi vite que low, l'appli attend toujours bien assez. */
+const effort = () => {
+  const choix = variable("CLAUDE_EFFORT");
+  return choix === "low" || choix === "high" ? choix : "medium";
+};
 const plafondJour = () => {
   const n = Number(variable("CLAUDE_PLAFOND_JOUR_USD") || "3");
   return Number.isFinite(n) && n >= 0 ? n : 3;
@@ -122,7 +128,7 @@ let openaiFermeJusqua = 0;
 let claudeFermeJusqua = 0;
 
 /** Crédit OpenAI vide ou clé refusée : on n'insiste pas pendant 5 minutes. */
-export const noterOpenAIFerme = () => { openaiFermeJusqua = Date.now() + REPIT_MS; };
+export const noterOpenAIFerme = (ms = REPIT_MS) => { openaiFermeJusqua = Date.now() + ms; };
 export const openaiFerme = () => Date.now() < openaiFermeJusqua;
 export const oublierFermetures = () => { openaiFermeJusqua = 0; claudeFermeJusqua = 0; };
 
@@ -233,7 +239,7 @@ export function versClaude(
     max_tokens: Math.max(JETONS_MIN, 3 * (args.max_completion_tokens ?? args.max_tokens ?? 0)),
     messages,
     output_config: {
-      effort: "low",
+      effort: effort(),
       ...(schema ? { format: { type: "json_schema" as const, schema: schemaClaude(schema) } } : {}),
     },
     ...(systeme.some((s) => s.trim()) ? { system: systeme.join("\n\n") } : {}),
@@ -422,7 +428,7 @@ export async function chercherAvecClaude(
         model: modele(),
         ...COMMUN,
         max_tokens: Math.max(JETONS_MIN, 3 * (d.jetonsMax ?? 0)),
-        output_config: { effort: "low" },
+        output_config: { effort: effort() },
         system: systeme,
         messages: conversation,
         tools: [{ type: "web_search_20260318", name: "web_search", max_uses: RECHERCHES_MAX, allowed_callers: ["direct"] }],

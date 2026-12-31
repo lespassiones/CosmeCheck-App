@@ -32,6 +32,8 @@ import type { ProductCategory } from "./engine.ts";
 import type { ColorRating } from "./score.ts";
 
 const MISTRAL_MODEL = "ministral-14b-latest";
+/** L'app n'attend que 20 s pour toute l'analyse : une étape ne garde pas ChatGPT plus de 6 s (3,3 s au pire). */
+const ETAPE_MS = 6_000;
 
 // ─── parseInciWithAI ────────────────────────────────────────────────────────
 export type ParseInciResult = { ingredients: string[]; provider: "mistral" | "openai" | "cache" };
@@ -77,55 +79,51 @@ export async function parseInciWithAI(
   const cached = await getCached<string[]>(key);
   if (cached && cached.length > 0) return { ingredients: cached, provider: "cache" };
 
-  // 1) Mistral primaire (gratuit)
-  if (hasMistral()) {
-    const t0 = Date.now();
-    try {
-      const content = await mistralChat({
-        model: MISTRAL_MODEL,
-        temperature: 0,
-        responseFormat: { type: "json_object" },
-        messages: [
-          { role: "system", content: PARSE_SYSTEM },
-          { role: "user", content: parseUserPrompt(text) },
-        ],
-      });
-      const ingredients = parseIngredientsJson(content || "{}");
-      logAI({ feature: "parse_inci", provider: "mistral", status: "success", duration_ms: Date.now() - t0, user_id: userId ?? null });
-      if (ingredients.length > 0) {
-        void setCached(key, ingredients);
-        return { ingredients, provider: "mistral" };
-      }
-    } catch {
-      logAI({ feature: "parse_inci", provider: "mistral", status: "fallback", duration_ms: Date.now() - t0, user_id: userId ?? null });
-    }
+  if (!hasOpenAI() && !hasMistral()) return null;
+  const messages = [
+    { role: "system" as const, content: PARSE_SYSTEM },
+    { role: "user" as const, content: parseUserPrompt(text) },
+  ];
+  // Une liste vide vaut un échec : le fournisseur suivant essaie.
+  const lire = (content: string | null | undefined): string[] => {
+    const ingredients = parseIngredientsJson(content || "{}");
+    if (ingredients.length === 0) throw new Error("liste vide");
+    return ingredients;
+  };
+  try {
+    const value = await callWithFallback<ParseInciResult>({
+      feature: "parse_inci",
+      userId,
+      personnel: false,
+      primary: async (ia) => {
+        if (!hasOpenAI()) throw new Error("openai disabled");
+        const r = await ia.chat.completions.create({
+          model: AI_MODEL,
+          temperature: 0,
+          response_format: { type: "json_object" },
+          messages,
+        });
+        return {
+          value: { ingredients: lire(r.choices?.[0]?.message?.content), provider: "openai" },
+          tokensIn: r.usage?.prompt_tokens,
+          tokensOut: r.usage?.completion_tokens,
+        };
+      },
+      fallback: async () => {
+        const content = await mistralChat({
+          model: MISTRAL_MODEL,
+          temperature: 0,
+          responseFormat: { type: "json_object" },
+          messages,
+        });
+        return { value: { ingredients: lire(content), provider: "mistral" }, provider: "mistral" };
+      },
+    });
+    void setCached(key, value.ingredients);
+    return value;
+  } catch {
+    return null;
   }
-
-  // 2) OpenAI fallback
-  if (hasOpenAI()) {
-    const t0 = Date.now();
-    try {
-      const r = await iaAvecRelais({ feature: "parse_inci", personnel: false, userId }).chat.completions.create({
-        model: AI_MODEL,
-        temperature: 0,
-        response_format: { type: "json_object" },
-        messages: [
-          { role: "system", content: PARSE_SYSTEM },
-          { role: "user", content: parseUserPrompt(text) },
-        ],
-      });
-      const ingredients = parseIngredientsJson(r.choices?.[0]?.message?.content ?? "{}");
-      if (!r.relais) logAI({ feature: "parse_inci", provider: "openai", status: "success", model: AI_MODEL, duration_ms: Date.now() - t0, user_id: userId ?? null });
-      if (ingredients.length > 0) {
-        void setCached(key, ingredients);
-        return { ingredients, provider: "openai" };
-      }
-    } catch {
-      logAI({ feature: "parse_inci", provider: "openai", status: "error", model: AI_MODEL, duration_ms: Date.now() - t0, user_id: userId ?? null });
-    }
-  }
-
-  return null;
 }
 
 // ─── validateInciInput ──────────────────────────────────────────────────────
@@ -167,7 +165,7 @@ export async function validateInciInput(text: string, userId?: string | null): P
 
   const t0 = Date.now();
   try {
-    const r = await iaAvecRelais({ feature: "validate", personnel: false, userId }).chat.completions.create({
+    const r = await iaAvecRelais({ feature: "validate", personnel: false, userId, delaiMs: ETAPE_MS }).chat.completions.create({
       model: AI_MODEL,
       temperature: 0,
       response_format: { type: "json_object" },
@@ -210,7 +208,7 @@ ${text}
 """`;
 
   try {
-    const r = await iaAvecRelais({ feature: "parse_inci", personnel: false }).chat.completions.create({
+    const r = await iaAvecRelais({ feature: "parse_inci", personnel: false, delaiMs: 10_000 }).chat.completions.create({
       model: AI_MODEL,
       temperature: 0,
       max_tokens: 2000,
@@ -257,7 +255,7 @@ export async function correctTypo(
 
   const t0 = Date.now();
   try {
-    const r = await iaAvecRelais({ feature: "typo", personnel: false, userId }).chat.completions.create({
+    const r = await iaAvecRelais({ feature: "typo", personnel: false, userId, delaiMs: ETAPE_MS }).chat.completions.create({
       model: AI_MODEL,
       temperature: 0,
       response_format: { type: "json_object" },
@@ -324,7 +322,7 @@ export async function categorizeProduct(
 
   const t0 = Date.now();
   try {
-    const r = await iaAvecRelais({ feature: "categorize", personnel: false, userId }).chat.completions.create({
+    const r = await iaAvecRelais({ feature: "categorize", personnel: false, userId, delaiMs: ETAPE_MS }).chat.completions.create({
       model: AI_MODEL,
       temperature: 0,
       response_format: { type: "json_object" },
@@ -395,7 +393,7 @@ export async function classifyPreciseCategory(
 
   const t0 = Date.now();
   try {
-    const r = await iaAvecRelais({ feature: "categorize", personnel: false, userId }).chat.completions.create({
+    const r = await iaAvecRelais({ feature: "categorize", personnel: false, userId, delaiMs: ETAPE_MS }).chat.completions.create({
       model: AI_MODEL,
       temperature: 0,
       response_format: { type: "json_object" },

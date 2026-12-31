@@ -177,7 +177,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   if (!consume.ok) {
     return jsonResponse(
       {
-        error: "Tu as utilisé tous tes crédits du jour. Reviens demain.",
+        error: "Tu as utilisé tous tes crédits pour le moment.",
         credits: { used: consume.used ?? 0, limit: consume.limit ?? 100, remaining: 0 },
       },
       { status: 429 },

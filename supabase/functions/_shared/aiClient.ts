@@ -82,6 +82,10 @@ export type ClientIA = {
 
 /** Temps minimum laissé à Claude : plus lent que gpt-6-luna, il vaut mieux que rien. */
 const CLAUDE_DELAI_MIN_MS = 25_000;
+/** OpenAI muet : au-delà, Claude répond. Le plus lent vu en 30 jours : 12,8 s. */
+const OPENAI_DELAI_MAX_MS = 20_000;
+/** OpenAI vient de faire attendre pour rien : les appels qui suivent ne l'attendent plus. */
+const REPIT_MUET_MS = 60_000;
 
 class DelaiDepasse extends Error {}
 
@@ -113,6 +117,7 @@ export function panneOpenAI(err: unknown): "compte" | "panne" | null {
 async function claudePrend(err: unknown, d: Demande): Promise<boolean> {
   const panne = panneOpenAI(err);
   if (panne === "compte") noterOpenAIFerme();
+  else if (err instanceof DelaiDepasse) noterOpenAIFerme(REPIT_MUET_MS);
   return panne !== null && await claudePeut(d);
 }
 
@@ -170,7 +175,7 @@ const clientClaude = (d: Demande): ClientIA => ({
 /**
  * Remplace `openai()` dans un appel direct : même demande, même réponse. Si
  * OpenAI est hors service, Claude répond (`relais: true` sur la réponse, déjà
- * notée au journal). `delaiMs` borne OpenAI, comme le Promise.race d'avant.
+ * notée au journal). `delaiMs` borne OpenAI (20 s sans rien dire).
  * `personnel` : false seulement si rien dans la demande ne vient de la personne.
  */
 export function iaAvecRelais(d: Omit<Demande, "delaiMs"> & { delaiMs?: number }): ClientIA {
@@ -179,7 +184,7 @@ export function iaAvecRelais(d: Omit<Demande, "delaiMs"> & { delaiMs?: number })
     let echec: unknown;
     if (!(openaiFerme() && await claudePeut(demande))) {
       try {
-        return await avecDelai(clientOpenAI.chat.completions.create(args, options), d.delaiMs, "AI timeout");
+        return await avecDelai(clientOpenAI.chat.completions.create(args, options), d.delaiMs ?? OPENAI_DELAI_MAX_MS, "AI timeout");
       } catch (err) {
         if (!(await claudePrend(err, demande))) throw err;
         echec = err;

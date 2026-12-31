@@ -10,7 +10,7 @@ type Ligne = { feature: string; provider: string; status: string; model: string 
 type Demande = Record<string, unknown> & { messages: Array<{ role: string; content: Array<Record<string, unknown>> }> };
 
 const monde = {
-  openai: "ok" as "ok" | "credit" | "cle" | "panne" | "refus",
+  openai: "ok" as "ok" | "credit" | "cle" | "panne" | "refus" | "muet",
   claude: "ok" as "ok" | "panne" | "tronque" | "sans-credit",
   reponse: '{"role":"hydrate"}' as string | unknown[],
   personnel: true as boolean | "erreur",
@@ -63,6 +63,7 @@ globalThis.fetch = async (entree: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(req.url);
   if (url.host === "api.openai.com") {
     monde.appels.push("openai");
+    if (monde.openai === "muet") return await new Promise<Response>(() => {});
     if (monde.openai === "credit") return rendre(CREDIT_VIDE, 429);
     if (monde.openai === "cle") return rendre({ error: { message: "Incorrect API key provided", type: "invalid_request_error", param: null, code: "invalid_api_key" } }, 401);
     if (monde.openai === "panne") return rendre({ error: { message: "The server had an error", type: "server_error" } }, 500);
@@ -151,7 +152,7 @@ essai("crédit vide : Claude répond à la même forme, une seule ligne au journ
   assertEquals([l.feature, l.provider, l.status, l.model, l.tokens_in, l.tokens_out], ["explain", "anthropic", "fallback", "claude-sonnet-5-5", 1000, 200]);
   const d = monde.demandes[0];
   for (const interdit of ["temperature", "top_p", "tool_choice", "thinking"]) assert(!(interdit in d), interdit);
-  assertEquals([d.model, d.max_tokens, d.output_config, d.fallbacks], ["claude-sonnet-5-5", 8000, { effort: "low" }, "default"]);
+  assertEquals([d.model, d.max_tokens, d.output_config, d.fallbacks], ["claude-sonnet-5-5", 8000, { effort: "medium" }, "default"]);
   monde.appels = [];
   assertEquals(await demander(), "hydrate");
   assertEquals(monde.appels, ["claude"]);
@@ -167,6 +168,31 @@ essai("panne après les reprises : Claude répond, et ChatGPT est redemandé au 
   assertEquals(await demander(), "hydrate");
   assertEquals(monde.appels, ["openai", "openai", "openai", "claude"]);
   assert(!c.openaiFerme());
+});
+
+essai("ChatGPT muet : passé le délai Claude répond, et l'appel suivant n'attend plus", { openai: "muet" }, async () => {
+  const direct = () =>
+    ia.iaAvecRelais({ feature: "typo", personnel: false, delaiMs: 50 }).chat.completions.create({ model: "gpt-6-luna", messages: [{ role: "user", content: "x" }] });
+  assertEquals((await direct()).relais, true);
+  assertEquals((await direct()).relais, true);
+  assertEquals(monde.appels, ["openai", "claude", "claude"]);
+});
+
+essai("effort de Claude : medium partout, un secret le change sans redéployer", { openai: "credit" }, async () => {
+  const demande = { feature: "product_search", personnel: false } as const;
+  const passer = async () => {
+    monde.demandes = [];
+    await demander();
+    await ia.openaiWebSearch("s", "q", { demande });
+    for await (const _ of c.fluxClaude({ messages: [{ role: "user", content: "x" }] }, demande)) { /* au fil de l'eau */ }
+    return monde.demandes.map((d) => (d.output_config as { effort: string }).effort);
+  };
+  assertEquals(await passer(), ["medium", "medium", "medium"]);
+  Deno.env.set("CLAUDE_EFFORT", "low");
+  assertEquals(await passer(), ["low", "low", "low"]);
+  Deno.env.set("CLAUDE_EFFORT", "n'importe quoi");
+  assertEquals(await passer(), ["medium", "medium", "medium"]);
+  Deno.env.delete("CLAUDE_EFFORT");
 });
 
 essai("demande refusée par ChatGPT (400) : réaction d'avant, Mistral", { openai: "refus" }, async () => {
