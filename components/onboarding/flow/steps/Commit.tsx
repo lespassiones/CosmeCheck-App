@@ -297,7 +297,9 @@ const FreeNotice: FC<{ delay: number }> = ({ delay }) => {
   const fit = useFit()
   const size = fitFont(13.5, fit)
   const { data: tiers } = useCreditTiers()
-  const free = tiers?.free
+  // Figé à l'arrivée : la hauteur est mesurée une seule fois (voir StepLayout), une
+  // ligne de plus quand les réglages arrivent passait sous le bouton (petit écran).
+  const [free] = useState(() => tiers?.free ?? null)
   const { lead, rest } = commitNotice(free ? { amount: free.amount, per: periodLabel(free.period) } : null)
   return (
     <Animated.View

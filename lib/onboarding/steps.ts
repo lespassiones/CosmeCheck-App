@@ -2,10 +2,10 @@
  * Ordre et visibilité des écrans de l'onboarding « Le diagnostic de Perle ».
  *
  * Deux modes partagent le même parcours :
- *   - `guest`  : personne non connectée. Le parcours commence par l'accroche,
- *     se termine par l'engagement puis le paywall sans sortie (12/12/2026) ;
- *     une fois payé, l'écran de compte (/(auth)/welcome) enregistre les
- *     réponses et l'abonnement est rattaché au compte (PurchaseLinker).
+ *   - `guest`  : personne non connectée. Le parcours commence par l'accroche et
+ *     se termine par l'engagement puis l'offre. Abonnement ou « Plus tard »
+ *     (31/12/2026), l'écran de compte (/(auth)/welcome) enregistre ensuite les
+ *     réponses ; un abonnement est rattaché au compte (PurchaseLinker).
  *   - `member` : personne déjà connectée qui n'a pas de profil (ancien compte,
  *     compte de démonstration Apple rejoué). Pas d'accroche, pas de prénom si
  *     on l'a déjà, et les réponses sont écrites directement à la fin.
