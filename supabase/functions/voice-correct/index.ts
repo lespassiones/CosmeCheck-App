@@ -11,8 +11,9 @@
  *     saisie, la question elle-même sera facturée par `advisor-agent`.
  *   - Limite propre à la personne (`voice:<user_id>`, 20/min) : ne consomme pas
  *     le compteur IP partagé de `gate()` utilisé par les fonctions payantes.
- *   - AI_MODEL, température 0, 6 s max. En cas d'échec : `{ text: null }`,
- *     l'app garde sa correction locale.
+ *   - AI_MODEL, température 0. L'app n'attend que 7 s : ChatGPT en a 3,5
+ *     (1 s d'habitude), le reste est pour Claude. En cas d'échec :
+ *     `{ text: null }`, l'app garde sa correction locale.
  *
  * Entrée : { text } (500 caractères max). Sortie : { text: string | null }.
  */
@@ -28,7 +29,7 @@ import {
 
 const RATE_MAX = 20;
 const RATE_WINDOW_SEC = 60;
-const TIMEOUT_MS = 6_000;
+const TIMEOUT_MS = 3_500;
 
 Deno.serve(async (req) => {
   const pre = handleOptions(req);
@@ -62,7 +63,7 @@ Deno.serve(async (req) => {
 
   const t0 = Date.now();
   try {
-    const r = await iaAvecRelais({ feature: "voice_correct", personnel: true, userId }).chat.completions.create(
+    const r = await iaAvecRelais({ feature: "voice_correct", personnel: true, userId, delaiMs: TIMEOUT_MS }).chat.completions.create(
       {
         model: AI_MODEL,
         temperature: 0,
@@ -73,7 +74,7 @@ Deno.serve(async (req) => {
           { role: "user", content: buildVoiceUserMessage(text) },
         ],
       },
-      { timeout: TIMEOUT_MS, maxRetries: 0 },
+      { maxRetries: 0 },
     );
     const corrected = parseVoiceCorrection(r.choices?.[0]?.message?.content);
     if (!r.relais) logAI({
