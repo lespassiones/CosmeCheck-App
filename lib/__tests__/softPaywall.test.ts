@@ -143,7 +143,7 @@ describe('crédits finis', () => {
     expect(creditsFromBody(corps)).toEqual({ used: 5, limit: 5 })
 
     const feuille = lire('components/shared/CreditsExhaustedModal.tsx')
-    expect(feuille).toContain('ROUTES.OFFRE.INDEX')
+    expect(feuille).toContain("openOffer('credits')")
     expect(feuille).toContain('Plus tard')
     const prefs = { onboardingShown: true, paywall_shown: true }
     expect(resolveAuthRoute(connecte(prefs, 'offre'))).toBeNull()

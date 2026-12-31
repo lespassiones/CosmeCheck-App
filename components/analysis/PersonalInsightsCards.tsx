@@ -22,13 +22,12 @@ import {
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 import { Ionicons } from '@expo/vector-icons'
 import { BlurView } from 'expo-blur'
-import { useRouter } from 'expo-router'
 
 import { WhiteCard } from '@/components/design/WhiteCard'
 import { colors } from '@/constants/colors'
 import { radius, spacing } from '@/constants/spacing'
 import { fontFamilies } from '@/constants/typography'
-import { ROUTES } from '@/constants/routes'
+import { openOffer } from '@/lib/offer/openOffer'
 import { supabase } from '@/lib/supabase/client'
 
 type Tone = 'vert' | 'ambre' | 'rouge' | 'neutre'
@@ -97,7 +96,6 @@ export const PersonalInsightsCards: FC<Props> = ({
   initialBlocksKey,
   onBlocksReady,
 }) => {
-  const router = useRouter()
   const [state, setState] = useState<State>(
     initialBlocks ? { status: 'ready', blocks: initialBlocks } : { status: 'loading' },
   )
@@ -194,7 +192,7 @@ export const PersonalInsightsCards: FC<Props> = ({
   if (state.status === 'locked') {
     return (
       <Pressable
-        onPress={() => router.push(ROUTES.OFFRE.INDEX)}
+        onPress={() => openOffer('compat')}
         haptic="primary"
         accessibilityRole="button"
         accessibilityLabel="Débloquer l'analyse personnalisée avec Premium"

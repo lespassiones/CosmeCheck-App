@@ -14,11 +14,10 @@
 
 import { Fragment, useEffect, useMemo, useRef, useState, type FC, type ReactNode } from 'react'
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
-import { router } from 'expo-router'
 
 import { GlassCard } from '@/components/design/GlassCard'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
-import { ROUTES } from '@/constants/routes'
+import { openOffer } from '@/lib/offer/openOffer'
 import { colors } from '@/constants/colors'
 import { spacing } from '@/constants/spacing'
 import { fontFamilies } from '@/constants/typography'
@@ -172,7 +171,7 @@ export const CompareInsights: FC<Props> = ({
           comparaison reste disponible.
         </Text>
         <Pressable
-          onPress={() => router.push(ROUTES.OFFRE.INDEX)}
+          onPress={() => openOffer('compare')}
           accessibilityRole="button"
           hitSlop={8}
           style={styles.lockedCta}

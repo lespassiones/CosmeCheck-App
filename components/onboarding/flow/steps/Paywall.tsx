@@ -30,7 +30,7 @@ export const PaywallStep: FC<
     left.current = true
     onPaid()
   }
-  const checkout = usePaywallCheckout({ guest: true, onPurchased: paid })
+  const checkout = usePaywallCheckout({ source: 'onboarding', guest: true, onPurchased: paid })
 
   // Déjà abonné sans compte : app fermée entre le paiement et la suite.
   useEffect(() => {

@@ -26,6 +26,7 @@ import { colors } from '@/constants/colors'
 import { radius, spacing } from '@/constants/spacing'
 import { fontFamilies } from '@/constants/typography'
 import { ROUTES } from '@/constants/routes'
+import { openOffer } from '@/lib/offer/openOffer'
 import { useGoalsCoverage } from '@/hooks/useGoalsCoverage'
 import type { CoverageItem, CoverageTone } from '@/lib/routine/goalsCoverage'
 
@@ -234,7 +235,7 @@ export const GoalsCoverageCard: FC = () => {
 
     if (noCredits) {
       return (
-        <Pressable style={styles.ctaBlock} onPress={() => router.push(ROUTES.OFFRE.INDEX)}>
+        <Pressable style={styles.ctaBlock} onPress={() => openOffer('goals')}>
           <View style={[styles.lockIconWrap, { backgroundColor: colors.roseSoft }]}>
             <Ionicons name="lock-closed-outline" size={20} color={colors.rose} />
           </View>

@@ -29,7 +29,6 @@ import {
   View,
 } from 'react-native'
 import { Image } from 'expo-image'
-import { useRouter } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
@@ -39,7 +38,7 @@ import { typography, fontFamilies } from '@/constants/typography'
 import { supabase } from '@/lib/supabase/client'
 import { applyColorCap } from '@/lib/analysis/scoreCap'
 import { catalogSearchKey, CATALOG_SEARCH_STALE_MS } from '@/lib/catalog/searchCache'
-import { ROUTES } from '@/constants/routes'
+import { openOffer } from '@/lib/offer/openOffer'
 import { useAndroidBack } from '@/hooks/useAndroidBack'
 import { useAppConfig } from '@/hooks/useAppConfig'
 import { CatalogPastille } from '@/components/shared/CatalogPastille'
@@ -146,7 +145,6 @@ export const ProductSearchMode: FC<Props> = ({
 }) => {
   const insets = useSafeAreaInsets()
   const queryClient = useQueryClient()
-  const router = useRouter()
   // Padding bas = tab bar + safe area bottom (home indicator Android/iOS).
   const listBottomPad = TAB_BAR_HEIGHT + insets.bottom
 
@@ -599,7 +597,7 @@ export const ProductSearchMode: FC<Props> = ({
                 </Text>
                 <Pressable
                   style={styles.deepBtn}
-                  onPress={() => router.push(ROUTES.OFFRE.INDEX)}
+                  onPress={() => openOffer('profile')}
                   haptic="primary"
                 >
                   <Ionicons name="sparkles" size={16} color="#fff" />

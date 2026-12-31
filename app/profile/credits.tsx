@@ -19,7 +19,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { colors } from '@/constants/colors'
 import { spacing, radius } from '@/constants/spacing'
 import { fontFamilies, typography } from '@/constants/typography'
-import { ROUTES } from '@/constants/routes'
+import { openOffer } from '@/lib/offer/openOffer'
 import { BackgroundGlow } from '@/components/design/BackgroundGlow'
 import { Reveal } from '@/components/design/Reveal'
 import { WhiteCard } from '@/components/design/WhiteCard'
@@ -169,7 +169,7 @@ const CreditsInfoScreen: FC = () => {
               </Text>
               <Pressable
                 style={({ pressed }) => [styles.premiumCta, pressed && styles.premiumCtaPressed]}
-                onPress={() => router.push(ROUTES.OFFRE.INDEX)}
+                onPress={() => openOffer('profile')}
                 haptic="primary"
                 accessibilityRole="button"
               >

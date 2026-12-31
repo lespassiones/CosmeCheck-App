@@ -1,0 +1,43 @@
+/**
+ * La seule porte vers l'offre : `openOffer('replacement', { count: 4 })`.
+ *
+ * POURQUOI une raison à chaque ouverture (31/12/2026) : l'offre reprend ce que
+ * la personne voulait faire juste avant (son titre), et la même raison part avec
+ * chaque évènement de l'achat. C'est ce qui dira quelle envie fait payer.
+ *
+ * Les nombres sont ceux de l'écran d'où l'on vient : ce qui est annoncé est
+ * exactement ce qui s'ouvre. Jamais un nom de produit ni une réponse de santé.
+ */
+import { router } from 'expo-router'
+
+import { ROUTES } from '@/constants/routes'
+import { PAYWALL_SOURCES, type PaywallSource } from '@/lib/analytics/events'
+
+export interface OfferNumbers {
+  /** Le nombre du titre : remplaçants, produits scannés, points à regarder… */
+  count?: number
+  /** Le deuxième, s'il y en a un : produits sous 10 sur 20, produits à remplacer. */
+  below?: number
+}
+
+export function offerHref(source: PaywallSource, numbers: OfferNumbers = {}, extra: Record<string, string> = {}) {
+  const params: Record<string, string> = { source, ...extra }
+  if (numbers.count !== undefined) params.count = String(numbers.count)
+  if (numbers.below !== undefined) params.below = String(numbers.below)
+  return { pathname: ROUTES.OFFRE.INDEX, params }
+}
+
+export function openOffer(source: PaywallSource, numbers?: OfferNumbers): void {
+  router.push(offerHref(source, numbers) as never)
+}
+
+const readNumber = (value: unknown): number | undefined => {
+  const n = typeof value === 'string' && /^\d{1,3}$/.test(value) ? Number(value) : NaN
+  return Number.isFinite(n) ? n : undefined
+}
+
+/** Relit la raison d'une ouverture. Inconnue (vieux lien, notification) : `profile`. */
+export function readOffer(params: Record<string, unknown>): { source: PaywallSource } & OfferNumbers {
+  const source = PAYWALL_SOURCES.find((s) => s === params.source) ?? 'profile'
+  return { source, count: readNumber(params.count), below: readNumber(params.below) }
+}

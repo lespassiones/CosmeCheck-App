@@ -7,19 +7,18 @@
  *   gris, icône « base de données » (pile de jetons) + « 12 crédits » en encre.
  *   Seule exception : sous 10 % du quota, icône et texte passent en rose, pour
  *   que l'alerte de solde bas reste visible.
- * - Toute la pastille mène à l'offre (ROUTES.OFFRE.INDEX).
+ * - Toute la pastille mène à l'offre (`openOffer('pill')`).
  */
 
 import type { FC } from 'react'
 import { Pressable, StyleSheet, Text } from 'react-native'
 import { Feather } from '@expo/vector-icons'
 import * as Haptics from 'expo-haptics'
-import { useRouter } from 'expo-router'
 
 import { colors } from '@/constants/colors'
 import { radius } from '@/constants/spacing'
 import { fontFamilies } from '@/constants/typography'
-import { ROUTES } from '@/constants/routes'
+import { openOffer } from '@/lib/offer/openOffer'
 import { useAuth } from '@/hooks/useAuth'
 import { useCredits } from '@/hooks/useCredits'
 
@@ -27,7 +26,6 @@ import { useCredits } from '@/hooks/useCredits'
 const LOW_RATIO = 0.1
 
 export const CreditsPill: FC = () => {
-  const router = useRouter()
   const { isAuthenticated } = useAuth()
   const { credits, remaining, limit } = useCredits()
 
@@ -42,7 +40,7 @@ export const CreditsPill: FC = () => {
 
   const goToOffre = () => {
     Haptics.selectionAsync().catch(() => {})
-    router.push(ROUTES.OFFRE.INDEX)
+    openOffer('pill')
   }
 
   return (

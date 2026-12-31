@@ -20,6 +20,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppState, Linking } from 'react-native'
 
 import { useProfile } from '@/hooks/useProfile'
+import { phCapture } from '@/lib/analytics/posthog'
 import { readNotificationPrefs } from '@/lib/notifications/prefs'
 import {
   cancelByChannel,
@@ -80,6 +81,7 @@ export function useNotificationToggle() {
       try {
         if (next) {
           const granted = await requestPermission()
+          phCapture('notification_permission', { granted, where: 'app' })
           const s = await getPermissionStatus()
           setStatus(s)
           if (granted) {

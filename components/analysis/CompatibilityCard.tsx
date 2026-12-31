@@ -54,6 +54,7 @@ import { colors } from '@/constants/colors'
 import { radius, spacing } from '@/constants/spacing'
 import { fontFamilies } from '@/constants/typography'
 import { ROUTES } from '@/constants/routes'
+import { openOffer } from '@/lib/offer/openOffer'
 import { supabase } from '@/lib/supabase/client'
 import { isNoCreditsRefusal } from '@/lib/credits/noCreditsCore'
 import {
@@ -476,7 +477,7 @@ export const CompatibilityCard: FC<Props> = ({
 
       {state.status === 'locked' ? (
         <Pressable
-          onPress={() => router.push(ROUTES.OFFRE.INDEX)}
+          onPress={() => openOffer('compat')}
           haptic="primary"
           accessibilityRole="button"
           accessibilityLabel="Débloquer ta compatibilité avec Premium"

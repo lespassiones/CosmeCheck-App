@@ -14,6 +14,8 @@
  * RevenueCat (source de vérité serveur, pas de double comptage).
  */
 
+import { cleanEvent, OFFER, type EventName } from '@/lib/analytics/events'
+
 // Token PUBLIC d'ingestion (write-only), pas un secret.
 const POSTHOG_KEY = 'phc_nVe87LGmXqMGcsovsqoL9mWocA9sDP9U4KVsUhGk9fqz'
 const POSTHOG_HOST = 'https://eu.i.posthog.com'
@@ -43,38 +45,30 @@ function getClient(): PostHogClient | null {
   return cached
 }
 
-export type ProductEvent =
-  | 'signup'
-  | 'data_consent_granted'
-  | 'onboarding_completed'
-  | 'scan_completed'
-  | 'routine_item_added'
-  // Parcours et paywall : voir `lib/analytics/funnel.ts`.
-  | 'onboarding_step_viewed'
-  | 'paywall_viewed'
-  | 'paywall_prices_unavailable'
-  | 'paywall_plan_selected'
-  | 'paywall_signin_tapped'
-  | 'paywall_dismissed'
-  | 'paywall_restored'
-  | 'checkout_blocked'
-  | 'checkout_started'
-  | 'checkout_cancelled'
-  | 'checkout_failed'
-  | 'checkout_retry_choice'
-  | 'purchase_completed'
-  | 'purchase_linked'
-
-/** Capture un événement produit (no-op si module absent). */
-export function phCapture(event: ProductEvent, properties?: Record<string, unknown>): void {
+/**
+ * Capture un évènement (no-op si module absent). Une seule porte : tout passe par
+ * la liste blanche de `lib/analytics/events.ts`. Un évènement, une propriété ou
+ * une valeur qui n'y est pas ne part pas : ni réponse de santé, ni produit.
+ *
+ * `offer` part avec CHAQUE évènement : c'est ce qui sépare avant et après la
+ * nouvelle offre (une mise à jour à distance ne change pas le numéro de l'appli).
+ * Posé ici, pas par `register`, qui manque parfois au démarrage.
+ */
+export function phCapture(event: EventName, properties?: Record<string, unknown>): void {
+  const clean = cleanEvent(event, properties)
   // En dev, affiché et pas envoyé (comme Sentry) : nos essais fausseraient
   // l'entonnoir, qui ne compte que quelques personnes par jour.
   if (typeof __DEV__ !== 'undefined' && __DEV__) {
-    console.log('[mesure]', event, JSON.stringify(properties ?? {}))
+    if (!clean) console.warn('[mesure] REFUSÉ', event)
+    else {
+      console.log('[mesure]', event, JSON.stringify(clean.properties))
+      if (clean.problems.length > 0) console.warn('[mesure] À CORRIGER', event, clean.problems.join(', '))
+    }
     return
   }
+  if (!clean) return
   try {
-    getClient()?.capture(event, properties)
+    getClient()?.capture(event, { ...clean.properties, offer: OFFER })
   } catch {
     // best-effort : l'analytics ne casse jamais un parcours utilisateur.
   }

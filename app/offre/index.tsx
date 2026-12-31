@@ -28,11 +28,14 @@ import { OnboardingPaywall } from '@/components/onboarding/flow/OnboardingPaywal
 import { MySubscriptionView } from '@/components/profile/MySubscriptionView'
 import { useProfile } from '@/hooks/useProfile'
 import { isReviewReplayAccount } from '@/lib/auth/reviewReplay'
+import { readOffer } from '@/lib/offer/openOffer'
 import { getPendingPurchase, subscribePendingPurchase } from '@/lib/paywall/pendingPurchase'
 import { isStoreEntitled, subscribeStoreEntitlement } from '@/lib/revenucat/entitlementStore'
 
 const OffreScreen: FC = () => {
-  const baseCheckout = usePaywallCheckout()
+  const params = useLocalSearchParams<{ fromOnboarding?: string; source?: string; count?: string; below?: string }>()
+  const offer = readOffer(params)
+  const baseCheckout = usePaywallCheckout({ source: offer.source })
   // Achat lancé ICI : le SDK annonce l'abonnement avant que `handlePurchase` ait
   // fini. Sans ce drapeau, l'écran se croyait « déjà abonné » et partait vers
   // l'accueil, par-dessus la bienvenue Premium ouverte dans la foulée. Il reste
@@ -53,7 +56,6 @@ const OffreScreen: FC = () => {
   const storeEntitled = inStore || pendingPurchase !== null
   const isPremium = !buying && (profile?.tier === 'premium' || storeEntitled)
 
-  const params = useLocalSearchParams<{ fromOnboarding?: string }>()
   const fromOnboarding = params.fromOnboarding === '1'
 
   const dismissOnboardingPaywall = () => {

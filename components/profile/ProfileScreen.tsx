@@ -36,6 +36,7 @@ import { colors } from '@/constants/colors'
 import { spacing, radius } from '@/constants/spacing'
 import { fontFamilies } from '@/constants/typography'
 import { ROUTES } from '@/constants/routes'
+import { openOffer } from '@/lib/offer/openOffer'
 import type { SkinProfile } from '@/lib/skin/profile'
 import { beautyProfileSummary, restrictionsCount } from '@/lib/skin/profileSummary'
 import { creditsPeriodLabel, creditsRefillLabel, splitCredits } from '@/lib/credits/refill'
@@ -373,7 +374,7 @@ export const ProfileScreen: FC<{ inTab?: boolean }> = ({ inTab = false }) => {
                       </View>
                     )
                   }
-                  onPress={() => router.push(ROUTES.OFFRE.INDEX)}
+                  onPress={() => openOffer('profile')}
                   haptic={isPremium ? 'secondary' : 'primary'}
                 />
               </Section>

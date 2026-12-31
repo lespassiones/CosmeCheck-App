@@ -25,7 +25,6 @@ import { useCallback, useEffect, useRef, useState, type FC } from 'react'
 import { Modal, Platform, StyleSheet, Text, View } from 'react-native'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 import { Feather } from '@expo/vector-icons'
-import { useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useQueryClient } from '@tanstack/react-query'
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler'
@@ -41,7 +40,7 @@ import Animated, {
 import { colors } from '@/constants/colors'
 import { radius, spacing } from '@/constants/spacing'
 import { fontFamilies } from '@/constants/typography'
-import { ROUTES } from '@/constants/routes'
+import { openOffer } from '@/lib/offer/openOffer'
 import { useCredits } from '@/hooks/useCredits'
 import { periodLabel, useCreditTiers } from '@/hooks/useCreditTiers'
 import { useProfile } from '@/hooks/useProfile'
@@ -60,7 +59,6 @@ const DISMISS_VELOCITY = 900
 const SHOW_WATCHDOG_MS = 1500
 
 export const CreditsExhaustedModal: FC = () => {
-  const router = useRouter()
   const insets = useSafeAreaInsets()
   const queryClient = useQueryClient()
   const open = useExhaustedStore((s) => s.open)
@@ -150,7 +148,7 @@ export const CreditsExhaustedModal: FC = () => {
     hide()
     // /offre est un écran natif « modal » : l'ouvrir pendant la sortie de
     // cette fenêtre (220 ms) peut laisser un calque qui bloque tout (iOS).
-    runAfterModalClose(() => router.push(ROUTES.OFFRE.INDEX))
+    runAfterModalClose(() => openOffer('credits'))
   }
 
   // Glisser la feuille vers le bas pour la fermer.

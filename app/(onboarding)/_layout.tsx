@@ -44,6 +44,7 @@ import { colors } from '@/constants/colors'
 import { ROUTES } from '@/constants/routes'
 import { isDraftPendingFlush, subscribeDraft } from '@/lib/onboarding/draft'
 import { resolveOnboardingGate } from '@/lib/navigation/onboardingGate'
+import { offerHref } from '@/lib/offer/openOffer'
 
 /**
  * Plafond d'attente de cet écran, filet de dernier recours.
@@ -110,18 +111,9 @@ const OnboardingLayout: FC = () => {
     case 'preonboarding':
       return <Redirect href={ROUTES.PREONBOARDING.INDEX} />
     case 'paywall':
-      // Le paywall EST la page /offre. `fromOnboarding=1` y active le bouton
-      // « Plus tard », qui doit rester skippable (règle Apple 3.1.1).
-      return (
-        <Redirect
-          href={
-            {
-              pathname: ROUTES.OFFRE.INDEX,
-              params: { fromOnboarding: '1' },
-            } as never
-          }
-        />
-      )
+      // Le paywall EST la page /offre. `fromOnboarding=1` : son « Plus tard »
+      // pose `paywall_shown` et ouvre l'accueil.
+      return <Redirect href={offerHref('onboarding', {}, { fromOnboarding: '1' }) as never} />
     case 'home':
       return <RedirectHome />
     case 'wizard':

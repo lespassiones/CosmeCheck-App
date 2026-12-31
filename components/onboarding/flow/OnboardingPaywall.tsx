@@ -480,7 +480,7 @@ export const OnboardingPaywall: FC<Props> = ({ checkout, onLater, onSignIn, pers
 
   // « Vu » = resté affiché une seconde : sur /offre, l'offre peut apparaître un
   // instant avant que le profil d'un abonné soit lu.
-  const source: PaywallSource = onSignIn ? 'onboarding' : 'app'
+  const { source } = checkout
   const seen = useRef<{ source: PaywallSource; trial: boolean | null }>({ source, trial: null })
   seen.current = { source, trial: isLoadingPrices ? null : labels.yearlyTrial !== null }
   useEffect(() => {

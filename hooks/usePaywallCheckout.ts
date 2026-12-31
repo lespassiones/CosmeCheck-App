@@ -17,6 +17,10 @@
  *     s'abonner.
  *   - Après un achat, `paywall_shown` est posé avant de quitter, et le profil
  *     et les crédits sont rechargés (le tier bascule par le webhook).
+ *   - `source` (31/12/2026) : ce que la personne voulait juste avant. Elle change
+ *     le titre de l'offre et part avec chaque évènement de l'achat.
+ *   - Fenêtre du magasin refermée (6 fois sur 8 en décembre) : `paymentClosed`
+ *     dit à l'offre de répondre, avec la formule au mois. On ne disait rien.
  */
 
 import { useEffect, useState } from 'react'
@@ -37,7 +41,7 @@ import {
   trialOffer,
   type PlanId,
 } from '@/lib/paywall/prices'
-import { trackPaywall } from '@/lib/analytics/funnel'
+import { trackPaywall, type PaywallSource } from '@/lib/analytics/funnel'
 import { getPermissionStatus } from '@/lib/notifications/scheduler'
 import { scheduleTrialReminder } from '@/lib/notifications/trialReminder'
 import { getCustomerInfo, getStorefrontCountry, isPremium, withTimeout } from '@/lib/revenucat/client'
@@ -89,7 +93,9 @@ function askRetry(outcome: PurchaseOutcome): Promise<boolean> {
   })
 }
 
-export function usePaywallCheckout(options?: {
+export function usePaywallCheckout(options: {
+  /** D'où vient l'offre : ce que la personne voulait faire juste avant. */
+  source: PaywallSource
   onPurchased?: () => void
   /**
    * Paywall d'onboarding vu avant le compte : autorise l'achat sans session
@@ -99,6 +105,7 @@ export function usePaywallCheckout(options?: {
 }) {
   const [selected, setSelected] = useState<PlanId>('yearly')
   const [retrying, setRetrying] = useState(false)
+  const [paymentClosed, setPaymentClosed] = useState(false)
   const purchases = usePurchases()
   const { monthly, yearly, priceSource, isLoadingPrices, isPurchasing, canPurchase, purchase, retry } = purchases
   const { updateProfile } = useProfile()
@@ -106,7 +113,8 @@ export function usePaywallCheckout(options?: {
 
   const selectedPkg = selected === 'yearly' ? yearly : monthly
   const isFallbackPrice = priceSource === 'fallback' && !isLoadingPrices
-  const guest = options?.guest === true
+  const guest = options.guest === true
+  const { source } = options
 
   useEffect(() => {
     if (!isFallbackPrice) return
@@ -157,19 +165,19 @@ export function usePaywallCheckout(options?: {
   const handleRestore = async (): Promise<boolean> => {
     const ok = isPremium(await restore())
     trackPaywall('paywall_restored', { found: ok })
-    if (ok && options?.guest) options.onPurchased?.()
+    if (ok && options.guest) options.onPurchased?.()
     return ok
   }
 
   /** La suite d'un achat confirmé par le magasin. */
   const finishPurchase = async (): Promise<true> => {
-    trackPaywall('purchase_completed', { plan: selected, guest, trial: trial !== null })
+    trackPaywall('purchase_completed', { plan: selected, guest, trial: trial !== null, source })
     // Rappel promis par le paywall, seulement si les notifications sont permises.
     if (trial?.days) {
       const days = trial.days
       void getPermissionStatus().then((s) => (s === 'granted' ? scheduleTrialReminder(days) : false))
     }
-    if (options?.guest) {
+    if (options.guest) {
       // Pas encore de compte : la suite (création du compte) appartient au parcours.
       options.onPurchased?.()
       return true
@@ -182,7 +190,7 @@ export function usePaywallCheckout(options?: {
       .catch(() => {})
       .finally(() => void queryClient.invalidateQueries({ queryKey: ['profile'] }))
     void queryClient.invalidateQueries({ queryKey: ['credits'] })
-    options?.onPurchased?.()
+    options.onPurchased?.()
     router.replace(ROUTES.PREMIUM.WELCOME as never)
     return true
   }
@@ -190,16 +198,17 @@ export function usePaywallCheckout(options?: {
   /** `true` seulement si l'achat a abouti. */
   const handlePurchase = async (): Promise<boolean> => {
     if (!canPurchase) {
-      trackPaywall('checkout_blocked', { reason: 'prices_unavailable', plan: selected })
+      trackPaywall('checkout_blocked', { reason: 'prices_unavailable', plan: selected, source })
       void handleRetryPrices()
       return false
     }
     if (!selectedPkg) {
-      trackPaywall('checkout_blocked', { reason: 'no_plan', plan: selected })
+      trackPaywall('checkout_blocked', { reason: 'no_plan', plan: selected, source })
       Alert.alert('Plan introuvable', "Ce plan n'est pas configuré dans la boutique pour le moment.")
       return false
     }
-    const seen = { plan: selected, guest, trial: trial !== null }
+    const seen = { plan: selected, guest, trial: trial !== null, source }
+    setPaymentClosed(false)
     // « Réessayer » recommence ICI, dans le même appel : l'écran /offre garde
     // son état « achat en cours » et mène bien à la bienvenue Premium.
     for (let attempt = 0; ; attempt++) {
@@ -211,6 +220,7 @@ export function usePaywallCheckout(options?: {
         const outcome = classifyPurchaseError(err)
         if (outcome === 'cancelled') {
           trackPaywall('checkout_cancelled', seen)
+          setPaymentClosed(true)
           return false
         }
         const trace = purchaseErrorTrace(err)
@@ -233,9 +243,10 @@ export function usePaywallCheckout(options?: {
         if (await askRetry(outcome)) continue
         return false
       }
-      // `false` = la personne a fermé la feuille de paiement : on ne dit rien.
+      // `false` = la personne a fermé la feuille de paiement.
       if (!ok) {
         trackPaywall('checkout_cancelled', seen)
+        setPaymentClosed(true)
         return false
       }
       // Hors du `try` : un souci APRÈS le paiement ne doit jamais proposer de repayer.
@@ -245,6 +256,9 @@ export function usePaywallCheckout(options?: {
 
   return {
     ...purchases,
+    source,
+    /** La fenêtre du magasin vient d'être refermée sans payer. */
+    paymentClosed,
     selected,
     setSelected: selectPlan,
     selectedPkg,

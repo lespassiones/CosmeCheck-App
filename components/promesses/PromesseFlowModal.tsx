@@ -41,6 +41,7 @@ import { colors } from '@/constants/colors'
 import { radius, spacing } from '@/constants/spacing'
 import { fontFamilies, typography } from '@/constants/typography'
 import { ROUTES } from '@/constants/routes'
+import { openOffer } from '@/lib/offer/openOffer'
 import { supabase } from '@/lib/supabase/client'
 import { isNoCreditsResponse } from '@/lib/credits/exhaustedStore'
 import { StepChecklist } from '@/components/shared/StepChecklist'
@@ -494,7 +495,7 @@ export const PromesseFlowModal: FC<Props> = ({
             style={styles.cta}
             onPress={() => {
               onClose()
-              runAfterModalClose(() => router.push(ROUTES.OFFRE.INDEX), PAGE_SHEET_DISMISS_MS)
+              runAfterModalClose(() => openOffer('promise'), PAGE_SHEET_DISMISS_MS)
             }}
             haptic="primary"
           >

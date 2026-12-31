@@ -33,7 +33,10 @@ import {
 import { colors } from '@/constants/colors'
 import { ROUTES } from '@/constants/routes'
 import { PurchaseLinker } from '@/components/paywall/PurchaseLinker'
+import { screenName } from '@/lib/analytics/events'
+import { phCapture } from '@/lib/analytics/posthog'
 import { resolveAuthRoute } from '@/lib/navigation/authRoute'
+import { offerHref } from '@/lib/offer/openOffer'
 import {
   canOpenNotificationRoute,
   getPendingNotificationRoute,
@@ -208,6 +211,13 @@ function AuthGuard() {
   // dès que le navigateur est prêt, elle est aussi ce qui REJOUE la décision
   // au bon moment, au lieu de la perdre pour de bon.
   const navKey = useRootNavigationState()?.key
+  // Mesure : le MODÈLE de l'écran (`analyse/[id]`), jamais l'adresse ouverte, qui
+  // porterait l'identifiant d'une analyse, donc un produit.
+  const screen = navKey ? screenName(segments) : null
+  useEffect(() => {
+    if (screen) phCapture('screen_viewed', { screen })
+  }, [screen])
+
   // Seul le GROUPE (1er segment) entre dans la décision : dépendre de tout le
   // tableau `segments` rejouait la garde à CHAQUE navigation (et, pour certains
   // profils, un replace à chaque écran).
@@ -242,10 +252,7 @@ function AuthGuard() {
       case 'paywall':
         // Le paywall EST la page /offre (UI custom). `fromOnboarding=1` : son
         // « Plus tard » pose paywall_shown et ouvre l'accueil.
-        router.replace({
-          pathname: ROUTES.OFFRE.INDEX as any,
-          params: { fromOnboarding: '1' },
-        })
+        router.replace(offerHref('onboarding', {}, { fromOnboarding: '1' }) as never)
         break
       case 'home':
         // dismissTo : revient aux onglets existants (ou les ouvre s'ils ne sont

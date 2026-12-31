@@ -57,6 +57,7 @@ import { loadReviewState, saveReviewState } from '@/lib/review/storage'
 import { markDone, markShown, reviewChannel, shouldAskReview } from '@/lib/review/prompt'
 import { requestSystemReview } from '@/lib/review/storeReview'
 import { NotifPromptCard } from '@/components/notifications/NotifPromptCard'
+import { phCapture } from '@/lib/analytics/posthog'
 import {
   markNotifPromptGranted,
   markNotifPromptSkipped,
@@ -176,6 +177,7 @@ export const AnalysisResultPanel: FC<Props> = ({
     void (async () => {
       try {
         const granted = await requestPermission()
+        phCapture('notification_permission', { granted, where: 'app' })
         const prefs = readNotificationPrefs(
           (profile?.preferences as Record<string, unknown> | null | undefined)
             ?.notifications as Record<string, unknown> | null | undefined,

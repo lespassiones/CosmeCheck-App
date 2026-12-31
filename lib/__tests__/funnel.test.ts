@@ -24,8 +24,8 @@ describe('mesure du parcours et du paywall', () => {
     trackOnboardingStep('motivation', 5, 'guest')
     trackOnboardingStep('pain', 4, 'guest')
     expect(capture.mock.calls).toEqual([
-      ['onboarding_step_viewed', { step: 'pain', index: 4, mode: 'guest' }],
-      ['onboarding_step_viewed', { step: 'motivation', index: 5, mode: 'guest' }],
+      ['onboarding_step_viewed', { step: 'pain', index: 4, mode: 'guest', offer: 2 }],
+      ['onboarding_step_viewed', { step: 'motivation', index: 5, mode: 'guest', offer: 2 }],
     ])
   })
 
@@ -35,6 +35,7 @@ describe('mesure du parcours et du paywall', () => {
       plan: 'yearly',
       guest: true,
       trial: true,
+      source: 'onboarding',
       outcome: 'store',
       code: '2',
       name: 'STORE_PROBLEM',
@@ -50,7 +51,7 @@ describe('mesure du parcours et du paywall', () => {
       throw new Error('boom')
     })
     flush.mockImplementationOnce(() => Promise.reject(new Error('hors ligne')))
-    expect(() => trackPaywall('checkout_started', { plan: 'monthly', guest: true, trial: false, retry: false })).not.toThrow()
+    expect(() => trackPaywall('checkout_started', { plan: 'monthly', guest: true, trial: false, retry: false, source: 'credits' })).not.toThrow()
   })
 
   it('la déconnexion garde la plateforme', () => {
