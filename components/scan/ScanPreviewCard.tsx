@@ -9,7 +9,7 @@
  */
 import { memo, useCallback } from 'react'
 import { Share, StyleSheet, Text, View } from 'react-native'
-import Animated, { FadeInDown } from 'react-native-reanimated'
+import Animated, { FadeInDown, ReduceMotion } from 'react-native-reanimated'
 import { Image } from 'expo-image'
 import { Ionicons } from '@expo/vector-icons'
 
@@ -77,7 +77,7 @@ export const ScanPreviewCard = memo(function ScanPreviewCard({ preview, onSeePro
   return (
     <Animated.View
       key={preview.ean}
-      entering={FadeInDown.duration(320).springify().damping(18)}
+      entering={FadeInDown.duration(280).reduceMotion(ReduceMotion.System)}
       style={styles.card}
     >
       <Pressable

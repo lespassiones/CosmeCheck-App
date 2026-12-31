@@ -61,12 +61,48 @@ export function toScannedProduct(row: CatalogRow): ScannedProduct | null {
 /** Même garde que le serveur : on rejette tout ce qui n'est pas un EAN/UPC. */
 export const BARCODE_RE = /^\d{8,14}$/
 
-export async function fetchProductByEan(ean: string): Promise<ScannedProduct | null> {
-  if (!BARCODE_RE.test(ean)) return null
+/**
+ * Formes d'un code à chercher. Le catalogue range les codes courts (8 et 12
+ * chiffres : Nivea, NYX, The Ordinary, Fenty…) sur 13, avec des zéros devant ;
+ * la caméra rend le code court. Même règle que `product-by-barcode` côté
+ * serveur. Sans elle, le parcours disait « je ne le connais pas » d'un produit
+ * connu (24 codes sur les 503 scannés dans l'app du 24/10 au 31/12/2026).
+ */
+export function eanForms(code: string): string[] {
+  const c = code.trim()
+  if (!BARCODE_RE.test(c)) return []
+  return c.length < 13 ? [c, c.padStart(13, '0')] : [c]
+}
+
+/** Ce qu'a donné un code-barres. `failed` : pas de réponse (réseau), on ne conclut rien. */
+export type EanLookup = { kind: 'found'; product: ScannedProduct } | { kind: 'unknown' } | { kind: 'failed' }
+
+export async function lookupProductByEan(ean: string): Promise<EanLookup> {
+  const forms = eanForms(ean)
+  if (forms.length === 0) return { kind: 'unknown' }
   try {
-    const { data, error } = await catalog().select(COLUMNS).eq('ean', ean).limit(1)
-    if (error || !Array.isArray(data) || data.length === 0) return null
-    return toScannedProduct(data[0] as CatalogRow)
+    const { data, error } = await catalog().select(COLUMNS).in('ean', forms).limit(forms.length)
+    if (error || !Array.isArray(data)) return { kind: 'failed' }
+    // Une fiche sans composition ne sert à rien : on prend la première lisible.
+    for (const row of data as CatalogRow[]) {
+      const product = toScannedProduct(row)
+      if (product) return { kind: 'found', product }
+    }
+    return { kind: 'unknown' }
+  } catch {
+    return { kind: 'failed' }
+  }
+}
+
+/** Catégorie du catalogue (`l1/l2/l3`), pour chercher mieux dans le même rayon. */
+export async function fetchCategory(ean: string): Promise<string | null> {
+  const forms = eanForms(ean)
+  if (forms.length === 0) return null
+  try {
+    const { data, error } = await catalog().select('category').in('ean', forms).limit(1)
+    if (error || !Array.isArray(data)) return null
+    const category = (data[0] as { category?: unknown } | undefined)?.category
+    return typeof category === 'string' && category.trim() ? category.trim() : null
   } catch {
     return null
   }
@@ -134,26 +170,32 @@ export async function fetchPopularProducts(max = 6): Promise<ScannedProduct[]> {
 }
 
 /**
- * Découpe l'INCI puis récupère couleur et familles de chaque ingrédient.
- *
  * `ok: false` quand la lecture a échoué (réseau, délai du rôle anonyme) : le
  * verdict ne doit alors RIEN conclure, surtout pas « rien à signaler ».
  */
-/** Dernière lecture réussie : le score de compatibilité relit la même liste que le verdict. */
-let lastMatch: { text: string; result: { matches: MatchedIngredient[]; count: number; ok: boolean } } | null = null
+export type IngredientRead = { matches: MatchedIngredient[]; count: number; ok: boolean }
 
-export async function matchIngredients(
-  ingredientsText: string,
-): Promise<{ matches: MatchedIngredient[]; count: number; ok: boolean }> {
-  if (lastMatch?.text === ingredientsText) return lastMatch.result
+/**
+ * Lectures réussies de la session, par liste : le verdict, le score et les
+ * objectifs relisent le même produit, et la recherche d'un meilleur produit en
+ * lit une dizaine d'autres entre-temps. Bornée : la plus ancienne sort.
+ */
+const reads = new Map<string, IngredientRead>()
+const READS_MAX = 24
+
+/** Découpe l'INCI puis récupère couleur et familles de chaque ingrédient. */
+export async function matchIngredients(ingredientsText: string): Promise<IngredientRead> {
+  const known = reads.get(ingredientsText)
+  if (known) return known
   const result = await fetchMatches(ingredientsText)
-  if (result.ok) lastMatch = { text: ingredientsText, result }
+  if (result.ok) {
+    if (reads.size >= READS_MAX) reads.delete(reads.keys().next().value as string)
+    reads.set(ingredientsText, result)
+  }
   return result
 }
 
-async function fetchMatches(
-  ingredientsText: string,
-): Promise<{ matches: MatchedIngredient[]; count: number; ok: boolean }> {
+async function fetchMatches(ingredientsText: string): Promise<IngredientRead> {
   const tokens = parseInciList(ingredientsText)
   if (tokens.length === 0) return { matches: [], count: 0, ok: false }
   try {

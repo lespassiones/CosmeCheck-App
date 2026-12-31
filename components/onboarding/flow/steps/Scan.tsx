@@ -42,11 +42,15 @@ import { colors } from '@/constants/colors'
 import { fontFamilies } from '@/constants/typography'
 import type { ScannedProduct } from '@/lib/onboarding/draft'
 import { useKeyboardHeight } from '@/hooks/useKeyboardHeight'
+import { useScanHelp } from '@/hooks/useScanHelp'
+import { phCapture } from '@/lib/analytics/posthog'
 import { haptic } from '@/lib/haptics'
+import { createLatestLookup } from '@/lib/scan/latestLookup'
+import { createStableBarcodeReader, STRUGGLE_TEXT, STRUGGLE_TITLE } from '@/lib/scan/stableBarcode'
 import {
   BARCODE_RE,
   fetchPopularProducts,
-  fetchProductByEan,
+  lookupProductByEan,
   searchProducts,
 } from '@/lib/onboarding/productLookup'
 import {
@@ -116,6 +120,8 @@ type CamState =
   | { kind: 'scanning' }
   | { kind: 'looking-up'; ean: string }
   | { kind: 'not-found'; ean: string }
+  /** Pas de réponse (réseau) : on ne dit jamais « inconnu » dans ce cas. */
+  | { kind: 'failed'; ean: string }
 
 const CameraSheet: FC<{
   visible: boolean
@@ -127,37 +133,77 @@ const CameraSheet: FC<{
 }> = ({ visible, onClose, onFound, onSearch, onDismissed }) => {
   const [permission, requestPermission] = useCameraPermissions()
   const [state, setState] = useState<CamState>({ kind: 'scanning' })
+  // Un résultat affiché (produit trouvé ou inconnu) suspend la lecture. Pendant
+  // la recherche elle continue : un autre code lu deux fois prend la place.
   const locked = useRef(false)
+  const [reader] = useState(() => createStableBarcodeReader())
+  const [lookups] = useState(() => createLatestLookup())
+  // Des lectures qui se contredisent sans fin : on aide à viser, on ne conclut rien.
+  const needsHelp = useScanHelp(reader, visible && state.kind === 'scanning')
+
+  const askCamera = async () => {
+    const answer = await requestPermission()
+    phCapture('camera_permission', { granted: answer.granted, where: 'onboarding' })
+  }
 
   useEffect(() => {
+    // Caméra ouverte ou refermée : on repart de zéro, et une réponse tardive ne
+    // fait plus avancer le parcours.
+    reader.reset()
+    lookups.cancel()
     if (!visible) return
     locked.current = false
     setState({ kind: 'scanning' })
-    if (permission && !permission.granted && permission.canAskAgain) void requestPermission()
+    if (permission && !permission.granted && permission.canAskAgain) void askCamera()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible])
 
-  const onScan = useCallback(
-    async (res: BarcodeScanningResult) => {
-      const ean = res.data?.trim()
-      if (locked.current || !ean || !BARCODE_RE.test(ean)) return
-      locked.current = true
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {})
+  const search = useCallback(
+    async (ean: string, turn: number) => {
       setState({ kind: 'looking-up', ean })
-      const product = await fetchProductByEan(ean)
-      if (product) {
-        onFound(product)
+      const answer = await lookupProductByEan(ean)
+      if (!lookups.settle(turn)) return // un autre code a pris la place, ou caméra fermée
+      locked.current = true
+      if (answer.kind === 'found') {
+        onFound(answer.product)
         return
       }
-      setState({ kind: 'not-found', ean })
+      if (answer.kind === 'unknown') phCapture('scan_not_found', { where: 'onboarding' })
+      setState({ kind: answer.kind === 'unknown' ? 'not-found' : 'failed', ean })
     },
-    [onFound],
+    [onFound, lookups],
   )
 
-  const retry = () => {
+  const onScan = useCallback(
+    (res: BarcodeScanningResult) => {
+      if (locked.current) return
+      // Une lecture isolée ne suffit pas : on attend la même deux fois de suite.
+      const ean = reader.read(res.data?.trim() ?? '', Date.now())
+      if (!ean || !BARCODE_RE.test(ean)) return
+      const turn = lookups.start(ean)
+      if (turn === null) return // déjà cherché, ou déjà remplacé par un autre code
+      phCapture('scan_code_confirmed', { ...reader.tally(), where: 'onboarding' })
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {})
+      void search(ean, turn)
+    },
+    [search, reader, lookups],
+  )
+
+  const scanAnother = () => {
     locked.current = false
+    reader.reset()
     setState({ kind: 'scanning' })
   }
+
+  /** Le code est bon, seule la réponse a manqué : on le recherche sans le relire. */
+  const searchAgain = (ean: string) => {
+    const turn = lookups.start(ean)
+    if (turn === null) return
+    locked.current = false
+    void search(ean, turn)
+  }
+
+  const showCamera = permission?.granted && (state.kind === 'scanning' || state.kind === 'looking-up')
 
   return (
     <Modal
@@ -168,7 +214,7 @@ const CameraSheet: FC<{
       statusBarTranslucent
     >
       <View style={styles.camRoot}>
-        {permission?.granted && state.kind === 'scanning' ? (
+        {showCamera ? (
           <CameraView
             style={StyleSheet.absoluteFill}
             facing="back"
@@ -182,8 +228,10 @@ const CameraSheet: FC<{
               <Ionicons name="close" size={24} color={colors.surface} />
             </Pressable>
           </View>
-          <Text style={styles.camTitle}>Vise le code-barres</Text>
-          <Text style={styles.camSub}>On s'occupe du reste.</Text>
+          <Text style={styles.camTitle} accessibilityLiveRegion="polite">
+            {needsHelp ? STRUGGLE_TITLE : 'Vise le code-barres'}
+          </Text>
+          <Text style={styles.camSub}>{needsHelp ? STRUGGLE_TEXT : "On s'occupe du reste."}</Text>
           <View style={styles.camCenter}>
             {permission && !permission.granted ? (
               <View style={styles.camPanel}>
@@ -194,7 +242,7 @@ const CameraSheet: FC<{
                 <PrimaryButton
                   label="Ouvrir les réglages"
                   onPress={() => {
-                    if (permission.canAskAgain) void requestPermission()
+                    if (permission.canAskAgain) void askCamera()
                     else void Linking.openSettings()
                   }}
                 />
@@ -211,7 +259,14 @@ const CameraSheet: FC<{
                 <Text style={styles.camPanelText}>
                   Essaie avec un autre, ou cherche-le par son nom.
                 </Text>
-                <PrimaryButton label="Scanner un autre produit" onPress={retry} />
+                <PrimaryButton label="Scanner un autre produit" onPress={scanAnother} />
+                <TextLink label="Chercher par son nom" onPress={onSearch} />
+              </View>
+            ) : state.kind === 'failed' ? (
+              <View style={styles.camPanel}>
+                <Text style={styles.camPanelTitle}>Je n'ai pas eu de réponse.</Text>
+                <Text style={styles.camPanelText}>Vérifie ta connexion, puis réessaie.</Text>
+                <PrimaryButton label="Réessayer" onPress={() => searchAgain(state.ean)} />
                 <TextLink label="Chercher par son nom" onPress={onSearch} />
               </View>
             ) : (
@@ -252,7 +307,7 @@ const PickerSheet: FC<{
   visible: boolean
   startWithPopular: boolean
   onClose: () => void
-  onPick: (p: ScannedProduct) => void
+  onPick: (p: ScannedProduct, how: 'name' | 'popular') => void
   onSkip: () => void
 }> = ({ visible, startWithPopular, onClose, onPick, onSkip }) => {
   // Une Modal a sa propre fenêtre : on réserve nous-mêmes la place du clavier
@@ -301,7 +356,7 @@ const PickerSheet: FC<{
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <SafeAreaView style={styles.sheetSafe} edges={['top', 'bottom']}>
         <View style={styles.sheetHead}>
-          <Text style={styles.sheetTitle}>{startWithPopular && showPopular ? 'Choisis un produit' : 'Chercher un produit'}</Text>
+          <Text style={styles.sheetTitle}>{startWithPopular && showPopular ? 'Lequel as-tu déjà eu chez toi ?' : 'Chercher un produit'}</Text>
           <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel="Fermer" style={styles.sheetClose}>
             <Ionicons name="close" size={22} color={colors.ink} />
           </Pressable>
@@ -328,7 +383,7 @@ const PickerSheet: FC<{
         <FlatList
           data={data}
           keyExtractor={(p, i) => `${p.ean ?? p.name}-${i}`}
-          renderItem={({ item }) => <ProductRow p={item} onPress={() => onPick(item)} />}
+          renderItem={({ item }) => <ProductRow p={item} onPress={() => onPick(item, showPopular ? 'popular' : 'name')} />}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={[styles.listContent, keyboardHeight > 0 && { paddingBottom: keyboardHeight + 24 }]}
           ListEmptyComponent={
@@ -362,7 +417,8 @@ export const ScanStep: FC<StepProps> = ({ update, next, firstName }) => {
   }, [])
 
   const choose = useCallback(
-    (p: ScannedProduct) => {
+    (p: ScannedProduct, how: 'camera' | 'name' | 'popular') => {
+      phCapture('onboarding_product_chosen', { how })
       haptic.success()
       setCamera(false)
       setPicker(null)
@@ -373,7 +429,10 @@ export const ScanStep: FC<StepProps> = ({ update, next, firstName }) => {
     [update, next],
   )
 
+  const chooseScanned = useCallback((p: ScannedProduct) => choose(p, 'camera'), [choose])
+
   const skip = () => {
+    phCapture('onboarding_product_chosen', { how: 'skip' })
     setPicker(null)
     update({ scanned: null })
     setTimeout(next, 250)
@@ -403,7 +462,7 @@ export const ScanStep: FC<StepProps> = ({ update, next, firstName }) => {
       <CameraSheet
         visible={camera}
         onClose={() => setCamera(false)}
-        onFound={choose}
+        onFound={chooseScanned}
         onSearch={() => {
           searchAfterCamera.current = true
           setCamera(false)
@@ -502,7 +561,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: GUTTER,
     paddingVertical: 12,
   },
-  sheetTitle: { fontFamily: fontFamilies.bold, fontSize: 20, color: colors.ink },
+  sheetTitle: { flex: 1, fontFamily: fontFamilies.bold, fontSize: 20, lineHeight: 26, color: colors.ink },
   sheetClose: {
     width: 40,
     height: 40,
