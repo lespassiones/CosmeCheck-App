@@ -103,7 +103,7 @@ Contenu généré par les utilisateurs : l'application ne comporte ni fil public
   Supabase : authentification, base de données et fonctions serveur.
   Apple Sign In et Google Sign In : authentification.
   RevenueCat : gestion des abonnements. Les paiements eux-mêmes sont exclusivement traités par In-App Purchase d'Apple, aucun autre moyen de paiement n'est proposé.
-  OpenAI et Mistral AI : génération des explications d'ingrédients, vérification des promesses produit et conseiller beauté. Aucune donnée identifiante n'est transmise à ces services.
+  OpenAI, Anthropic et Mistral AI : génération des explications d'ingrédients, vérification des promesses produit et conseiller beauté. Aucune donnée identifiante n'est transmise à ces services.
   Open Beauty Facts et Open Food Facts : bases publiques de données produit, utilisées pour la recherche par code-barres.
   DuckDuckGo : recherche web pour retrouver la composition d'un produit absent du catalogue.
   PostHog : mesure d'audience produit. Aucun suivi publicitaire, aucun partage à des fins de ciblage, NSPrivacyTracking est à false.

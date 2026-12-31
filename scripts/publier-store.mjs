@@ -27,9 +27,10 @@ const BUILD_IOS = EXPO.ios.buildNumber
 const CODE_ANDROID = EXPO.android.versionCode
 
 /** 500 caracteres au plus. */
-const NOTES_PLAY = `• Nouveau : l'abonnement annuel commence par 3 jours d'essai gratuits pour les nouveaux abonnés. Tu vois la date du premier paiement avant de commencer, et tu peux annuler avant.
-• Si le magasin refuse un achat, l'app te dit quoi vérifier et te laisse réessayer.
-• Si tu as déjà un compte, rien ne change : touche « J'ai déjà un compte ».`
+const NOTES_PLAY = `Cosme Check est de nouveau gratuit pour tout le monde.
+• Plus d'abonnement obligatoire : scanne tes produits, lis leur note et chaque ingrédient, et reçois 5 crédits par semaine pour les analyses faites pour ta peau.
+• Premium devient un choix : 50 crédits par jour, et « Plus tard » est toujours visible.
+• Déjà Premium ? Rien ne change pour toi.`
 
 /**
  * Section « IN-APP PURCHASE » des notes au verificateur, remplacee a chaque envoi
@@ -38,11 +39,12 @@ const NOTES_PLAY = `• Nouveau : l'abonnement annuel commence par 3 jours d'ess
  * les autres n'ont pas.
  */
 const NOTES_ACHAT = `IN-APP PURCHASE
-Two mutually exclusive auto-renewable subscriptions: Premium Yearly and Premium Monthly.
-NEW IN THIS VERSION, FREE TRIAL. Premium Yearly starts with a 3-day free trial (StoreKit introductory offer) for people who never subscribed. The offer screen shows "3 jours gratuits", the yearly price charged next, the date of the first payment and how to cancel. Eligibility comes from StoreKit: if not eligible, no trial is shown. No trial on Monthly.
-A new user answers questions, scans ONE product for free, then must subscribe. No account is needed to subscribe: it is created next and linked automatically. The offer screen also has Restore Purchases, Terms, Privacy Policy and "J'ai déjà un compte" (sign in).
-To sign in with the demo account, tap "Se connecter" on the first screen. It is already Premium, so it can close the offer ("Plus tard"). To see the offer as a new user does, go through the onboarding signed out; a sandbox purchase unlocks the app.
-Prices come from StoreKit. It shows each plan title, length and price, with the Terms of Use (https://cosme-check.com/cgu) and Privacy Policy (https://cosme-check.com/privacy).
+Two auto-renewable subscriptions, Premium Yearly and Premium Monthly, both OPTIONAL.
+CHANGED IN THIS VERSION: a subscription is no longer required. A new user answers questions, scans one product, then sees the Premium offer. "Plus tard" (Later) is always visible and leads to a free account. Free and Premium have the same features: scans, ratings and ingredient details are free; AI features use credits (free: 5 per week, Premium: 50 per day).
+Premium Yearly still starts with a 3-day free trial (StoreKit introductory offer) for people who never subscribed. The offer shows the price charged next, the first payment date and how to cancel. No trial on Monthly.
+The offer also has Restore Purchases and "J'ai déjà un compte" (sign in). Subscribing before creating an account is possible: the account is linked right after.
+Demo account: tap "Se connecter" on the first screen. To see the offer as a new user, go through the onboarding signed out.
+Each plan shows its title, length and StoreKit price, with the Terms of Use (https://cosme-check.com/cgu) and Privacy Policy (https://cosme-check.com/privacy).
 `
 
 const b64url = (b) => Buffer.from(b).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
@@ -113,6 +115,23 @@ async function asc(methode, chemin, corps) {
   return j
 }
 
+/** Les notes de la fiche, avec la section d'achat de cette version et tous les services d'IA nommes. */
+function notesPrevues(avant) {
+  const section = /IN-APP PURCHASE\n[\s\S]*?\n(?=\nEXTERNAL SERVICES)/
+  if (!section.test(avant)) throw new Error('section IN-APP PURCHASE introuvable dans les notes : a relire a la main')
+  const notes = avant
+    .replace(section, NOTES_ACHAT)
+    .replace(
+      'OpenAI GPT models (the technology behind ChatGPT) and Mistral AI for ingredient explanations',
+      'OpenAI GPT models (the technology behind ChatGPT), with Anthropic Claude and Mistral AI as backups, for ingredient explanations',
+    )
+    // Aucun iPhone n'essaie cette version avant l'envoi : ne pas le laisser croire.
+    .replace('iOS 26.6.1, via TestFlight on a physical device.', 'iOS 26.6.1, physical device (earlier versions).')
+  if (!notes.includes('Anthropic')) throw new Error('Anthropic absent des notes : a relire a la main')
+  if (notes.length > 4000) throw new Error(`notes au verificateur : ${notes.length} / 4000`)
+  return notes
+}
+
 async function lireApple() {
   const versions = (await asc('GET', `apps/${ASC_APP}/appStoreVersions?limit=5`)).data
   const v = versions.find((x) => x.attributes.versionString === VERSION)
@@ -123,7 +142,11 @@ async function lireApple() {
   const detail = (await asc('GET', `appStoreVersions/${ref.id}/appStoreReviewDetail`)).data
   const a = detail?.attributes ?? {}
   console.log(`verification : compte demo ${a.demoAccountRequired ? 'oui' : 'non'}, identifiant ${a.demoAccountName ? 'rempli' : 'VIDE'}, mot de passe ${a.demoAccountPassword ? 'rempli' : 'VIDE'}`)
-  console.log(`notes (${(a.notes ?? '').length} / 4000) :\n${a.notes ?? ''}`)
+  console.log(`notes en place (${(a.notes ?? '').length} / 4000) :\n${a.notes ?? ''}`)
+  if (a.notes) {
+    const prevues = notesPrevues(a.notes)
+    console.log(prevues === a.notes ? 'notes prevues : identiques' : `notes prevues (${prevues.length} / 4000) :\n${prevues}`)
+  }
   return { v, build, detail }
 }
 
@@ -135,10 +158,7 @@ async function soumettreApple() {
   console.log(`build ${BUILD_IOS} rattache`)
   const avant = detail?.attributes.notes ?? ''
   if (!detail) throw new Error('fiche de verification absente')
-  const section = /IN-APP PURCHASE\n[\s\S]*?\n(?=\nEXTERNAL SERVICES)/
-  if (!section.test(avant)) throw new Error('section IN-APP PURCHASE introuvable dans les notes : a relire a la main')
-  const notes = avant.replace(section, NOTES_ACHAT).replace('An account is required from the first screen. ', '').replace('so no purchase is needed to review the whole app. One account type only.', 'so no purchase is needed to review the whole app.')
-  if (notes.length > 4000) throw new Error(`notes au verificateur : ${notes.length} / 4000`)
+  const notes = notesPrevues(avant)
   if (notes !== avant) {
     await asc('PATCH', `appStoreReviewDetails/${detail.id}`, { data: { type: 'appStoreReviewDetails', id: detail.id, attributes: { notes } } })
     console.log(`notes au verificateur posees (${notes.length} car.)`)

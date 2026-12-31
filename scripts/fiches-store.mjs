@@ -91,13 +91,12 @@ const BREVE_PLAY = champ(
 )
 
 const NOUVEAUTES = champ(
-  'nouveautés 1.0.10 (Apple)',
-  `3 jours d'essai gratuits sur l'abonnement annuel.
+  'nouveautés 1.0.11 (Apple)',
+  `Cosme Check est de nouveau gratuit pour tout le monde.
 
-• Si c'est ton premier abonnement, l'annuel commence par 3 jours gratuits. L'app t'affiche le prix et la date du premier paiement avant de commencer, et tu peux annuler avant.
-• Si l'App Store refuse un achat, l'app te dit quoi vérifier et te laisse réessayer.
-• Si tu as déjà un compte, rien ne change pour toi.
-• Corrections et améliorations de performance.`,
+• Plus d'abonnement obligatoire : tu scannes tes produits, tu lis leur note et chaque ingrédient, et tu reçois 5 crédits par semaine pour les analyses faites pour ta peau.
+• Premium devient un choix : 50 crédits par jour, et « Plus tard » est toujours visible.
+• Si tu es déjà Premium, rien ne change pour toi.`,
   4000,
 )
 
@@ -130,8 +129,8 @@ Pose tes questions sur tes produits et ta routine, et reçois des réponses adap
 • Recherche dans le catalogue
 • Photo ou copier-coller de la liste d'ingrédients
 
-TON PREMIER SCAN EST OFFERT
-Tu télécharges l'app, tu réponds à quelques questions et tu scannes un premier produit sans rien payer. Pour continuer, Cosme Check demande un abonnement Premium, mensuel ou annuel. Pour un premier abonnement, l'annuel commence par 3 jours d'essai gratuits. Premium débloque les scans par code-barres et par recherche, le score de compatibilité, la routine et les conseils de Perle. Son tarif s'affiche dans l'app avant tout achat. ${gestionAbonnement}
+GRATUIT, ET PREMIUM SI TU EN VEUX PLUS
+Cosme Check s'utilise gratuitement : tu scannes tes produits, tu lis leur note et chaque ingrédient, sans limite de produits. Tu reçois aussi des crédits chaque semaine pour les analyses faites pour ta peau : tes conseils personnels, les promesses vérifiées, tes questions à Perle, ta routine organisée. L'abonnement Premium est facultatif. Mensuel ou annuel, il garde les mêmes fonctions et te donne beaucoup plus de crédits, chaque jour. Pour un premier abonnement, l'annuel commence par 3 jours d'essai gratuits. Son tarif s'affiche dans l'app avant tout achat. ${gestionAbonnement}
 Conditions d'utilisation : https://cosme-check.com/cgu
 Politique de confidentialité : https://cosme-check.com/privacy
 
@@ -342,7 +341,7 @@ function ecrireDoc() {
   bloc('sous-titre (Apple)', 'Sous-titre')
   bloc('mots-clés (Apple)', 'Mots-clés')
   bloc('texte promotionnel (Apple)', 'Texte promotionnel (modifiable sans vérification)')
-  bloc('nouveautés 1.0.10 (Apple)', 'Nouveautés de la 1.0.10 (à relire)')
+  bloc('nouveautés 1.0.11 (Apple)', 'Nouveautés de la 1.0.11 (à relire)')
   bloc('description (Apple)', 'Description')
   A('> ⚠️ **Aucun prix dans la description.** Les prix vivent dans les magasins et')
   A('> changent sans republication ; un montant recopié finit faux. La règle 3.1.2')

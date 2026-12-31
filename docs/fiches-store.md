@@ -127,18 +127,17 @@ cosmecheck,routine,crème,visage,beauté,peau,bio,naturelle,allergène,ingrédie
 Une crème, un shampoing, un déo : scanne-le, lis sa composition INCI en clair, et vois s'il convient à ta peau et si ses promesses tiennent.
 ```
 
-### Nouveautés de la 1.0.10 (à relire)  ·  410 / 4000
+### Nouveautés de la 1.0.11 (à relire)  ·  366 / 4000
 
 ```
-3 jours d'essai gratuits sur l'abonnement annuel.
+Cosme Check est de nouveau gratuit pour tout le monde.
 
-• Si c'est ton premier abonnement, l'annuel commence par 3 jours gratuits. L'app t'affiche le prix et la date du premier paiement avant de commencer, et tu peux annuler avant.
-• Si l'App Store refuse un achat, l'app te dit quoi vérifier et te laisse réessayer.
-• Si tu as déjà un compte, rien ne change pour toi.
-• Corrections et améliorations de performance.
+• Plus d'abonnement obligatoire : tu scannes tes produits, tu lis leur note et chaque ingrédient, et tu reçois 5 crédits par semaine pour les analyses faites pour ta peau.
+• Premium devient un choix : 50 crédits par jour, et « Plus tard » est toujours visible.
+• Si tu es déjà Premium, rien ne change pour toi.
 ```
 
-### Description  ·  2503 / 4000
+### Description  ·  2647 / 4000
 
 ```
 Tu dépenses parfois des dizaines d'euros dans une crème... sans savoir si elle est vraiment faite pour ta peau. Cosme Check scanne ton cosmétique et te dit en quelques secondes ce qu'il contient, s'il convient à ton type de peau et s'il tient les promesses de son emballage.
@@ -168,8 +167,8 @@ Pose tes questions sur tes produits et ta routine, et reçois des réponses adap
 • Recherche dans le catalogue
 • Photo ou copier-coller de la liste d'ingrédients
 
-TON PREMIER SCAN EST OFFERT
-Tu télécharges l'app, tu réponds à quelques questions et tu scannes un premier produit sans rien payer. Pour continuer, Cosme Check demande un abonnement Premium, mensuel ou annuel. Pour un premier abonnement, l'annuel commence par 3 jours d'essai gratuits. Premium débloque les scans par code-barres et par recherche, le score de compatibilité, la routine et les conseils de Perle. Son tarif s'affiche dans l'app avant tout achat. L'abonnement se renouvelle automatiquement sauf résiliation au moins 24 heures avant la fin de la période en cours. Il se gère et se résilie à tout moment dans les réglages de ton compte App Store.
+GRATUIT, ET PREMIUM SI TU EN VEUX PLUS
+Cosme Check s'utilise gratuitement : tu scannes tes produits, tu lis leur note et chaque ingrédient, sans limite de produits. Tu reçois aussi des crédits chaque semaine pour les analyses faites pour ta peau : tes conseils personnels, les promesses vérifiées, tes questions à Perle, ta routine organisée. L'abonnement Premium est facultatif. Mensuel ou annuel, il garde les mêmes fonctions et te donne beaucoup plus de crédits, chaque jour. Pour un premier abonnement, l'annuel commence par 3 jours d'essai gratuits. Son tarif s'affiche dans l'app avant tout achat. L'abonnement se renouvelle automatiquement sauf résiliation au moins 24 heures avant la fin de la période en cours. Il se gère et se résilie à tout moment dans les réglages de ton compte App Store.
 Conditions d'utilisation : https://cosme-check.com/cgu
 Politique de confidentialité : https://cosme-check.com/privacy
 
@@ -201,7 +200,7 @@ Cosme Check: scan cosmétique
 Scanne tes cosmétiques : composition INCI, allergènes, routine skincare et peau
 ```
 
-### Description complète  ·  2519 / 4000
+### Description complète  ·  2663 / 4000
 
 ```
 Tu dépenses parfois des dizaines d'euros dans une crème... sans savoir si elle est vraiment faite pour ta peau. Cosme Check scanne ton cosmétique et te dit en quelques secondes ce qu'il contient, s'il convient à ton type de peau et s'il tient les promesses de son emballage.
@@ -231,8 +230,8 @@ Pose tes questions sur tes produits et ta routine, et reçois des réponses adap
 • Recherche dans le catalogue
 • Photo ou copier-coller de la liste d'ingrédients
 
-TON PREMIER SCAN EST OFFERT
-Tu télécharges l'app, tu réponds à quelques questions et tu scannes un premier produit sans rien payer. Pour continuer, Cosme Check demande un abonnement Premium, mensuel ou annuel. Pour un premier abonnement, l'annuel commence par 3 jours d'essai gratuits. Premium débloque les scans par code-barres et par recherche, le score de compatibilité, la routine et les conseils de Perle. Son tarif s'affiche dans l'app avant tout achat. L'abonnement se renouvelle automatiquement sauf résiliation avant la fin de la période en cours. Il se gère et se résilie à tout moment dans Google Play, rubrique Abonnements.
+GRATUIT, ET PREMIUM SI TU EN VEUX PLUS
+Cosme Check s'utilise gratuitement : tu scannes tes produits, tu lis leur note et chaque ingrédient, sans limite de produits. Tu reçois aussi des crédits chaque semaine pour les analyses faites pour ta peau : tes conseils personnels, les promesses vérifiées, tes questions à Perle, ta routine organisée. L'abonnement Premium est facultatif. Mensuel ou annuel, il garde les mêmes fonctions et te donne beaucoup plus de crédits, chaque jour. Pour un premier abonnement, l'annuel commence par 3 jours d'essai gratuits. Son tarif s'affiche dans l'app avant tout achat. L'abonnement se renouvelle automatiquement sauf résiliation avant la fin de la période en cours. Il se gère et se résilie à tout moment dans Google Play, rubrique Abonnements.
 Conditions d'utilisation : https://cosme-check.com/cgu
 Politique de confidentialité : https://cosme-check.com/privacy
 
