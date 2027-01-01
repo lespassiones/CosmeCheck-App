@@ -24,7 +24,7 @@ export interface ProductForMe {
   avoids: boolean
   /** Score calculé ici, 0 à 100. `null` : produit sans note. */
   score: number | null
-  /** Points à regarder, comptés. */
+  /** Points à regarder, comptés, sans ce qu'elle évite (déjà écrit en rouge). */
   points: number
 }
 
@@ -52,7 +52,7 @@ export function useProductForMe(product: ScannedProduct, items: readonly Analyse
       concerns: part === 'cheveux' ? null : myConcerns(draft.concerns),
       avoids: draft.restrictions.length + (draft.families?.length ?? 0) + draft.restrictionIngredients.length > 0,
       score: compat?.score ?? null,
-      points: pointsToWatch(draft, compat, read),
+      points: pointsToWatch(compat),
     }
   }, [profile?.preferences, product, read])
 }

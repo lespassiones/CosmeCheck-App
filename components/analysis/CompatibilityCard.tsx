@@ -6,11 +6,13 @@
  * `hooks/usePersonalCheck.ts`. Une réponse gratuite ne part que quand elle touche le
  * bouton (01/01/2027).
  *
- * Layout (validé produit, juil 2026) :
- *   - Titre en gros, en tête de carte.
- *   - Anneau 132px À GAUCHE (taille non négociable), textes À DROITE
- *     (chip label tonal, sous-titre IA, « Ce qu'il faut retenir » → modal 3 blocs +
- *     détail du calcul).
+ * Layout (validé produit, juil 2026 ; couleurs et cadres du 01/01/2027) :
+ *   - Titre en gros, en tête de carte, TOUJOURS en encre : la couleur est celle de la
+ *     note, elle ne va qu'à l'anneau et au verdict, jamais à un titre ni à un bouton.
+ *   - Ce qu'elle évite, en rouge, juste sous le titre : avant tout le reste, et loin du
+ *     bouton rose.
+ *   - Anneau 132px À GAUCHE (taille non négociable), textes À DROITE (verdict, sous-titre
+ *     IA), puis « Ce qu'il faut retenir » → modal 3 blocs + détail du calcul.
  *   - Calcul en cours : anneau ROTATIF (formes, pas de spinner texte) +
  *     barres skeleton pulsantes à droite.
  *   - Apparition : l'arc se REMPLIT de 0 au score (900 ms), le chiffre compte
@@ -20,8 +22,8 @@
  * un flou. Fermé (plus de réponse gratuite), il porte le VRAI nombre de points à
  * regarder, compté sans IA (`pointsToWatch`).
  *
- * La ligne de ce qu'elle évite (déterministe) est TOUJOURS affichée, en entier, même
- * quand tout le reste est fermé : une alerte ne se vend pas.
+ * Ce qu'elle évite (déterministe) est TOUJOURS affiché, en entier, même quand tout le
+ * reste est fermé : une alerte ne se vend pas.
  */
 
 /**
@@ -55,11 +57,12 @@ import Animated, {
 } from 'react-native-reanimated'
 
 import { ConsentSheet } from '@/components/consent/ConsentSheet'
+import { QuietButton } from '@/components/design/QuietButton'
 import { WhiteCard } from '@/components/design/WhiteCard'
 import { PrimaryButton } from '@/components/onboarding/flow/ui'
 import { colors } from '@/constants/colors'
 import { radius, spacing } from '@/constants/spacing'
-import { fontFamilies } from '@/constants/typography'
+import { fontFamilies, typography } from '@/constants/typography'
 import { ROUTES } from '@/constants/routes'
 import type { CheckState } from '@/hooks/usePersonalCheck'
 import type { CompatBreakdown, CompatTone, Compatibility } from '@/lib/analysis/personalBlocks'
@@ -67,6 +70,7 @@ import { phCapture } from '@/lib/analytics/posthog'
 import { openOffer } from '@/lib/offer/openOffer'
 import { nextFreeAnswer, type OfferRules } from '@/lib/offer/rules'
 import {
+  AVOIDS,
   CONSENT_ASK,
   answersLeftLine,
   checkButton,
@@ -104,7 +108,7 @@ export interface ForMe {
   mine: string | null
   concerns: string | null
   avoids: boolean
-  /** Points à regarder, comptés. */
+  /** Points à regarder, comptés, sans ceux que la ligne rouge dit déjà. */
   points: number
 }
 
@@ -118,6 +122,8 @@ interface Props {
   answersLeft: number | null
   /** « parfum et alcool » : ce qu'elle évite et que ce produit contient. Vide : rien. */
   avoided: string
+  /** Elle a noté au moins un ingrédient à éviter. */
+  watching: boolean
   onManageRestrictions?: () => void
   onShowRestrictedFamilies?: () => void
 }
@@ -312,7 +318,7 @@ const Waiting: FC<{ mark?: string; found?: boolean; strong?: string; text: strin
 )
 
 /** Plus de réponse gratuite. Le nombre est vrai ; s'il n'y a rien à signaler, on ne l'invente pas. */
-const Closed: FC<Pick<Props, 'me' | 'premium' | 'rules'>> = ({ me, premium, rules }) => {
+const Closed: FC<Pick<Props, 'me' | 'premium' | 'rules'> & { warned: boolean }> = ({ me, premium, rules, warned }) => {
   useEffect(() => {
     if (!premium) phCapture('lock_viewed', { source: 'compat' })
   }, [premium])
@@ -322,7 +328,7 @@ const Closed: FC<Pick<Props, 'me' | 'premium' | 'rules'>> = ({ me, premium, rule
     <Waiting
       mark={found ? String(me.points) : '?'}
       found={found}
-      strong={found ? pointsLine(me.points, me.hair) : undefined}
+      strong={found ? pointsLine(me.points, me.hair, warned) : undefined}
       text={nextAnswerLine(nextFreeAnswer(rules, new Date()))}
     >
       <PrimaryButton
@@ -330,7 +336,7 @@ const Closed: FC<Pick<Props, 'me' | 'premium' | 'rules'>> = ({ me, premium, rule
         label={pointsButton(me.points)}
         onPress={() => {
           phCapture('lock_tapped', { source: 'compat' })
-          openOffer('compat', { count: me.points, hair: me.hair })
+          openOffer('compat', { count: me.points, others: warned, hair: me.hair })
         }}
       />
     </Waiting>
@@ -345,6 +351,7 @@ export const CompatibilityCard: FC<Props> = ({
   rules,
   answersLeft,
   avoided,
+  watching,
   onManageRestrictions,
   onShowRestrictedFamilies,
 }) => {
@@ -353,26 +360,28 @@ export const CompatibilityCard: FC<Props> = ({
   const [consentOpen, setConsentOpen] = useState(false)
 
   // ── Ce qu'elle évite (toujours affiché, avec les noms) ─────────────────────
-  const hasRestriction = avoided.length > 0
-  const restrictionText = hasRestriction
-    ? `Contient ce que tu évites : ${avoided}`
-    : 'Ne contient aucune de tes restrictions'
-  const restrictionTint = hasRestriction ? colors.rating.rouge.text : colors.rating.vert.text
-  const onRestriction = hasRestriction ? onShowRestrictedFamilies : onManageRestrictions
+  const warned = avoided.length > 0
 
   return (
     <WhiteCard padding={spacing.lg}>
-      {/* Couleur du titre = couleur du score dès qu'il est calculé (28/09/2026). */}
-      <Text
-        style={[
-          styles.cardTitle,
-          state.status === 'ready' && state.compatibility
-            ? { color: TONE_COLOR[state.compatibility.tone].text }
-            : null,
-        ]}
-      >
-        {state.status === 'ready' ? 'Score de compatibilité à ton profil' : checkTitle(me.hair)}
-      </Text>
+      <Text style={styles.cardTitle} accessibilityRole="header">{checkTitle(me.hair)}</Text>
+
+      {warned ? (
+        <Pressable
+          onPress={onShowRestrictedFamilies}
+          disabled={!onShowRestrictedFamilies}
+          accessibilityRole="button"
+          accessibilityLabel={`${AVOIDS.found}${avoided}`}
+          style={styles.alert}
+        >
+          <Ionicons name="alert-circle" size={20} color={colors.rating.rouge.DEFAULT} />
+          <Text style={styles.alertText} numberOfLines={3}>
+            {AVOIDS.found}
+            <Text style={styles.alertStrong}>{avoided}</Text>
+          </Text>
+          <Ionicons name="chevron-forward" size={16} color={colors.rating.rouge.DEFAULT} />
+        </Pressable>
+      ) : null}
 
       {state.status === 'loading' ? (
         <View style={styles.row}>
@@ -411,7 +420,7 @@ export const CompatibilityCard: FC<Props> = ({
         </Waiting>
       ) : null}
 
-      {state.status === 'locked' ? <Closed me={me} premium={premium} rules={rules} /> : null}
+      {state.status === 'locked' ? <Closed me={me} premium={premium} rules={rules} warned={warned} /> : null}
 
       {state.status === 'error' ? (
         <View style={styles.centerArea}>
@@ -423,82 +432,59 @@ export const CompatibilityCard: FC<Props> = ({
       ) : null}
 
       {state.status === 'ready' ? (
-        state.compatibility ? (
-          <Pressable
-            onPress={() => setModalOpen(true)}
-            accessibilityRole="button"
-            accessibilityLabel="Voir ce qu'il faut retenir"
-            style={({ pressed }) => pressed && { opacity: 0.9 }}
-          >
-            <View style={styles.row}>
-              {/* Anneau 3D à GAUCHE, taille pleine, remplissage animé */}
+        <>
+          {state.compatibility ? (
+            <Pressable
+              onPress={() => setModalOpen(true)}
+              pressScale={false}
+              accessibilityRole="button"
+              accessibilityLabel={`${state.compatibility.score} sur 100, ${state.compatibility.label}`}
+              style={styles.row}
+            >
+              {/* Anneau 3D à GAUCHE, taille pleine, remplissage animé ; le verdict à
+                  DROITE, centré verticalement face au cercle. */}
               <FillRing score={state.compatibility.score} tone={state.compatibility.tone} />
-              {/* Bloc unique à DROITE, centré VERTICALEMENT vs le cercle :
-                  verdict (chip + phrase), une ligne, puis « Ce qu'il faut retenir ». */}
-              <Animated.View
-                entering={FadeInRight.duration(380).delay(120)}
-                style={styles.infoBlock}
-              >
-                <View style={styles.infoTop}>
-                  {/* Verdict : seul le texte porte la couleur du ton, pas de fond. */}
-                  <Text
-                    style={[styles.verdictText, { color: TONE_COLOR[state.compatibility.tone].text }]}
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                    minimumFontScale={0.8}
-                  >
-                    {state.compatibility.label}
-                  </Text>
-                  {state.compatibility.subtitle ? (
-                    <Animated.Text
-                      entering={FadeIn.duration(420).delay(320)}
-                      style={styles.subtitle}
-                      numberOfLines={3}
-                    >
-                      {state.compatibility.subtitle}
-                    </Animated.Text>
-                  ) : null}
-                </View>
-                <View style={styles.infoDivider} />
-                <Animated.View entering={FadeIn.duration(420).delay(460)} style={styles.infoRetainRow}>
-                  <Text style={styles.retainText}>Ce qu'il faut retenir</Text>
-                  <Ionicons
-                    name="chevron-forward"
-                    size={14}
-                    color={colors.inkLight}
-                    style={styles.retainChevron}
-                  />
-                </Animated.View>
+              <Animated.View entering={FadeInRight.duration(380).delay(120)} style={styles.verdict}>
+                <Text style={[styles.verdictText, { color: TONE_COLOR[state.compatibility.tone].text }]}>
+                  {state.compatibility.label}
+                </Text>
+                {state.compatibility.subtitle ? (
+                  <Animated.Text entering={FadeIn.duration(420).delay(320)} style={styles.waitText} numberOfLines={4}>
+                    {state.compatibility.subtitle}
+                  </Animated.Text>
+                ) : null}
               </Animated.View>
-            </View>
-          </Pressable>
-        ) : (
-          // Blocs présents mais score non produit (rare) : accès aux 3 blocs conservé.
-          <Pressable
+            </Pressable>
+          ) : null}
+          {/* Score non produit (rare) : les 3 blocs restent lisibles. */}
+          <QuietButton
+            label="Ce qu'il faut retenir"
+            after="chevron-forward"
             onPress={() => setModalOpen(true)}
-            accessibilityRole="button"
-            style={[styles.retainBlock, styles.retainRowCentered]}
-          >
-            <Text style={styles.retainText}>Ce qu'il faut retenir</Text>
-            <Ionicons name="chevron-forward" size={14} color={colors.inkLight} />
-          </Pressable>
-        )
+            style={styles.retain}
+          />
+        </>
       ) : null}
 
-      <View style={styles.divider} />
-      <Pressable
-        onPress={onRestriction}
-        disabled={!onRestriction}
-        accessibilityRole="button"
-        accessibilityLabel={restrictionText}
-        style={styles.restrictionRow}
-      >
-        <Ionicons name={hasRestriction ? 'alert-circle' : 'checkmark-circle'} size={17} color={restrictionTint} />
-        <Text style={[styles.restrictionText, { color: restrictionTint }]} numberOfLines={3}>
-          {restrictionText}
-        </Text>
-        <Ionicons name="chevron-forward" size={14} color={colors.inkLight} />
-      </Pressable>
+      {warned ? null : (
+        <>
+          <View style={styles.divider} />
+          <Pressable
+            onPress={onManageRestrictions}
+            disabled={!onManageRestrictions}
+            accessibilityRole="button"
+            style={styles.restrictionRow}
+          >
+            <Ionicons
+              name={watching ? 'checkmark-circle' : 'add-circle-outline'}
+              size={19}
+              color={watching ? colors.rating.vert.DEFAULT : colors.inkMuted}
+            />
+            <Text style={styles.restrictionText}>{watching ? AVOIDS.none : AVOIDS.ask}</Text>
+            <Ionicons name="chevron-forward" size={16} color={colors.inkLight} />
+          </Pressable>
+        </>
+      )}
 
       <ConsentSheet visible={consentOpen} hair={me.hair} onClose={() => setConsentOpen(false)} />
 
@@ -613,13 +599,19 @@ const BreakdownCard: FC<{
 }
 
 const styles = StyleSheet.create({
-  cardTitle: {
-    fontFamily: fontFamilies.bold,
-    fontSize: 18,
-    letterSpacing: -0.3,
-    color: colors.ink,
-    marginBottom: spacing.md,
+  cardTitle: { ...typography.cardTitle, color: colors.ink, marginBottom: spacing.md },
+  alert: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: spacing.base,
+    borderRadius: radius.md,
+    backgroundColor: colors.rating.rouge.bg,
   },
+  alertText: { flex: 1, fontFamily: fontFamilies.regular, fontSize: 14.5, lineHeight: 20, color: colors.rating.rouge.ink },
+  alertStrong: { fontFamily: fontFamilies.bold },
   // Rangée principale : anneau gauche + colonne texte droite
   row: {
     flexDirection: 'row',
@@ -645,65 +637,9 @@ const styles = StyleSheet.create({
   ringCenter: { flexDirection: 'row', alignItems: 'baseline' },
   ringScore: { fontFamily: fontFamilies.bold, fontSize: 42, letterSpacing: -1, color: colors.gray900 },
   ringPct: { fontFamily: fontFamilies.bold, fontSize: 20, color: colors.gray900, marginLeft: 1 },
-  subtitle: {
-    fontFamily: fontFamilies.regular,
-    fontSize: 13,
-    lineHeight: 18,
-    color: colors.inkMuted,
-  },
-  // Bloc encadré « Ce qu'il faut retenir » (demande user) : fond blanc,
-  // liseré, ombre douce ; le chevron est repoussé au bord droit.
-  retainBlock: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    alignSelf: 'stretch',
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: 'rgba(15,23,42,0.08)',
-    borderRadius: radius.md,
-    paddingHorizontal: 14,
-    paddingVertical: 11,
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  // Bloc unique de droite (même habillage que retainBlock) : verdict en haut,
-  // filet, puis la ligne « Ce qu'il faut retenir ». flexShrink EXPLICITE :
-  // avec `flex: 1` seul, le bloc prenait la largeur de son texte et sortait
-  // de la carte (constaté sur Android et iOS le 28/09/2026).
-  infoBlock: {
-    flexGrow: 1,
-    flexShrink: 1,
-    flexBasis: 0,
-    minWidth: 0,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: 'rgba(15,23,42,0.08)',
-    borderRadius: radius.md,
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  infoTop: { gap: 6, paddingHorizontal: 12, paddingVertical: 12 },
-  // Verdict en gras, +15 % (14 → 16) ; la phrase et « Ce qu'il faut retenir »
-  // partagent ensuite la même police, taille et graisse (regular 13).
-  verdictText: { fontFamily: fontFamilies.bold, fontSize: 16 },
-  infoDivider: { height: 1, backgroundColor: colors.borderMuted },
-  infoRetainRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 11,
-  },
-  retainChevron: { marginLeft: 'auto' },
-  retainRowCentered: { justifyContent: 'center', marginTop: spacing.md },
-  retainText: { fontFamily: fontFamilies.regular, fontSize: 13, lineHeight: 18, color: colors.ink },
+  verdict: { flex: 1, minWidth: 0, gap: 4 },
+  verdictText: { fontFamily: fontFamilies.bold, fontSize: 18, lineHeight: 24, letterSpacing: -0.2 },
+  retain: { marginTop: spacing.base },
   centerArea: { alignItems: 'center', justifyContent: 'center', paddingVertical: spacing.xs },
   divider: {
     height: 1,
@@ -711,7 +647,7 @@ const styles = StyleSheet.create({
     marginVertical: spacing.md,
   },
   restrictionRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  restrictionText: { flex: 1, fontFamily: fontFamilies.semiBold, fontSize: 13 },
+  restrictionText: { flex: 1, fontFamily: fontFamilies.medium, fontSize: 14.5, lineHeight: 20, color: colors.ink },
   // Avant la réponse : même place et même taille que l'anneau du score.
   emptyRing: {
     width: RING_SIZE - 28,

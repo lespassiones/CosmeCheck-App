@@ -57,6 +57,17 @@ export const ProductHead: FC<{ product: Pick<ScannedProduct, 'brand' | 'name' | 
   )
 }
 
+/** Le mot porte la couleur de ses étoiles : une note, une seule couleur. */
+const WORD_TONE: Record<QuickVerdict['starTone'], VerdictTone | null> = {
+  'very-safe': 'vert',
+  safe: 'vert',
+  caution: 'jaune',
+  warning: 'orange',
+  danger: 'rouge',
+  'high-risk': 'rouge',
+  unknown: null,
+}
+
 const TONE: Record<VerdictTone, { fg: string; bg: string }> = {
   vert: { fg: colors.rating.vert.DEFAULT, bg: colors.rating.vert.bg },
   jaune: { fg: colors.rating.jaune.DEFAULT, bg: colors.rating.jaune.bg },
@@ -66,11 +77,13 @@ const TONE: Record<VerdictTone, { fg: string; bg: string }> = {
 
 /** « Qualité de la formule » : les étoiles se posent une à une, puis le mot. */
 export const QualityStars: FC<{
-  quality: Pick<QuickVerdict, 'starTone' | 'scoreLabel' | 'tone'>
+  quality: Pick<QuickVerdict, 'starTone' | 'scoreLabel'>
   delay?: number
-}> = ({ quality, delay = 0 }) => {
+  size?: number
+}> = ({ quality, delay = 0, size = 20 }) => {
   const fit = useFit()
-  const { starTone, scoreLabel, tone } = quality
+  const { starTone, scoreLabel } = quality
+  const tone = WORD_TONE[starTone]
   if (!scoreLabel || !tone) return null
   return (
     <View style={styles.starsRow} accessible accessibilityLabel={`Qualité de sa composition : ${scoreLabel}`}>
@@ -79,7 +92,7 @@ export const QualityStars: FC<{
           <Animated.View key={i} entering={softScaleIn(delay + i * 70, 0.7, 260)}>
             <Star3D
               gradientId={`onb-star-${i}`}
-              size={fitSize(20, fit)}
+              size={fitSize(size, fit)}
               palette={i < STARS_BY_TONE[starTone] ? STAR_PALETTE_BY_TONE[starTone] : STAR_EMPTY_PALETTE}
             />
           </Animated.View>

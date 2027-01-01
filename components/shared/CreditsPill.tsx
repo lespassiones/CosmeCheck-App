@@ -6,7 +6,8 @@
  * - Style unique partout (28/09/2026, demande user) : pilule blanche bordée de
  *   gris, une bulle de conversation et le nombre en encre. Seule exception : sous
  *   10 % du quota, icône et texte passent en rose, pour que l'alerte reste visible.
- * - Toute la pastille mène à l'offre (`openOffer('pill')`).
+ * - Toute la pastille mène à l'offre (`openOffer('pill')`). Plus de réponse : elle ouvre
+ *   « Ton bilan », le même que celui d'une question refusée.
  */
 
 import type { FC } from 'react'
@@ -17,6 +18,7 @@ import * as Haptics from 'expo-haptics'
 import { colors } from '@/constants/colors'
 import { radius } from '@/constants/spacing'
 import { fontFamilies } from '@/constants/typography'
+import { showCreditsExhausted } from '@/lib/credits/exhaustedStore'
 import { openOffer } from '@/lib/offer/openOffer'
 import { answers, answersShort } from '@/lib/offer/words'
 import { useAuth } from '@/hooks/useAuth'
@@ -38,16 +40,18 @@ export const CreditsPill: FC = () => {
   const isLow = limit > 0 ? remaining / limit < LOW_RATIO : remaining <= 0
   const tint = isLow ? colors.rose : colors.ink
 
-  const goToOffre = () => {
+  const empty = remaining <= 0
+  const open = () => {
     Haptics.selectionAsync().catch(() => {})
-    openOffer('pill')
+    if (empty) showCreditsExhausted()
+    else openOffer('pill')
   }
 
   return (
     <Pressable
-      onPress={goToOffre}
+      onPress={open}
       accessibilityRole="button"
-      accessibilityLabel={`Il te reste ${answers(remaining)}. Voir Premium`}
+      accessibilityLabel={empty ? 'Plus de réponse gratuite. Voir ton bilan' : `Il te reste ${answers(remaining)}. Voir Premium`}
       hitSlop={6}
       style={({ pressed }) => [styles.pill, pressed && styles.pressed]}
     >

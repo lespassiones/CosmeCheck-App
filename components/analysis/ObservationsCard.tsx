@@ -17,7 +17,7 @@ import { Ionicons } from '@expo/vector-icons'
 
 import { WhiteCard } from '@/components/design/WhiteCard'
 import { colors } from '@/constants/colors'
-import { fontFamilies } from '@/constants/typography'
+import { fontFamilies, typography } from '@/constants/typography'
 import { spacing } from '@/constants/spacing'
 import type { Observation, ObservationStatus } from '@/lib/analysis/types'
 
@@ -162,7 +162,7 @@ const ObservationsCardBase: FC<Props> = ({ observations, slugByName, onIngredien
           style={({ pressed }) => [styles.moreBtn, pressed && styles.moreBtnPressed]}
         >
           <Text style={styles.moreText}>
-            {expanded ? 'Réduire' : 'Voir le détail des observations'} {'->'}
+            {expanded ? 'Réduire' : 'Voir toutes les observations'}
           </Text>
         </Pressable>
       ) : null}
@@ -173,11 +173,7 @@ const ObservationsCardBase: FC<Props> = ({ observations, slugByName, onIngredien
 export const ObservationsCard = memo(ObservationsCardBase)
 
 const styles = StyleSheet.create({
-  h2: {
-    fontFamily: fontFamilies.semiBold,
-    fontSize: 16,
-    color: colors.ink,
-  },
+  h2: { ...typography.cardTitle, color: colors.ink },
   list: {
     gap: 6,
     marginTop: spacing.md,
@@ -247,8 +243,8 @@ const styles = StyleSheet.create({
     opacity: 0.7,
   },
   moreText: {
-    fontFamily: fontFamilies.medium,
-    fontSize: 13,
-    color: colors.rating.rouge.DEFAULT,
+    fontFamily: fontFamilies.semiBold,
+    fontSize: 15,
+    color: colors.roseDeep,
   },
 })

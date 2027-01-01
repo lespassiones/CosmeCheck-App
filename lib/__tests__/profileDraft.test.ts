@@ -21,7 +21,7 @@ const DOUCHE: ScannedProduct = {
 const item = (position: number, input: string, tags: string[] = [], over: Partial<AnalyseItem> = {}): AnalyseItem =>
   ({ position, input, name: input, slug: input.toLowerCase().replace(/ /g, '-'), tags, colorRating: 'Vert', ...over }) as AnalyseItem
 const LISTE = [
-  item(3, 'PARFUM', ['parfums-synthese'], { colorRating: 'Orange' } as Partial<AnalyseItem>),
+  item(3, 'PARFUM', ['parfum-synthese'], { colorRating: 'Orange' } as Partial<AnalyseItem>),
   item(1, 'AQUA'),
   item(2, 'SODIUM LAURETH SULFATE', ['sulfates'], { colorRating: 'Orange' } as Partial<AnalyseItem>),
 ]
@@ -90,15 +90,14 @@ describe('la composition d une analyse', () => {
 })
 
 describe('points à regarder', () => {
-  it('ceux du calcul, et la famille évitée qu il ne connaît pas', () => {
+  it('ceux du calcul, sans ce que la ligne rouge dit déjà gratuitement', () => {
     const read = readFromItems(LISTE)
-    const draft = { ...draftFromProfile(buildOnboardingPreferences({}, ina, ISO), DOUCHE) }
+    const draft = draftFromProfile(buildOnboardingPreferences({}, ina, ISO), DOUCHE)
     const compat = compatFor(draft, DOUCHE, read)
-    const base = compat?.badPoints.length ?? 0
-    expect(base).toBeGreaterThan(0)
-    expect(pointsToWatch(draft, compat, read)).toBe(base)
-    expect(pointsToWatch({ ...draft, families: ['sulfates'] }, compat, read)).toBe(base + 1)
-    expect(pointsToWatch({ ...draft, families: ['absente'] }, compat, read)).toBe(base)
+    const avoided = (compat?.badPoints ?? []).filter((l) => l.includes('tu veux éviter'))
+    expect(avoided.length).toBeGreaterThan(0)
+    expect(pointsToWatch(compat)).toBe((compat?.badPoints.length ?? 0) - avoided.length)
+    expect(pointsToWatch(null)).toBe(0)
   })
 })
 

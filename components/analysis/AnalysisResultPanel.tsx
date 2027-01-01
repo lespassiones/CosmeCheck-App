@@ -26,9 +26,10 @@ import { HapticPressable as Pressable } from '@/components/shared/HapticPressabl
 import { Ionicons } from '@expo/vector-icons'
 import { useRouter, type Href } from 'expo-router'
 
+import { QuietButton } from '@/components/design/QuietButton'
 import { WhiteCard } from '@/components/design/WhiteCard'
 import { colors } from '@/constants/colors'
-import { fontFamilies } from '@/constants/typography'
+import { fontFamilies, typography } from '@/constants/typography'
 import { radius, spacing } from '@/constants/spacing'
 import { getEuFragranceAllergen } from '@/lib/euAllergens'
 import {
@@ -45,7 +46,6 @@ import { putIngredientList } from '@/lib/analysis/ingredientListHandoff'
 import { ROUTES } from '@/constants/routes'
 
 import { BigScoreCard } from './BigScoreCard'
-import { EssentielToggleButton } from './EssentielView'
 import { IngredientSpectrum } from './IngredientSpectrum'
 import { ObservationsCard } from './ObservationsCard'
 import { PenaltySummaryStrip } from './PenaltySummaryStrip'
@@ -149,9 +149,12 @@ export const AnalysisResultPanel: FC<Props> = ({
   // ARBITRAGE : jamais deux cartes en même temps. La re-demande notifications
   // (2e scan, onboarding passé) est prioritaire sur l'avis store : la permission
   // vaut plus tôt, et l'avis se re-propose de lui-même à J+1.
+  // Seulement sur une bonne nouvelle : un produit qui ne lui va pas a déjà sa suite à
+  // proposer (par quoi le remplacer), un deuxième bouton rose la ferait oublier.
   const handleBlocksReady = useCallback((score: number | null) => {
     if (reviewCheckedRef.current) return
     reviewCheckedRef.current = true
+    if (score === null || score < GOOD_FOR_YOU) return
     void (async () => {
       // 1. Re-demande notifications (dernière sollicitation, consommée à l'affichage).
       const prefs = readNotificationPrefs(
@@ -165,9 +168,9 @@ export const AnalysisResultPanel: FC<Props> = ({
         setShowNotifPrompt(true)
         return
       }
-      // 2. Sinon : avis store (fréquence gérée par lib/review/prompt.ts). Seulement sur
-      // une bonne nouvelle, jamais dans la visite où un écran fermé lui a été montré.
-      if (score === null || score < GOOD_FOR_YOU || offerOpened()) return
+      // 2. Sinon : avis store (fréquence gérée par lib/review/prompt.ts), jamais dans la
+      // visite où un écran fermé lui a été montré.
+      if (offerOpened()) return
       const now = Date.now()
       const st = await loadReviewState()
       if (!shouldAskReview(st, now)) return
@@ -360,6 +363,7 @@ export const AnalysisResultPanel: FC<Props> = ({
         rules={rules}
         answersLeft={credits?.remaining ?? null}
         avoided={restrictionNames(restrictionGroups)}
+        watching={restrictions.families.length + restrictions.ingredients.length > 0}
         onManageRestrictions={onViewRestrictionsPress}
         onShowRestrictedFamilies={() => setRestrictionsSheetOpen(true)}
       />
@@ -373,7 +377,9 @@ export const AnalysisResultPanel: FC<Props> = ({
       />
 
       {/* Le produit suivant, dès que celui-ci est vérifié pour elle. */}
-      {checked ? <PlanCard where="sheet" /> : null}
+      {checked ? (
+        <PlanCard where="sheet" quiet={replacements.kind === 'found' && replacements.access !== 'all'} />
+      ) : null}
 
       {/* Cartes de sollicitation (exclusives, cf. handleBlocksReady) : re-demande
           notifications (prioritaire) OU avis store. */}
@@ -383,12 +389,12 @@ export const AnalysisResultPanel: FC<Props> = ({
         <ReviewPromptCard onAccept={handleReviewAccept} onDismiss={handleReviewDismiss} />
       ) : null}
 
-      <View style={styles.toggleWrap}>
-        <EssentielToggleButton
-          expanded={detailsExpanded}
-          onToggle={() => setDetailsExpanded((v) => !v)}
-        />
-      </View>
+      <QuietButton
+        label={detailsExpanded ? 'Masquer le détail' : "Voir l'analyse complète"}
+        after={detailsExpanded ? 'chevron-up' : 'chevron-down'}
+        expanded={detailsExpanded}
+        onPress={() => setDetailsExpanded((v) => !v)}
+      />
 
       {detailsExpanded ? (
         <View style={styles.details}>
@@ -449,9 +455,7 @@ export const AnalysisResultPanel: FC<Props> = ({
                     avec couleur, fonction et fiche détaillée.
                   </Text>
                 </View>
-                <View style={styles.previewArrow}>
-                  <Ionicons name="arrow-forward" size={18} color="#FFFFFF" />
-                </View>
+                <Ionicons name="chevron-forward" size={18} color={colors.inkLight} />
               </View>
             </WhiteCard>
           </Pressable>
@@ -505,9 +509,6 @@ const styles = StyleSheet.create({
   root: {
     gap: spacing.base,
   },
-  toggleWrap: {
-    alignItems: 'center',
-  },
   details: {
     gap: spacing.base,
   },
@@ -520,27 +521,14 @@ const styles = StyleSheet.create({
   previewText: { flex: 1, minWidth: 0 },
   previewSubtitle: {
     fontFamily: fontFamilies.regular,
-    fontSize: 12,
-    lineHeight: 17,
+    fontSize: 14,
+    lineHeight: 20,
     color: colors.inkMuted,
     marginTop: 4,
   },
   previewStrong: { fontFamily: fontFamilies.semiBold, color: colors.ink },
-  previewArrow: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.ink,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
   previewPressed: { opacity: 0.85 },
-  listTitle: {
-    fontFamily: fontFamilies.semiBold,
-    fontSize: 16,
-    color: colors.ink,
-  },
+  listTitle: { ...typography.cardTitle, color: colors.ink },
   allergenChips: {
     flexDirection: 'row',
     flexWrap: 'wrap',

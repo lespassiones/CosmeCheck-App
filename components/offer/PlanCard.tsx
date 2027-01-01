@@ -10,13 +10,14 @@ import type { FC } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { router } from 'expo-router'
 
+import { QuietButton } from '@/components/design/QuietButton'
 import { WhiteCard } from '@/components/design/WhiteCard'
 import { Slots } from '@/components/offer/OfferHero'
 import { PrimaryButton } from '@/components/onboarding/flow/ui'
 import { colors } from '@/constants/colors'
 import { ROUTES } from '@/constants/routes'
 import { spacing } from '@/constants/spacing'
-import { fontFamilies } from '@/constants/typography'
+import { fontFamilies, typography } from '@/constants/typography'
 import { useCredits } from '@/hooks/useCredits'
 import { useIsPremium } from '@/hooks/useIsPremium'
 import { useOfferPerson } from '@/hooks/useOfferPerson'
@@ -30,7 +31,11 @@ import { bilanSlots } from '@/lib/offer/view'
 const helps = (plan: Plan, premium: boolean): boolean =>
   premium ? plan.action !== 'scan' : plan.action === 'verify' && plan.does === 'scan'
 
-export const PlanCard: FC<{ where: 'home' | 'sheet' }> = ({ where }) => {
+export const PlanCard: FC<{
+  where: 'home' | 'sheet'
+  /** Un autre bouton rose est déjà au-dessus : celui-ci passe au second rang. */
+  quiet?: boolean
+}> = ({ where, quiet = false }) => {
   const { person, isLoading } = useOfferPerson()
   const { credits, remaining } = useCredits()
   const rules = useOfferRules()
@@ -73,7 +78,11 @@ export const PlanCard: FC<{ where: 'home' | 'sheet' }> = ({ where }) => {
       ) : null}
       {plan.line ? <Text style={styles.line}>{plan.line}</Text> : null}
       <View style={styles.button}>
-        <PrimaryButton compact label={plan.button} onPress={go} />
+        {quiet ? (
+          <QuietButton label={plan.button} onPress={go} />
+        ) : (
+          <PrimaryButton compact label={plan.button} onPress={go} />
+        )}
       </View>
     </WhiteCard>
   )
@@ -81,8 +90,8 @@ export const PlanCard: FC<{ where: 'home' | 'sheet' }> = ({ where }) => {
 
 const styles = StyleSheet.create({
   home: { marginBottom: spacing.base },
-  sheet: { marginTop: spacing.base },
-  title: { fontFamily: fontFamilies.bold, fontSize: 19, lineHeight: 25, letterSpacing: -0.3, color: colors.ink, textAlign: 'center' },
+  sheet: {},
+  title: { ...typography.cardTitle, color: colors.ink, textAlign: 'center' },
   strong: { color: colors.roseDeep },
   // Les cases portent déjà leur marge du haut.
   slots: { marginTop: -4 },

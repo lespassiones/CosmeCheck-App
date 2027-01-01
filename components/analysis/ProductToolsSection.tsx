@@ -18,7 +18,7 @@ import { Ionicons } from '@expo/vector-icons'
 
 import { WhiteCard } from '@/components/design/WhiteCard'
 import { colors } from '@/constants/colors'
-import { fontFamilies } from '@/constants/typography'
+import { fontFamilies, typography } from '@/constants/typography'
 import { spacing } from '@/constants/spacing'
 import type { ColorRating } from '@/lib/analysis/types'
 import { ReportProductErrorSheet } from './ReportProductErrorSheet'
@@ -74,8 +74,8 @@ export const ProductToolsSection: FC<Props> = ({
     {
       key: 'score',
       icon: 'help-circle-outline' as const,
-      label: 'Comment ce classement est calculé ?',
-      hint: 'Comprendre le détail du classement',
+      label: 'Comment sa note est calculée',
+      hint: 'Ce qui fait monter ou baisser la note',
       onPress: () => setScoreOpen(true),
     },
   ]
@@ -149,7 +149,7 @@ const ToolRow: FC<{
 )
 
 const styles = StyleSheet.create({
-  title: { fontFamily: fontFamilies.semiBold, fontSize: 16, color: colors.ink },
+  title: { ...typography.cardTitle, color: colors.ink },
   rows: { marginTop: spacing.sm },
   row: {
     flexDirection: 'row',

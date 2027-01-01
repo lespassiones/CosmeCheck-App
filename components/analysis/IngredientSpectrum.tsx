@@ -22,7 +22,10 @@ import {
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 import { Ionicons } from '@expo/vector-icons'
 
+import { WhiteCard } from '@/components/design/WhiteCard'
 import { colors } from '@/constants/colors'
+import { spacing } from '@/constants/spacing'
+import { fontFamilies, typography } from '@/constants/typography'
 import {
   normalizeColor,
   type AnalyseItem,
@@ -100,7 +103,7 @@ export const IngredientSpectrum = memo(function IngredientSpectrum({
   }
 
   return (
-    <View style={[styles.card, style]}>
+    <WhiteCard padding={spacing.lg} style={style}>
       <View style={styles.titleRow}>
         <Text style={styles.h3}>Spectre top 5</Text>
         <Pressable
@@ -206,21 +209,14 @@ export const IngredientSpectrum = memo(function IngredientSpectrum({
       <Text style={styles.footHint}>
         Touche un carré pour aller à l'ingrédient correspondant.
       </Text>
-    </View>
+    </WhiteCard>
   )
 })
 
 const styles = StyleSheet.create({
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: colors.borderMuted,
-    padding: 20,
-  },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 12 },
-  h3: { fontSize: 15, fontWeight: '600', color: colors.ink },
-  h3small: { fontSize: 13, fontWeight: '600', color: colors.ink },
+  h3: { ...typography.cardTitle, color: colors.ink },
+  h3small: { fontFamily: fontFamilies.semiBold, fontSize: 15, color: colors.ink },
   infoDot: {
     width: 18,
     height: 18,
@@ -230,15 +226,16 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   infoText: {
-    fontSize: 11,
-    lineHeight: 16,
+    fontFamily: fontFamilies.regular,
+    fontSize: 13.5,
+    lineHeight: 19,
     color: colors.inkMuted,
     marginBottom: 12,
   },
   top5Row: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, marginBottom: 8 },
   top5Item: { alignItems: 'center', gap: 4 },
   bigSquare: { width: 36, height: 36, borderRadius: 6 },
-  posLabel: { fontSize: 10, color: colors.inkLight },
+  posLabel: { fontFamily: fontFamilies.medium, fontSize: 12, color: colors.inkLight },
   top10Row: { flexDirection: 'row', gap: 4, flexWrap: 'wrap' },
   smallSquare: { width: 20, height: 20, borderRadius: 4 },
   pressed: { opacity: 0.6 },
@@ -251,9 +248,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
-  warnText: { fontSize: 11, lineHeight: 16, color: colors.rating.rouge.ink },
-  warnBold: { fontWeight: '700' },
-  okHint: { marginBottom: 16, fontSize: 11, color: colors.inkLight },
-  emptyHint: { fontSize: 12, color: colors.inkLight },
-  footHint: { fontSize: 10, color: colors.inkLight, marginTop: 8 },
+  warnText: { fontFamily: fontFamilies.regular, fontSize: 13.5, lineHeight: 19, color: colors.rating.rouge.ink },
+  warnBold: { fontFamily: fontFamilies.bold },
+  okHint: { marginBottom: 16, fontFamily: fontFamilies.regular, fontSize: 13.5, lineHeight: 19, color: colors.inkMuted },
+  emptyHint: { fontFamily: fontFamilies.regular, fontSize: 13.5, color: colors.inkMuted },
+  footHint: { fontFamily: fontFamilies.regular, fontSize: 12.5, color: colors.inkMuted, marginTop: 10 },
 })

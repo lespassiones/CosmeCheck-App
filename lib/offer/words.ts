@@ -45,6 +45,8 @@ export interface OfferFacts {
   below?: number
   /** Le produit en question est pour les cheveux. */
   hair?: boolean
+  /** Elle vient d'en voir un en entier : ceux-là sont « les autres ». */
+  others?: boolean
 }
 
 export interface OfferTitle {
@@ -53,6 +55,9 @@ export interface OfferTitle {
   strong: string
   sub: string | null
 }
+
+/** « 10 autres produits », ou « 10 produits ». */
+const counted = (n: number, others: boolean | undefined): string => (others ? `${n}${NB}autre${s(n)} produit${s(n)}` : products(n))
 
 const SOLUTION = 'Tu scannes en rayon, tu sais, et tu vois quoi prendre à la place.'
 
@@ -105,10 +110,10 @@ export function offerTitle(source: PaywallSource, f: OfferFacts): OfferTitle {
       const sub = `${same} Premium te montre ${n > 1 ? 'lesquels' : 'lequel'}, pour tous tes produits.`
       if (!f.personal) {
         const strong = `${n > 1 ? 'mieux notés' : 'mieux noté'}`
-        return { text: `${products(n)} ${strong} que celui-là`, strong, sub }
+        return { text: `${counted(n, f.others)} ${strong} que celui-là`, strong, sub }
       }
       const strong = n > 1 ? 'te vont mieux' : 'te va mieux'
-      return { text: `${products(n)} ${strong} que celui-là`, strong, sub }
+      return { text: `${counted(n, f.others)} ${strong} que celui-là`, strong, sub }
     }
     case 'credits': {
       const title = bilanTitle(f.bilan)
@@ -134,8 +139,8 @@ export function offerTitle(source: PaywallSource, f: OfferFacts): OfferTitle {
       if (!f.personal) return general(f)
       return n > 0
         ? {
-            text: `${n} point${s(n)} à regarder pour ${f.hair ? 'tes cheveux' : 'ta peau'}`,
-            strong: `${n} point${s(n)}`,
+            text: `${n} ${pointsLine(n, f.hair === true, f.others)}`,
+            strong: `${n} ${f.others ? `autre${s(n)} ` : ''}point${s(n)}`,
             sub: `Premium te dit ${n > 1 ? 'lesquels' : 'lequel'}, si tu peux le garder, et quoi prendre à la place.`,
           }
         : {
@@ -204,8 +209,19 @@ export function checkLine(f: { hair: boolean; mine: string | null; concerns: str
 /** « Il te reste 2 réponses de Perle cette semaine ». */
 export const answersLeftLine = (n: number, period: string): string => `Il te reste ${answers(n)} ${now(period)}`.trim()
 
-/** Plus de réponse gratuite : le vrai nombre de points, sans les dire. */
-export const pointsLine = (n: number, hair: boolean): string => `point${s(n)} à regarder pour ${part(hair)}`
+/** Ce qu'elle évite : toujours dit, en entier, même quand tout le reste est fermé. */
+export const AVOIDS = {
+  found: 'Contient ce que tu évites : ',
+  none: 'Rien de ce que tu évites',
+  ask: 'Un ingrédient à éviter ? Dis-le-moi',
+}
+
+/**
+ * Plus de réponse gratuite : le vrai nombre de points, sans les dire. `others` : ce
+ * qu'elle évite est déjà écrit en rouge, ceux-là s'y ajoutent.
+ */
+export const pointsLine = (n: number, hair: boolean, others = false): string =>
+  `${others ? `autre${s(n)} ` : ''}point${s(n)} à regarder pour ${part(hair)}`
 export const pointsButton = (n: number): string => (n > 1 ? 'Voir lesquels' : n === 1 ? 'Voir lequel' : 'Le vérifier maintenant')
 export const nextAnswerLine = (when: string | null): string =>
   when ? `Ta prochaine réponse gratuite arrive ${when}.` : 'Tu as utilisé tes réponses gratuites.'
@@ -227,14 +243,19 @@ export const profileAsk = (hair: boolean): string =>
 export const scoreText = (score: number, personal: boolean): string =>
   personal ? `${score}${NB}%` : `${Math.round(score / 5)}${NB}sur${NB}20`
 
-/** « 4 produits te vont mieux. » puis « Même usage, sans ce que tu évites. Le meilleur : 88 %. » */
+/**
+ * « 4 produits te vont mieux. » puis « Même usage, sans ce que tu évites. Jusqu'à 100 %
+ * pour toi. » `best` est le plus haut score de la liste : le premier proposé n'est pas
+ * toujours celui-là (il est d'abord de la même marque connue, du même geste).
+ */
 export function betterTitle(f: { count: number; best: number; personal: boolean; avoids: boolean }): OfferTitle {
   const many = f.count > 1
   const strong = products(f.count)
+  const top = scoreText(f.best, f.personal)
   return {
     text: f.personal ? `${strong} te ${many ? 'vont' : 'va'} mieux` : `${strong} ${many ? 'sont' : 'est'} mieux noté${s(f.count)}`,
     strong,
-    sub: `Même usage${f.personal && f.avoids ? ', sans ce que tu évites' : ''}. ${many ? 'Le meilleur' : 'Son score'} : ${scoreText(f.best, f.personal)}.`,
+    sub: `Même usage${f.personal && f.avoids ? ', sans ce que tu évites' : ''}. ${many ? `Jusqu'à ${top}${f.personal ? ' pour toi' : ''}` : `Son score : ${top}`}.`,
   }
 }
 

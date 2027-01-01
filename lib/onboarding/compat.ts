@@ -171,6 +171,10 @@ function watchLine(m: MatchedIngredient, w: WatchItem, skinWord: string | null):
 
 // ── Ce qui ne va pas pour elle ───────────────────────────────────────────
 
+/** Les mots d'une ligne sur ce qu'elle a demandé d'éviter. */
+const AVOIDED = 'tu veux éviter'
+export const saysAvoided = (line: string): boolean => line.includes(AVOIDED)
+
 function buildBadPoints(ctx: {
   matches: readonly MatchedIngredient[]
   personal: boolean
@@ -204,7 +208,7 @@ function buildBadPoints(ctx: {
       const names = unique(named.map((m) => nameLine(chosenName(namedOf(m)))))
       const more = names.length - 2
       const shown = more > 0 ? [...names.slice(0, 2), `${more} autre${more > 1 ? 's' : ''}`] : names
-      lines.push(`Contient ce que tu veux éviter : ${joinFr(shown)}`)
+      lines.push(`Contient ce que ${AVOIDED} : ${joinFr(shown)}`)
       cite(named)
     }
 
@@ -224,9 +228,9 @@ function buildBadPoints(ctx: {
       // « du parfum » se suffit quand « Parfum » est dans la liste ; sinon on
       // nomme l'ingrédient, que personne ne reconnaît (Linalool, Dimethicone).
       const self = f.hits.some((m) => fold(inciOf(m)) === fold(f.short))
-      lines.push(`Contient ${f.alert}${self ? '' : ` (${inciOf(f.hits[0])})`}, que tu veux éviter`)
+      lines.push(`Contient ${f.alert}${self ? '' : ` (${inciOf(f.hits[0])})`}, que ${AVOIDED}`)
     } else if (families.length > 1) {
-      lines.push(`Contient ${joinFr(families.map((f) => f.alert))}, que tu veux éviter`)
+      lines.push(`Contient ${joinFr(families.map((f) => f.alert))}, que ${AVOIDED}`)
     }
     families.forEach((f) => cite(f.hits))
 

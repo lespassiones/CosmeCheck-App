@@ -18,10 +18,12 @@ export interface OfferNumbers {
   count?: number
   /** Le deuxième, s'il y en a un : produits sous 10 sur 20, produits à remplacer. */
   below?: number
-  /** Le meilleur score, quand l'écran d'avant vient de l'annoncer : « Le meilleur : 88 % ». */
+  /** Le plus haut score, quand l'écran d'avant vient de l'annoncer : « Jusqu'à 100 % ». */
   best?: number
   /** Le produit en question est pour les cheveux : on dit « tes cheveux ». */
   hair?: boolean
+  /** Elle vient d'en voir un en entier : « 10 autres produits ». */
+  others?: boolean
 }
 
 export function offerHref(source: PaywallSource, numbers: OfferNumbers = {}, extra: Record<string, string> = {}) {
@@ -30,6 +32,7 @@ export function offerHref(source: PaywallSource, numbers: OfferNumbers = {}, ext
   if (numbers.below !== undefined) params.below = String(numbers.below)
   if (numbers.best !== undefined) params.best = String(numbers.best)
   if (numbers.hair) params.hair = '1'
+  if (numbers.others) params.others = '1'
   return { pathname: ROUTES.OFFRE.INDEX, params }
 }
 
@@ -57,5 +60,6 @@ export function readOffer(params: Record<string, unknown>): { source: PaywallSou
     below: readNumber(params.below),
     best: readNumber(params.best),
     hair: params.hair === '1' ? true : undefined,
+    others: params.others === '1' ? true : undefined,
   }
 }

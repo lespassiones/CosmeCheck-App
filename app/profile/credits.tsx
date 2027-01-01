@@ -26,6 +26,7 @@ import { useCredits } from '@/hooks/useCredits'
 import { useIsPremium } from '@/hooks/useIsPremium'
 import { useOfferRules } from '@/hooks/useOfferRules'
 import { useProfile } from '@/hooks/useProfile'
+import { showCreditsExhausted } from '@/lib/credits/exhaustedStore'
 import { openOffer } from '@/lib/offer/openOffer'
 import { ANSWERS_PAGE, BALANCE, answersShort } from '@/lib/offer/words'
 
@@ -99,7 +100,11 @@ const AnswersScreen: FC = () => {
                 {refill ? <Text style={styles.refill}>{refill}</Text> : null}
                 {premium ? null : (
                   <View style={styles.button}>
-                    <PrimaryButton label="Voir Premium" onPress={() => openOffer('profile')} />
+                    {remaining > 0 ? (
+                      <PrimaryButton label="Voir Premium" onPress={() => openOffer('profile')} />
+                    ) : (
+                      <PrimaryButton label="Voir mon bilan" onPress={() => showCreditsExhausted()} />
+                    )}
                   </View>
                 )}
               </WhiteCard>

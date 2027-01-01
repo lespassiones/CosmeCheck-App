@@ -5,8 +5,8 @@
  * parseAnalyseResponse, calcule l'« essentiel » (engine.computeEssentiel) puis
  * rend AnalysisResultPanel dans une ScrollView.
  *
- * En-tête produit (titre + catégorie + VerdictGauge) au-dessus du panel —
- * miroir mobile du TitleBar web.
+ * Au-dessus du panneau : le produit, sa note et les actions de second rang
+ * (`ProductTopCard`).
  *
  * États : chargement (spinner) · erreur (carte + bouton accueil) · prêt.
  */
@@ -23,20 +23,16 @@ import {
 } from 'react-native'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 import { useReducedMotion } from 'react-native-reanimated'
-import { Image } from 'expo-image'
 import { Ionicons } from '@expo/vector-icons'
 import { router, useLocalSearchParams } from 'expo-router'
 import { SafeAreaView } from 'react-native-safe-area-context'
 
 import { AnalysisResultPanel } from '@/components/analysis/AnalysisResultPanel'
+import { ProductTopCard } from '@/components/analysis/ProductTopCard'
 import { SubmitProductPhotosSheet } from '@/components/analysis/SubmitProductPhotosSheet'
-import { ImageViewerModal, type ViewerRect } from '@/components/shared/ImageViewerModal'
-import { Star3D } from '@/components/analysis/Star3D'
-import { STARS_BY_TONE, STAR_PALETTE_BY_TONE, STAR_EMPTY_PALETTE } from '@/lib/analysis/qualityStars'
 import { PromesseFlowModal } from '@/components/promesses/PromesseFlowModal'
 import { BackgroundGlow } from '@/components/design/BackgroundGlow'
 import { GlassCard } from '@/components/design/GlassCard'
-import { WhiteCard } from '@/components/design/WhiteCard'
 import { colors } from '@/constants/colors'
 import { ROUTES } from '@/constants/routes'
 import { radius, spacing } from '@/constants/spacing'
@@ -49,7 +45,7 @@ import { catalogTitle, displayTitle } from '@/lib/analysis/displayTitle'
 import { db } from '@/lib/supabase/client'
 import { isProductCategory } from '@/lib/ai/categorize'
 import { categoryLabel } from '@/lib/categoryLabel'
-import { computeEssentiel, verdictToneFromScore, type EssentielData, type VerdictTone } from '@/lib/essentiel/engine'
+import { computeEssentiel, type EssentielData } from '@/lib/essentiel/engine'
 import {
   cacheAnalysisRow,
   getCachedAnalysisRow,
@@ -64,13 +60,6 @@ import { useAppConfig } from '@/hooks/useAppConfig'
 
 /** Base du lien de partage web (page publique /a/[id] sur le twin web). */
 const SHARE_BASE_URL = 'https://cosme-check.com'
-
-// Barème étoiles « Qualité de la formule » (STARS_BY_TONE / STAR_PALETTE_BY_TONE /
-// STAR_EMPTY_PALETTE) extrait dans lib/analysis/qualityStars.ts — partagé avec la
-// carte d'aperçu scan (ScanPreviewCard). Miroir exact du web.
-
-/** Taille des étoiles (≈2× l'ancienne taille Ionicons de 30). */
-const STAR_SIZE = 54
 
 type LoadState =
   | { status: 'loading' }
@@ -98,10 +87,6 @@ const AnalyseDetailScreen: FC = () => {
   const { id } = useLocalSearchParams<{ id: string }>()
   const [state, setState] = useState<LoadState>({ status: 'loading' })
   const [productImageUrl, setProductImageUrl] = useState<string | null>(null)
-  // Nombre de lignes rendues par le titre produit (mesuré via onTextLayout).
-  // Pilote la disposition marque/sous-catégorie : titre sur 3 lignes → méta sur
-  // UNE ligne (place comptée) ; titre sur 1-2 lignes → méta empilée.
-  const [titleLines, setTitleLines] = useState(2)
   // Score catalogue propriétaire CosmeCheck (catalog.score) + dernière sous-catégorie,
   // résolus depuis le catalogue par marque+nom. catalog.score est la SOURCE DE VÉRITÉ
   // du score (l'écran doit l'afficher, pas le score calculé de result_json).
@@ -124,12 +109,6 @@ const AnalyseDetailScreen: FC = () => {
   // Ouverture de la modale « Ajouter une photo » depuis le placeholder image du
   // haut (même sheet que l'outil « Ajouter une photo de ce produit » du bas).
   const [photoSheetOpen, setPhotoSheetOpen] = useState(false)
-  // Visionneuse plein écran de la photo produit : elle s'agrandit depuis la
-  // vignette (position mesurée au tap) et se zoome au pincement.
-  const imageSlotRef = useRef<View>(null)
-  const [viewerOpen, setViewerOpen] = useState(false)
-  const [viewerOrigin, setViewerOrigin] = useState<ViewerRect | null>(null)
-  const [productImageSize, setProductImageSize] = useState<{ width: number; height: number } | null>(null)
 
   // Champs stables extraits de l'état « ready » : les deux effets de résolution
   // catalogue ci-dessous en dépendent au lieu de l'objet `state` entier (qui
@@ -347,11 +326,6 @@ const AnalyseDetailScreen: FC = () => {
     return { effectiveVerdictScore, penalizingCount }
   }, [state, catalogScore, catalogCounts])
 
-  const verdictTone = useMemo(
-    () => (effectiveVerdictScore == null ? 'unknown' : verdictToneFromScore(effectiveVerdictScore)),
-    [effectiveVerdictScore],
-  )
-
   const alreadyInRoutine = id ? isInRoutine(id) : false
 
   // Tap sur « Ajouter à ma routine » : ajout direct (liste unifiée, aucun choix
@@ -403,7 +377,7 @@ const AnalyseDetailScreen: FC = () => {
     <SafeAreaView style={styles.safe} edges={['top']}>
       <BackgroundGlow />
 
-      {/* Barre supérieure : pilule "< Retour" à gauche, espace libre à droite */}
+      {/* En haut : revenir, et partager */}
       <View style={styles.topBar}>
         <Pressable
           onPress={() => (router.canGoBack() ? router.back() : router.replace(ROUTES.TABS.HOME))}
@@ -415,6 +389,19 @@ const AnalyseDetailScreen: FC = () => {
           <Ionicons name="chevron-back" size={16} color={colors.ink} />
           <Text style={styles.backPillText}>Retour</Text>
         </Pressable>
+        {/* Partage public : masqué si le réglage de l'admin est coupé. */}
+        {state.status === 'ready' && appConfig.flag_public_share ? (
+          <Pressable
+            onPress={() => void handleShare()}
+            hitSlop={12}
+            style={styles.backPill}
+            accessibilityRole="button"
+            accessibilityLabel="Partager cette fiche"
+          >
+            <Ionicons name="share-social-outline" size={16} color={colors.ink} />
+            <Text style={styles.backPillText}>Partager</Text>
+          </Pressable>
+        ) : null}
       </View>
 
       {state.status === 'loading' ? (
@@ -456,183 +443,23 @@ const AnalyseDetailScreen: FC = () => {
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
         >
-          {/* En-tête produit : image + titre (image à gauche, titre à droite),
-              puis catégorie/marque, CTAs, partage + jauge */}
-          <View style={styles.header}>
-            <WhiteCard padding={spacing.md}>
-              <View style={styles.headerCardInner}>
-            <View style={styles.titleRow}>
-              <View ref={imageSlotRef} collapsable={false} style={styles.titleImageSlot}>
-                {productImageUrl ? (
-                  // Tap sur la photo : visionneuse plein écran (agrandissement
-                  // depuis la vignette, zoom). La vignette est masquée pendant
-                  // ce temps : c'est elle qui « sort » de la carte.
-                  <Pressable
-                    onPress={() => {
-                      imageSlotRef.current?.measureInWindow((x, y, width, height) => {
-                        setViewerOrigin(width > 0 ? { x, y, width, height } : null)
-                        setViewerOpen(true)
-                      })
-                    }}
-                    style={[styles.titleImagePress, viewerOpen && styles.titleImageHidden]}
-                    accessibilityRole="imagebutton"
-                    accessibilityLabel="Agrandir la photo du produit"
-                  >
-                    <Image
-                      source={{ uri: productImageUrl }}
-                      style={styles.titleImage}
-                      contentFit="cover"
-                      cachePolicy="memory-disk"
-                      transition={150}
-                      onLoad={(e) => setProductImageSize({ width: e.source.width, height: e.source.height })}
-                      accessibilityIgnoresInvertColors
-                    />
-                  </Pressable>
-                ) : (
-                  // Pas d'image : le placeholder devient un bouton « Ajouter une
-                  // photo » (ouvre la MÊME sheet que l'outil du bas). Dès qu'une
-                  // image existe, la branche ci-dessus l'agrandit au tap.
-                  <Pressable
-                    onPress={() => setPhotoSheetOpen(true)}
-                    style={({ pressed }) => [
-                      styles.titleImagePlaceholder,
-                      pressed && styles.btnPressed,
-                    ]}
-                    accessibilityRole="button"
-                    accessibilityLabel="Ajouter une photo de ce produit"
-                  >
-                    <Ionicons name="camera-outline" size={26} color={colors.inkLight} />
-                    <Text style={styles.addPhotoHint}>Ajouter{'\n'}une photo</Text>
-                  </Pressable>
-                )}
-              </View>
-              {/* Colonne droite : titre, puis marque + sous-catégorie SOUS le
-                  titre (l'image à gauche remplit la hauteur de cette colonne). */}
-              <View style={styles.titleTextCol}>
-                <Text
-                  style={styles.title}
-                  numberOfLines={3}
-                  onTextLayout={(e) => {
-                    const n = e.nativeEvent.lines.length
-                    if (n > 0 && n !== titleLines) setTitleLines(n)
-                  }}
-                >
-                  {state.title}
-                </Text>
-                {(() => {
-                  // Priorité à la catégorie précise (famille/sous/feuille) pour
-                  // les produits analysés, sinon la feuille catalogue, sinon l'enum.
-                  const preciseLeaf = state.categoryPrecise
-                    ? leafLabelFromCategorySlug(state.categoryPrecise)
-                    : null
-                  const chipLabel = leafCategory || preciseLeaf || state.categoryText
-                  if (!chipLabel && !state.brand) return null
-                  const chip = chipLabel ? (
-                    <View style={styles.categoryChip}>
-                      <Text style={styles.categoryText} numberOfLines={1}>
-                        {chipLabel}
-                      </Text>
-                    </View>
-                  ) : null
-                  const brand = state.brand ? (
-                    <View style={styles.brandChip}>
-                      <Text style={styles.brandChipText} numberOfLines={1}>{state.brand}</Text>
-                    </View>
-                  ) : null
-                  // Titre sur 3 lignes → sous-catégorie + marque sur la MÊME ligne.
-                  // Titre sur 1-2 lignes → empilé : marque sous le titre, sous-catégorie en bas.
-                  return titleLines >= 3 ? (
-                    <View style={styles.metaRow}>
-                      {chip}
-                      {brand}
-                    </View>
-                  ) : (
-                    <View style={styles.metaStack}>
-                      {brand}
-                      {chip}
-                    </View>
-                  )
-                })()}
-              </View>
-            </View>
-
-            <View style={styles.ctaRow}>
-              <Pressable
-                onPress={handleVoirPromesse}
-                haptic="primary"
-                style={({ pressed }) => [
-                  styles.ctaBtn,
-                  styles.ctaBtnGreen,
-                  pressed && styles.btnPressed,
-                ]}
-                accessibilityRole="button"
-              >
-                <Ionicons name="sparkles" size={14} color="#FFFFFF" />
-                <Text style={styles.ctaText} numberOfLines={1}>
-                  Analyse de la promesse
-                </Text>
-              </Pressable>
-
-              <Pressable
-                onPress={handleAddRoutine}
-                haptic="primary"
-                disabled={alreadyInRoutine || routinePending}
-                style={({ pressed }) => [
-                  styles.ctaBtn,
-                  styles.ctaBtnGreen,
-                  (alreadyInRoutine || routinePending) && styles.ctaBtnDisabled,
-                  pressed && styles.btnPressed,
-                ]}
-                accessibilityRole="button"
-              >
-                <Ionicons
-                  name={alreadyInRoutine ? 'checkmark' : 'add'}
-                  size={14}
-                  color="#FFFFFF"
-                />
-                <Text style={styles.ctaText} numberOfLines={1}>
-                  {alreadyInRoutine ? 'Dans ma routine' : 'Ajouter à ma routine'}
-                </Text>
-              </Pressable>
-            </View>
-              </View>
-            </WhiteCard>
-
-            {/* Qualité de la formule — note en étoiles (remplace les pastilles).
-                Partager en haut à droite, sur la ligne du titre. */}
-            <WhiteCard padding={16} style={styles.qualityCard}>
-              <View style={styles.qualityHeader}>
-                <Text style={styles.qualityTitle}>Qualité de la composition</Text>
-                {/* Partage public : masqué si le flag admin est OFF (Paramètres). */}
-                {appConfig.flag_public_share && (
-                  <Pressable
-                    onPress={handleShare}
-                    style={({ pressed }) => [styles.shareBtn, pressed && styles.btnPressed]}
-                    accessibilityRole="button"
-                    accessibilityLabel="Partager"
-                    hitSlop={6}
-                  >
-                    <Ionicons name="share-social-outline" size={16} color={colors.inkMuted} />
-                    <Text style={styles.shareText}>Partager</Text>
-                  </Pressable>
-                )}
-              </View>
-              <View style={styles.starsRow}>
-                {[0, 1, 2, 3, 4].map((i) => (
-                  <Star3D
-                    key={i}
-                    gradientId={`qstar-${i}`}
-                    size={STAR_SIZE}
-                    palette={
-                      i < STARS_BY_TONE[verdictTone]
-                        ? STAR_PALETTE_BY_TONE[verdictTone]
-                        : STAR_EMPTY_PALETTE
-                    }
-                  />
-                ))}
-              </View>
-            </WhiteCard>
-          </View>
+          <ProductTopCard
+            title={state.title}
+            brand={state.brand}
+            // La catégorie la plus précise qu'on connaisse, sinon le type de produit.
+            category={
+              leafCategory ||
+              (state.categoryPrecise ? leafLabelFromCategorySlug(state.categoryPrecise) : null) ||
+              state.categoryText
+            }
+            imageUrl={productImageUrl}
+            score={effectiveVerdictScore}
+            inRoutine={alreadyInRoutine}
+            routineBusy={routinePending}
+            onAddPhoto={() => setPhotoSheetOpen(true)}
+            onPromise={handleVoirPromesse}
+            onRoutine={() => void handleAddRoutine()}
+          />
 
           <AnalysisResultPanel
             analysisId={id}
@@ -682,15 +509,6 @@ const AnalyseDetailScreen: FC = () => {
           category={catalogCategorySlug ?? state.categoryPrecise ?? state.categoryText}
         />
       ) : null}
-
-      <ImageViewerModal
-        uri={productImageUrl}
-        visible={viewerOpen}
-        onClose={() => setViewerOpen(false)}
-        originRect={viewerOrigin}
-        imageSize={productImageSize}
-        originRadius={radius.md}
-      />
     </SafeAreaView>
   )
 }
@@ -709,6 +527,7 @@ const styles = StyleSheet.create({
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     paddingHorizontal: spacing.base,
     paddingTop: spacing.sm,
     paddingBottom: spacing.sm,
@@ -744,184 +563,9 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingHorizontal: spacing.base,
+    paddingTop: spacing.xs,
     paddingBottom: spacing['4xl'],
     gap: spacing.base,
-  },
-  header: {
-    paddingTop: spacing.sm,
-    gap: spacing.md,
-  },
-  // Contenu interne de la carte commune (image+titre / marque+catégorie / CTAs).
-  headerCardInner: {
-    gap: spacing.md,
-  },
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.base,
-  },
-  titleImageSlot: {
-    // Taille FIXE (bornée) : image agrandie qui occupe la hauteur du bloc
-    // titre + marque/sous-cat, sans dépendre du contenu (évite tout
-    // débordement). Plus large/haute que l'ancien 76×76.
-    width: 104,
-    height: 118,
-    flexShrink: 0,
-  },
-  titleImagePress: {
-    width: '100%',
-    height: '100%',
-  },
-  titleImageHidden: { opacity: 0 },
-  titleImage: {
-    width: '100%',
-    height: '100%',
-    borderRadius: radius.md,
-    backgroundColor: colors.gray100,
-  },
-  titleImagePlaceholder: {
-    width: '100%',
-    height: '100%',
-    borderRadius: radius.md,
-    backgroundColor: colors.gray100,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 4,
-  },
-  addPhotoHint: {
-    fontFamily: fontFamilies.medium,
-    fontSize: 11,
-    lineHeight: 14,
-    color: colors.inkLight,
-    textAlign: 'center',
-  },
-  // Colonne droite : titre + (sous-cat / marque) empilés sous le titre.
-  titleTextCol: {
-    flex: 1,
-    minWidth: 0,
-    justifyContent: 'flex-start',
-    gap: spacing.sm,
-  },
-  title: {
-    fontFamily: fontFamilies.bold,
-    fontSize: 20,
-    lineHeight: 26,
-    letterSpacing: -0.2,
-    color: colors.ink,
-  },
-  metaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-  },
-  // Méta empilée (titre court, 1-2 lignes) : marque au-dessus, sous-cat en bas.
-  metaStack: {
-    flexDirection: 'column',
-    alignItems: 'flex-start',
-    gap: spacing.xs,
-  },
-  categoryChip: {
-    alignSelf: 'flex-start',
-    backgroundColor: 'rgba(0,0,0,0.06)',
-    borderRadius: 9999,
-    paddingHorizontal: 10,
-    paddingVertical: 3,
-  },
-  categoryText: {
-    fontFamily: fontFamilies.medium,
-    fontSize: 11,
-    color: colors.inkMuted,
-    textTransform: 'capitalize',
-  },
-  // Marque en petit badge DORÉ (même forme que la sous-catégorie, teinte or).
-  brandChip: {
-    alignSelf: 'flex-start',
-    maxWidth: '100%',
-    backgroundColor: '#FBF3DF',
-    borderWidth: 1,
-    borderColor: 'rgba(180,138,42,0.35)',
-    borderRadius: 9999,
-    paddingHorizontal: 10,
-    paddingVertical: 3,
-    flexShrink: 1,
-  },
-  brandChipText: {
-    fontFamily: fontFamilies.semiBold,
-    fontSize: 11,
-    color: '#8B6B21',
-  },
-  ctaRow: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-  },
-  ctaBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 5,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 9,
-    // Rectangle arrondi (mockup) : coins arrondis mais avec un segment
-    // vertical droit sur les côtés, PAS une pilule pleine (radius.full).
-    borderRadius: radius.lg,
-  },
-  ctaBtnGreen: {
-    backgroundColor: colors.success,
-    shadowColor: colors.success,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.32,
-    shadowRadius: 12,
-    elevation: 4,
-  },
-  ctaBtnRose: {
-    backgroundColor: colors.success,
-    shadowColor: colors.success,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.32,
-    shadowRadius: 12,
-    elevation: 4,
-  },
-  ctaBtnDisabled: { opacity: 0.7 },
-  ctaText: {
-    fontFamily: fontFamilies.bold,
-    fontSize: 12,
-    color: '#FFFFFF',
-    flexShrink: 1,
-  },
-  // Bloc « Qualité de la formule » — note en étoiles (remplace les pastilles).
-  // Bas resserré (demande user) : la padding de 16 du WhiteCard laissait trop de vide.
-  qualityCard: { paddingBottom: 12 },
-  qualityHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
-  },
-  qualityTitle: {
-    fontFamily: fontFamilies.bold,
-    fontSize: 15,
-    color: colors.ink,
-    flexShrink: 1,
-  },
-  starsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: 6,
-  },
-  shareBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingVertical: 4,
-    flexShrink: 0,
-  },
-  shareText: {
-    fontFamily: fontFamilies.medium,
-    fontSize: 13,
-    color: colors.inkMuted,
   },
   errorCard: {
     alignItems: 'center',

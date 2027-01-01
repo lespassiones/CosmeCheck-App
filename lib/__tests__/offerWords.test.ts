@@ -22,6 +22,9 @@ describe('vérifier', () => {
   it('les points à regarder, comptés', () => {
     expect(W.pointsLine(2, false)).toBe('points à regarder pour ta peau')
     expect(W.pointsLine(1, true)).toBe('point à regarder pour tes cheveux')
+    // Ce qu'elle évite est déjà écrit en rouge : on ne compte que le reste.
+    expect(W.pointsLine(1, false, true)).toBe('autre point à regarder pour ta peau')
+    expect(W.pointsLine(2, false, true)).toBe('autres points à regarder pour ta peau')
     expect([0, 1, 2].map(W.pointsButton)).toEqual(['Le vérifier maintenant', 'Voir lequel', 'Voir lesquels'])
   })
   it('une abonnée n a rien à acheter', () => {
@@ -38,11 +41,11 @@ describe('remplacer', () => {
     return [plain(t.text), plain(t.sub ?? '')]
   }
   it('avec son accord', () => {
-    expect(title()).toEqual(['4 produits te vont mieux', 'Même usage, sans ce que tu évites. Le meilleur : 88 %.'])
+    expect(title()).toEqual(['4 produits te vont mieux', "Même usage, sans ce que tu évites. Jusqu'à 88 % pour toi."])
     expect(title({ count: 1, avoids: false })).toEqual(['1 produit te va mieux', 'Même usage. Son score : 88 %.'])
   })
   it('sans son accord : la note, jamais « te » ni « ta peau »', () => {
-    expect(title({ personal: false, best: 85 })).toEqual(['4 produits sont mieux notés', 'Même usage. Le meilleur : 17 sur 20.'])
+    expect(title({ personal: false, best: 85 })).toEqual(['4 produits sont mieux notés', "Même usage. Jusqu'à 17 sur 20."])
     for (const t of [W.BETTER.nothing(false), W.othersLine(3, false), W.keepTitle(false, false).text, W.ROUTINE_SWAPS.allGood(false)]) {
       expect(t).not.toMatch(/pour toi|te va|te vont|ta peau/)
     }

@@ -3,7 +3,7 @@
  *
  * C'est ce que vend Premium, et ce n'est jamais un leurre (01/01/2027) :
  *   - fermé : de vrais produits, leur vraie photo et leur vrai score, sans leur nom ;
- *   - offert : le meilleur en entier, une fois par compte, puis les autres fermés ;
+ *   - offert : le premier en entier, une fois par compte, puis les autres fermés ;
  *   - ouvert (Premium, et tout ce qu'elle avait analysé avant) : toute la liste ;
  *   - il lui va déjà : « Garde-le. », et rien à vendre.
  */
@@ -13,20 +13,22 @@ import { Ionicons } from '@expo/vector-icons'
 import Animated from 'react-native-reanimated'
 
 import { AnimatedGaugeFill } from '@/components/design/motion'
+import { QuietButton } from '@/components/design/QuietButton'
 import { WhiteCard } from '@/components/design/WhiteCard'
 import { BetterRow } from '@/components/offer/BetterRow'
 import { scoreColor } from '@/components/offer/ProductTile'
 import { fadeUp, softScaleIn } from '@/components/onboarding/flow/motion'
 import { ProductPhoto } from '@/components/onboarding/flow/product'
-import { PrimaryButton, SecondaryButton } from '@/components/onboarding/flow/ui'
+import { PrimaryButton } from '@/components/onboarding/flow/ui'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 import { InciLine } from '@/components/shared/InciLine'
 import { colors } from '@/constants/colors'
 import { spacing } from '@/constants/spacing'
-import { fontFamilies } from '@/constants/typography'
+import { fontFamilies, typography } from '@/constants/typography'
 import type { Replacements } from '@/hooks/useReplacements'
 import { phCapture } from '@/lib/analytics/posthog'
 import { haptic } from '@/lib/haptics'
+import { topScore } from '@/lib/offer/betterRow'
 import { openOffer } from '@/lib/offer/openOffer'
 import { BETTER, betterLabel, betterTitle, keepTitle, othersLine, scoreText, type OfferTitle } from '@/lib/offer/words'
 import { reasonsFor, type BetterProduct } from '@/lib/onboarding/alternative'
@@ -48,7 +50,7 @@ const Title: FC<{ title: OfferTitle; good?: boolean }> = ({ title, good = false 
   )
 }
 
-/** Le meilleur, en entier : sa photo, son nom, son score, et pourquoi. */
+/** Celui qui est offert, en entier : sa photo, son nom, son score, et pourquoi. */
 const Best: FC<{ product: BetterProduct; personal: boolean; onOpen: () => void }> = ({ product, personal, onOpen }) => (
   <Animated.View entering={softScaleIn(0, 0.96, 380)} style={styles.best}>
     <View style={styles.bestRow}>
@@ -68,7 +70,7 @@ const Best: FC<{ product: BetterProduct; personal: boolean; onOpen: () => void }
         <InciLine text={reason} size={15} style={styles.whyText} />
       </Animated.View>
     ))}
-    <SecondaryButton label={BETTER.sheet} onPress={onOpen} />
+    <QuietButton label={BETTER.sheet} after="chevron-forward" onPress={onOpen} />
   </Animated.View>
 )
 
@@ -138,10 +140,12 @@ export const ReplacementsCard: FC<{
     )
   }
 
-  const best = list[0]
-  const sell = () => {
+  // Le premier de la liste n'est pas toujours le mieux noté : on n'annonce que le plus haut.
+  const first = list[0]
+  /** `closedOnes` : ceux que l'offre ouvrirait, comptés comme sur l'écran. */
+  const sell = (closedOnes: BetterProduct[], others = false) => {
     phCapture('lock_tapped', { source: 'replacement' })
-    openOffer('replacement', { count: list.length, best: best.score, hair: me.hair })
+    openOffer('replacement', { count: closedOnes.length, best: topScore(closedOnes), others, hair: me.hair })
   }
   const take = () => {
     haptic.success()
@@ -153,7 +157,7 @@ export const ReplacementsCard: FC<{
     const more = list.length - shown.length
     return (
       <WhiteCard padding={spacing.lg}>
-        <Title title={betterTitle({ count: list.length, best: best.score, personal, avoids: me.avoids })} />
+        <Title title={betterTitle({ count: list.length, best: topScore(list), personal, avoids: me.avoids })} />
         {shown.map((product) => (
           <Line key={product.ean} product={product} personal={personal} onOpen={() => onOpen(product)} />
         ))}
@@ -173,22 +177,22 @@ export const ReplacementsCard: FC<{
     return (
       <WhiteCard padding={spacing.lg}>
         <Title title={{ text: betterLabel(personal), strong: 'Mieux', sub: null }} />
-        <Best product={best} personal={personal} onOpen={() => onOpen(best)} />
+        <Best product={first} personal={personal} onOpen={() => onOpen(first)} />
         {others.length > 0 ? (
           <View style={styles.others}>
             <Text style={styles.othersText}>{othersLine(others.length, personal)}</Text>
-            <BetterRow products={others} label={othersLine(others.length, personal)} personal={personal} onPress={sell} />
+            <BetterRow products={others} label={othersLine(others.length, personal)} personal={personal} onPress={() => sell(others, true)} />
           </View>
         ) : null}
       </WhiteCard>
     )
   }
 
-  const title = betterTitle({ count: list.length, best: best.score, personal, avoids: me.avoids })
+  const title = betterTitle({ count: list.length, best: topScore(list), personal, avoids: me.avoids })
   return (
     <WhiteCard padding={spacing.lg}>
       <Title title={title} />
-      <BetterRow products={list} label={title.text} personal={personal} onPress={access === 'free' ? take : sell} />
+      <BetterRow products={list} label={title.text} personal={personal} onPress={access === 'free' ? take : () => sell(list)} />
       <View style={styles.action}>
         {access === 'free' ? (
           <>
@@ -196,7 +200,7 @@ export const ReplacementsCard: FC<{
             <Text style={styles.small}>{BETTER.giftLine(offered)}</Text>
           </>
         ) : (
-          <PrimaryButton compact label={BETTER.open} onPress={sell} />
+          <PrimaryButton compact label={BETTER.open} onPress={() => sell(list)} />
         )}
       </View>
     </WhiteCard>
@@ -206,7 +210,7 @@ export const ReplacementsCard: FC<{
 const styles = StyleSheet.create({
   titleBlock: { flexShrink: 1, gap: 4 },
   titleSpace: { marginBottom: spacing.md },
-  title: { fontFamily: fontFamilies.bold, fontSize: 19, lineHeight: 25, letterSpacing: -0.3, color: colors.ink },
+  title: { ...typography.cardTitle, color: colors.ink },
   sub: { fontFamily: fontFamilies.regular, fontSize: 15, lineHeight: 21, color: colors.inkMuted },
   keep: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   action: { marginTop: spacing.base, gap: spacing.sm },

@@ -1,5 +1,5 @@
 /** Les remplaçants encore fermés : vraies photos, vrais scores, vrai nombre. */
-import { rowTiles, type RowProduct } from '@/lib/offer/betterRow'
+import { rowTiles, topScore, type RowProduct } from '@/lib/offer/betterRow'
 
 const clean = 'https://incibeauty.com/photos/products/large/a.jpg'
 const hand = 'https://incibeauty.com/photos/a/b.jpg'
@@ -24,6 +24,13 @@ describe('rowTiles', () => {
     const { shown, more } = rowTiles(list)
     expect(shown.map((x) => x.ean)).toEqual(['a', 'c', 'e', 'f'])
     expect(more).toBe(2)
+  })
+
+  it('le plus haut score est toujours dans la rangée, même sans photo nette : c’est lui qu’on annonce', () => {
+    const list = [p('a', 90, clean), p('b', 92, clean), p('c', 100, null), p('d', 87, clean), p('e', 86, clean), p('f', 85, clean)]
+    const { shown } = rowTiles(list)
+    expect(shown.map((x) => x.score)).toEqual([100, 92, 90, 87])
+    expect(topScore(list)).toBe(100)
   })
 
   it('aucun autre : rien', () => {

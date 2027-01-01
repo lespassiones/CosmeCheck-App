@@ -11,7 +11,7 @@
 import type { AnalyseItem } from '@/lib/analysis/types'
 import { RESTRICTION_OPTIONS, type RestrictionKey } from '@/lib/onboarding/content'
 import { emptyDraft, type OnboardingDraft, type ScannedProduct } from '@/lib/onboarding/draft'
-import type { OnboardingCompat } from '@/lib/onboarding/compat'
+import { saysAvoided, type OnboardingCompat } from '@/lib/onboarding/compat'
 import { toIngredientList, type IngredientRead } from '@/lib/onboarding/productLookup'
 import type { MatchedIngredient } from '@/lib/onboarding/verdict'
 import { readSkinProfile } from '@/lib/skin/profile'
@@ -76,8 +76,9 @@ export function readFromItems(items: readonly AnalyseItem[]): IngredientRead {
   }
 }
 
-/** « 2 points à regarder pour ta peau » : ceux du calcul, et ses familles à éviter qu'il ne connaît pas. */
-export function pointsToWatch(draft: OnboardingDraft, compat: OnboardingCompat | null, read: IngredientRead): number {
-  const more = (draft.families ?? []).filter((f) => read.matches.some((m) => (m.tags ?? []).includes(f)))
-  return (compat?.badPoints.length ?? 0) + more.length
-}
+/**
+ * « 2 points à regarder pour ta peau » : ceux du calcul, SANS ce qu'elle évite. La fiche
+ * l'écrit déjà en rouge, avec son nom et gratuitement : on ne vend pas ce qui est montré.
+ */
+export const pointsToWatch = (compat: OnboardingCompat | null): number =>
+  (compat?.badPoints ?? []).filter((line) => !saysAvoided(line)).length

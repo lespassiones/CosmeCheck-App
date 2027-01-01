@@ -78,6 +78,14 @@ export const typography = {
     lineHeight: lineHeights.xl,
   },
 
+  /** Titre d'une carte : le même partout (fiche, accueil, bilan). Toujours en encre. */
+  cardTitle: {
+    fontFamily: fontFamilies.bold,
+    fontSize: 19,
+    lineHeight: 25,
+    letterSpacing: -0.3,
+  },
+
   // ── Corps de texte ────────────────────────────────────────────────
   body: {
     fontFamily: fontFamilies.regular,
