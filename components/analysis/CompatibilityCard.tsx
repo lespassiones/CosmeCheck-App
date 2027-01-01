@@ -64,6 +64,7 @@ import { ConsentSheet } from '@/components/consent/ConsentSheet'
 import { QuietButton } from '@/components/design/QuietButton'
 import { WhiteCard } from '@/components/design/WhiteCard'
 import { PrimaryButton } from '@/components/onboarding/flow/ui'
+import type { AvoidedSentence } from '@/lib/restrictions/group'
 import { colors } from '@/constants/colors'
 import { radius, spacing } from '@/constants/spacing'
 import { fontFamilies, typography } from '@/constants/typography'
@@ -126,8 +127,8 @@ interface Props {
   rules: OfferRules
   /** Réponses gratuites qui lui restent. `null` : pas encore lu, on n'écrit aucun nombre. */
   answersLeft: number | null
-  /** « parfum et alcool » : ce qu'elle évite et que ce produit contient. Vide : rien. */
-  avoided: string
+  /** « Contient de la coco, que tu évites ». `null` : rien de ce qu'elle évite. */
+  avoided: AvoidedSentence | null
   /** Elle a noté au moins un ingrédient à éviter. */
   watching: boolean
   onManageRestrictions?: () => void
@@ -381,22 +382,23 @@ export const CompatibilityCard: FC<Props> = ({
   const [consentOpen, setConsentOpen] = useState(false)
 
   // ── Ce qu'elle évite (toujours affiché, avec les noms) ─────────────────────
-  const warned = avoided.length > 0
+  const warned = avoided !== null
 
   /** La réponse est là, en une rangée : le titre y est déjà. */
   const inOneRow = compact && state.status === 'ready' && state.compatibility !== null
-  const alert = warned ? (
+  const alert = avoided ? (
     <Pressable
       onPress={onShowRestrictedFamilies}
       disabled={!onShowRestrictedFamilies}
       accessibilityRole="button"
-      accessibilityLabel={`${AVOIDS.found}${avoided}`}
+      accessibilityLabel={`${avoided.before}${avoided.strong}${avoided.after}`}
       style={[styles.alert, compact && (inOneRow ? styles.alertUnder : styles.alertCompact)]}
     >
       <Ionicons name="alert-circle" size={20} color={colors.rating.rouge.DEFAULT} />
       <Text style={styles.alertText} numberOfLines={3}>
-        {AVOIDS.found}
-        <Text style={styles.alertStrong}>{avoided}</Text>
+        {avoided.before}
+        <Text style={styles.alertStrong}>{avoided.strong}</Text>
+        {avoided.after}
       </Text>
       <Ionicons name="chevron-forward" size={16} color={colors.rating.rouge.DEFAULT} />
     </Pressable>

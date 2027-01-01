@@ -37,9 +37,9 @@ export type Compatibility = {
 // v30 : sensibilités déduites du profil = -8 (comme une restriction cochée).
 // v31 : produit hors profil → le positif est porté par les 3 blocs IA (goals
 // nomme les vrais atouts d'une bonne formule), plus de liste d'actifs dans le calcul.
-// v32, v33 : côté serveur (`PERSONAL_PROMPT_VERSION`). Un essai compare les deux nombres :
+// v32, v33, v34 : côté serveur (`PERSONAL_PROMPT_VERSION`). Un essai compare les deux nombres :
 // s'ils diffèrent, chaque ouverture d'une fiche vérifiée rappelle le serveur pour rien.
-export const PERSONAL_BLOCKS_VERSION = 33
+export const PERSONAL_BLOCKS_VERSION = 34
 
 /** Une vérification déjà payée : la relire ne coûte rien. */
 export interface SavedCheck {

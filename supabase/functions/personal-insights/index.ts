@@ -33,6 +33,7 @@ import {
   type PersonalBlocks,
   profileSignature,
 } from "./lib.ts";
+import { motsTrouves } from "../_shared/motsEvites.ts";
 import { isCatalogSlug, pickCatalogSlug, resolveProductContext } from "./productContext.ts";
 import { detectForcedAgainst, inferredSensitivityApplies, relevanceVerdictForContext } from "./relevance.ts";
 import { buildZoneProfileBlock } from "./zoneProfile.ts";
@@ -129,7 +130,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     || (productContext.source === "category" ? guessedCategory : null) || null;
 
   // ── Profil (LIMITÉ à la zone) + restrictions : signature ─────────────────────
-  const { profileBlock: rawProfileBlock, skin, rempli, restrictions } = await loadUserContext(supabase, user.id);
+  const { profileBlock: rawProfileBlock, skin, rempli, restrictions, mots } = await loadUserContext(supabase, user.id);
   let profileBlock = buildZoneProfileBlock(skin, productContext);
 
   // Récap IA « sensibilités probables » (worker profile-restriction-inference,
@@ -166,7 +167,13 @@ Deno.serve(async (req: Request): Promise<Response> => {
       }
     }
   }
-  const sig = await profileSignature(profileBlock, restrictions.block, productContext);
+  // Ce qu'elle refuse avec ses mots (« je déteste l'odeur de coco ») vaut une case cochée.
+  // Seuls les noms du lexique partent, jamais son texte.
+  const restrictionsBlock = [
+    restrictions.block,
+    mots.length ? `- Refusés avec ses mots : ${mots.map((m) => m.nom).join(", ")}` : null,
+  ].filter(Boolean).join("\n") || null;
+  const sig = await profileSignature(profileBlock, restrictionsBlock, productContext);
 
   const wantCompat = body.compat === true;
 
@@ -234,7 +241,9 @@ Deno.serve(async (req: Request): Promise<Response> => {
     name: it.name,
     tags: it.tags ?? null,
   }));
-  const matches = checkRestrictions(checkItems, restrictions.restrictions, restrictions.families);
+  const cochees = checkRestrictions(checkItems, restrictions.restrictions, restrictions.families);
+  const refusees = motsTrouves(checkItems, mots, cochees);
+  const matches = [...cochees, ...refusees].sort((a, b) => a.position - b.position);
   // Détection des familles DÉDUITES du profil présentes dans le produit (mêmes
   // -8 que les restrictions cochées). loadUserContext ne charge le catalogue de
   // familles QUE si l'utilisateur a des restrictions cochées : on le charge ici
@@ -245,6 +254,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
   }
   const inferredMatches = inferredFamilySlugs.length > 0
     ? checkRestrictions(checkItems, { families: inferredFamilySlugs, ingredients: [] }, familyCatalogue)
+      // Le même ingrédient ne baisse pas le score deux fois.
+      .filter((m) => !refusees.some((r) => r.position === m.position))
     : [];
   const reasonByPosition = new Map<number, string>();
   for (const m of matches) if (!reasonByPosition.has(m.position)) reasonByPosition.set(m.position, m.label);
@@ -275,7 +286,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     productContext,
     userId: user.id,
     profileBlock,
-    restrictionsBlock: restrictions.block,
+    restrictionsBlock,
     restrictionMatches: matches,
     inferredRestrictionMatches: inferredMatches,
     // product_only = produit HORS PROFIL (dentifrice, déo…), profil/axe non

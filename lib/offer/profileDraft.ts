@@ -19,6 +19,8 @@ import type { MatchedIngredient } from '@/lib/onboarding/verdict'
 import { readSkinProfile } from '@/lib/skin/profile'
 import { readRestrictions } from '@/lib/supabase/types'
 
+import { motsDits } from '../../supabase/functions/_shared/motsEvites'
+
 /**
  * Ses familles à éviter, côté parcours : une case quand TOUTE la case est évitée, le
  * reste tel quel. Éviter seulement les allergènes de parfum n'est pas éviter le parfum.
@@ -70,12 +72,17 @@ const NAMES_MAX = 2
 const inSentence = (name: string): string => (/\d/.test(name) ? name : name.toLowerCase())
 
 /** Ce qu'elle évite, à citer : « parfum », « alcool ». Vide : trop long, ou sans nom court. `null` : rien. */
-export function avoidedNames(draft: Pick<OnboardingDraft, 'restrictions' | 'families' | 'restrictionIngredients'>): string[] | null {
+export function avoidedNames(
+  draft: Pick<OnboardingDraft, 'restrictions' | 'families' | 'restrictionIngredients' | 'allergiesFreeform'>,
+): string[] | null {
   const families = draft.families?.length ?? 0
-  const names = [
+  const all = [
     ...draft.restrictions.flatMap((key) => RESTRICTION_OPTIONS.find((o) => o.key === key)?.short ?? []),
     ...draft.restrictionIngredients.map((i) => inSentence(i.name)),
+    // « je déteste l'odeur de coco » : coco.
+    ...motsDits(draft.allergiesFreeform ?? '').map((w) => w.nom.charAt(0).toLowerCase() + w.nom.slice(1)),
   ]
+  const names = [...new Set(all)]
   if (families + names.length === 0) return null
   return families > 0 || names.length > NAMES_MAX ? [] : names
 }

@@ -34,6 +34,7 @@
  */
 
 import type { CompatTone } from '../../supabase/functions/personal-insights/compat'
+import { estCeMot, motsDits } from '../../supabase/functions/_shared/motsEvites'
 import {
   buildExclusionSet,
   filterAlternatives,
@@ -62,7 +63,7 @@ import { buildOnboardingCompat, type OnboardingCompat } from '@/lib/onboarding/c
 import { emptyDraft, type OnboardingDraft, type ScannedProduct } from '@/lib/onboarding/draft'
 import { productFamily, productPart, skinFor } from '@/lib/onboarding/product'
 import { fetchCategory, matchIngredients, type IngredientRead } from '@/lib/onboarding/productLookup'
-import { avoidText } from '@/lib/analysis/refusedWords'
+import { avoidText, type AvoidedWord } from '@/lib/analysis/refusedWords'
 import { harshWash } from '@/lib/onboarding/promise'
 import { concernLine, concernsHelped, promiseKept } from '@/lib/onboarding/promiseVerdict'
 import type { MatchedIngredient } from '@/lib/onboarding/verdict'
@@ -298,14 +299,20 @@ export function shortlist(input: {
   return out
 }
 
-/** Vrai si la composition LUE contient ce qu'elle évite (familles cochées, ingrédients nommés). */
+/** Vrai si la composition LUE contient ce qu'elle évite (familles cochées, ingrédients nommés, ses mots). */
 export function containsAvoided(
   matches: readonly MatchedIngredient[],
   draft: Pick<OnboardingDraft, 'restrictions' | 'restrictionIngredients'>,
 ): boolean {
   const families = draftRestrictionFamilies(draft as OnboardingDraft)
   const slugs = new Set(draft.restrictionIngredients.map((i) => i.slug))
-  return matches.some((m) => (m.slug ? slugs.has(m.slug) : false) || (m.tags ?? []).some((t) => families.includes(t)))
+  const words = draftWords(draft as OnboardingDraft)
+  return matches.some(
+    (m) =>
+      (m.slug ? slugs.has(m.slug) : false) ||
+      (m.tags ?? []).some((t) => families.includes(t)) ||
+      words.some((w) => estCeMot(w, m.name, m.input_token)),
+  )
 }
 
 /**
@@ -329,6 +336,7 @@ export function compatFor(
     skin,
     restrictions: draft.restrictions,
     avoidIngredients: draft.restrictionIngredients,
+    avoidWords: draftWords(draft),
     sensitive,
     // Des objectifs déduits de ses soucis ne se citent pas comme les siens.
     goals: draft.goalsTouched ? draft.goals : [],
@@ -595,8 +603,11 @@ const draftAvoids = (d: OnboardingDraft): string =>
       otherGoals: d.otherGoals,
     },
     d.consent?.granted === true,
-    [d.otherPains],
+    [d.otherPains, d.otherTried],
   )
+
+/** Les mêmes refus, un par un : ils comptent dans le score comme une case cochée. */
+const draftWords = (d: OnboardingDraft): AvoidedWord[] => motsDits(draftAvoids(d))
 
 async function search(
   asked: OnboardingDraft,

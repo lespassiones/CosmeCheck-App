@@ -17,7 +17,7 @@ import { buildBilan, type Bilan, type CheckedProduct } from '@/lib/offer/bilan'
 import { GOOD_FOR_YOU } from '@/lib/offer/goodForYou'
 import { STOPPED_SAID } from '@/lib/offer/words'
 import { isProfileStarted, readSkinProfile, type SkinProfile } from '@/lib/skin/profile'
-import { readRestrictions } from '@/lib/supabase/types'
+import { avoidsSomething, readAvoided } from '@/lib/analysis/refusedWords'
 import { capital } from '@/lib/utils/capital'
 
 /** Le remplaçant trouvé pendant le parcours, et combien il y en avait. */
@@ -109,8 +109,7 @@ function readBetter(onboarding: Json): BetterFound | null {
 export function knowsHer(preferences: unknown): boolean {
   const prefs = obj(preferences)
   if (obj(prefs.data_consent).granted !== true) return false
-  const avoided = readRestrictions(prefs)
-  return isProfileStarted(readSkinProfile(prefs)) || avoided.families.length + avoided.ingredients.length > 0
+  return isProfileStarted(readSkinProfile(prefs)) || avoidsSomething(readAvoided(prefs))
 }
 
 export function readOfferPerson(
@@ -121,7 +120,6 @@ export function readOfferPerson(
   const onboarding = obj(prefs.onboarding)
   const personal = knowsHer(prefs)
   const skin = personal ? readSkinProfile(prefs) : {}
-  const restrictions = readRestrictions(prefs)
   const part = obj(onboarding.scannedProduct).part
   const checked = p.checked ?? []
   const scanned = readFirst(onboarding)
@@ -141,7 +139,7 @@ export function readOfferPerson(
     personal,
     mine,
     concerns: concernsBeside(mine, concerns),
-    avoids: personal && restrictions.families.length + restrictions.ingredients.length > 0,
+    avoids: personal && avoidsSomething(readAvoided(prefs)),
     goals: skin.goals?.length ?? 0,
     story: personal ? readStory(onboarding, myConcerns(concerns)) : null,
     // Le produit du parcours compte tant que l'appli ne l'a pas vérifié elle-même.

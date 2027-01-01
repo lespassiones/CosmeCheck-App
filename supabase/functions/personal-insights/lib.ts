@@ -39,6 +39,7 @@ import {
   type CompatTone,
 } from "./compat.ts";
 import { type ZoneContextLike, zoneKey } from "./productContext.ts";
+import { accorderLiens, direPrecisions, type Lien, lireLiens, precisionsDuProfil } from "./precisions.ts";
 import { againstFitsUsage, needFitsZone } from "./relevance.ts";
 
 // buildPrompt / PersonalInput / PERSONAL_PROMPT_VERSION vivent dans prompt.ts
@@ -254,7 +255,7 @@ function coerceCompatibility(raw: unknown): RawCompat | null {
  * sortie. Le LLM propose ; finalizeCompatScore borne (restrictions + couleurs)
  * et fige les 10 mots ; ici on ajoute le sous-titre (avec repli).
  */
-function enforceCompatibility(
+export function enforceCompatibility(
   compat: RawCompat | null,
   ctx: {
     orange: number;
@@ -291,6 +292,7 @@ function enforceCompatibility(
     .flatMap((m) => [m.inciName, m.label])
     .map(norm)
     .filter(Boolean);
+  const sameThing = (a: string, b: string) => a.length > 0 && b.length > 0 && (a.includes(b) || b.includes(a));
   const isRestricted = (n: string) => {
     const nn = norm(n);
     return nn.length > 0 && restrictedNames.some((r) => r.includes(nn) || nn.includes(r));
@@ -324,6 +326,8 @@ function enforceCompatibility(
     .map((c) => ({ name: c.ingredient }))
     .filter((c) => {
       const n = c.name.toLowerCase().trim();
+      // Ce qu'elle évite n'est jamais un « actif utile » pour elle.
+      if (ctx.restrictionMatches.some((m) => [m.label, m.inciName].some((x) => sameThing(norm(x), norm(n)) || sameAgainst(norm(x), n)))) return false;
       return !againstInputs.some((a) => { const an = a.name.toLowerCase().trim(); return an.includes(n) || n.includes(an); });
     });
   const iaLines = buildCompatLines({ contributors, against: againstInputs });
@@ -388,17 +392,19 @@ function enforceCompatibility(
     subtitle = "d'après la qualité de la composition";
   }
   // FILET allergie : si une contre-indication forcée vient d'une allergie
-  // déclarée, elle PRIME sur un sous-titre IA positif (même à score ≥ 60).
-  const allergyHit = againstInputs.find((a) => a.need.startsWith("ton allergie"));
+  // déclarée, elle PRIME sur un sous-titre IA positif (même à score ≥ 60). Aussi
+  // quand l'ingrédient est déjà compté parmi ce qu'elle évite.
+  const allergyHit = againstInputs.find((a) => a.need.startsWith("ton allergie"))
+    ?? (ctx.forcedAgainst ?? []).map((f) => ({ name: plainAgainstName(f.name), need: f.need })).find((f) => f.need.startsWith("ton allergie"));
   if (!negative && allergyHit) {
     subtitle = `${allergyHit.name.toLowerCase()} présent malgré ${allergyHit.need}`;
   }
   return { score, label, tone, subtitle, relevance, breakdown };
 }
 
-function parsePersonal(
-  raw: string | null,
-): { blocks: PersonalBlocks; compat: RawCompat | null } | null {
+type Lecture = { blocks: PersonalBlocks; compat: RawCompat | null; liens: Lien[] };
+
+function parsePersonal(raw: string | null): Lecture | null {
   if (!raw) return null;
   let jsonText = raw.trim();
   // Robustesse : extraire le 1er objet JSON si le modèle a ajouté du texte.
@@ -417,7 +423,7 @@ function parsePersonal(
   const skin = coerceBlock(obj.skin, "À quoi ça sert");
   const watch = coerceBlock(obj.watch, "À surveiller pour toi");
   if (!goals || !skin || !watch) return null;
-  return { blocks: { goals, skin, watch }, compat: coerceCompatibility(obj.compatibility) };
+  return { blocks: { goals, skin, watch }, compat: coerceCompatibility(obj.compatibility), liens: lireLiens(obj.precisions) };
 }
 
 export async function generatePersonalBlocks(input: PersonalInput): Promise<PersonalResult | null> {
@@ -430,7 +436,7 @@ export async function generatePersonalBlocks(input: PersonalInput): Promise<Pers
   const { system, user } = buildPrompt(input);
 
   try {
-    const parsed = await callWithFallback<{ blocks: PersonalBlocks; compat: RawCompat | null } | null>({
+    const parsed = await callWithFallback<Lecture | null>({
       feature: "personal-insights",
       userId: input.userId ?? null,
       personnel: true,
@@ -447,7 +453,7 @@ export async function generatePersonalBlocks(input: PersonalInput): Promise<Pers
             model: AI_MODEL,
             temperature: 0.2,
             seed,
-            max_tokens: 700,
+            max_tokens: 900,
             response_format: { type: "json_object" },
             messages: [
               { role: "system", content: system },
@@ -460,7 +466,7 @@ export async function generatePersonalBlocks(input: PersonalInput): Promise<Pers
         );
         let tokensIn = 0;
         let tokensOut = 0;
-        const runs: { blocks: PersonalBlocks; compat: RawCompat | null }[] = [];
+        const runs: Lecture[] = [];
         for (const s of settled) {
           if (s.status !== "fulfilled") continue;
           tokensIn += s.value.usage?.prompt_tokens ?? 0;
@@ -482,14 +488,14 @@ export async function generatePersonalBlocks(input: PersonalInput): Promise<Pers
             relevance: compats[0].relevance,
           }
           : null;
-        return { value: { blocks: runs[0].blocks, compat }, tokensIn, tokensOut };
+        return { value: { blocks: runs[0].blocks, compat, liens: accorderLiens(runs.map((r) => r.liens)) }, tokensIn, tokensOut };
       },
       fallback: async () => {
         if (!hasMistral()) return { value: null, provider: "mistral" as const };
         const raw = await mistralChat({
           model: MISTRAL_MODEL,
           temperature: 0.2,
-          maxTokens: 700,
+          maxTokens: 900,
           messages: [
             { role: "system", content: `${system}\n\nRéponds UNIQUEMENT avec l'objet JSON, rien d'autre.` },
             { role: "user", content: user },
@@ -530,6 +536,13 @@ export async function generatePersonalBlocks(input: PersonalInput): Promise<Pers
     });
     // Des points retirés pour un ingrédient = jamais « Rien à surveiller ».
     blocks.watch = alignWatchWithBreakdown(blocks.watch, compatibility?.breakdown);
+    // « peau mature » : reprise dans l'avis, avec son lien ou en disant qu'il n'y en a pas.
+    blocks.goals.description = direPrecisions(
+      blocks.goals.description,
+      precisionsDuProfil(input.profileBlock),
+      parsed.liens.map((l) => ({ ...l, pourquoi: plainifyIngredientNames(stripLongDashes(l.pourquoi)).slice(0, 110) })),
+      input.enriched.length,
+    );
     const result: PersonalResult = { blocks, compatibility };
     void setCached(cacheKey, result);
     return result;

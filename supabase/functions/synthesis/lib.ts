@@ -17,7 +17,8 @@
  * null sans jamais throw. Profil / restrictions absents = synthèse non
  * personnalisée (mêmes templates que la variante analyser).
  */
-import { profilPourIA } from "../_shared/accordSante.ts";
+import { motsDuProfil, profilPourIA } from "../_shared/accordSante.ts";
+import type { MotEvite } from "../_shared/motsEvites.ts";
 import { avecRegle, MAX_PRECISIONS } from "../_shared/textesLibres.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
@@ -409,7 +410,14 @@ export type RestrictionsContext = {
 export async function loadUserContext(
   sb: SupabaseClient,
   userId: string,
-): Promise<{ profileBlock: string | null; skin: SkinProfile; rempli: SkinProfile; restrictions: RestrictionsContext }> {
+): Promise<{
+  profileBlock: string | null;
+  skin: SkinProfile;
+  rempli: SkinProfile;
+  restrictions: RestrictionsContext;
+  /** Ce qu'elle refuse avec ses mots, relié à des ingrédients. */
+  mots: MotEvite[];
+}> {
   try {
     const { data } = await sb
       .schema("cosme_check")
@@ -424,6 +432,7 @@ export async function loadUserContext(
     // Ce qu'elle a rempli, pour savoir s'il manque une section. Ne va jamais à une IA.
     const rempli = readSkinProfile(prefs);
     const profileBlock = avecRegle(formatSkinProfileForPrompt(skin));
+    const mots = motsDuProfil(prefs);
 
     // Restrictions
     const restrictions = readUserRestrictions(prefs);
@@ -432,6 +441,7 @@ export async function loadUserContext(
         profileBlock,
         skin,
         rempli,
+        mots,
         restrictions: { block: null, restrictions: EMPTY_RESTRICTIONS, families: [] },
       };
     }
@@ -441,6 +451,7 @@ export async function loadUserContext(
       profileBlock,
       skin,
       rempli,
+      mots,
       restrictions: {
         block: formatRestrictionsForPrompt(restrictions, labels),
         restrictions,
@@ -452,6 +463,7 @@ export async function loadUserContext(
       profileBlock: null,
       skin: {},
       rempli: {},
+      mots: [],
       restrictions: { block: null, restrictions: EMPTY_RESTRICTIONS, families: [] },
     };
   }

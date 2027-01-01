@@ -56,6 +56,8 @@ import {
 } from '@/lib/onboarding/verdict'
 import type { ProfileGoal } from '@/lib/skin/profile'
 
+import { estCeMot, type MotEvite } from '../../supabase/functions/_shared/motsEvites'
+
 export interface OnboardingCompat {
   score: number
   label: string
@@ -72,6 +74,8 @@ export interface CompatInput extends VerdictInput {
   goals?: readonly ProfileGoal[]
   /** Ce qui lave fort, quand le verdict vient de le dire. */
   wash?: HarshWash | null
+  /** Ce qu'elle refuse avec ses mots : compte comme une case cochée, si la liste en contient. */
+  avoidWords?: readonly MotEvite[]
 }
 
 /** Ce qu'un actif apprécié sert, côté objectifs (`does` de la liste du verdict). */
@@ -183,11 +187,14 @@ export const compatSummaryOf = (c: Pick<OnboardingCompat, 'score' | 'label' | 'b
   avoids: c.badPoints.some(saysAvoided),
 })
 
+const has = (word: MotEvite, m: MatchedIngredient): boolean => estCeMot(word, m.name, m.input_token)
+
 function buildBadPoints(ctx: {
   matches: readonly MatchedIngredient[]
   personal: boolean
   restrictions: readonly RestrictionKey[]
   avoidIngredients: readonly { slug: string; name: string }[]
+  avoidWords: readonly MotEvite[]
   watch: readonly WatchItem[]
   skinWord: string | null
   /** Ligne déjà écrite sur ce qui lave fort, et l'ingrédient dont elle parle. */
@@ -230,6 +237,10 @@ function buildBadPoints(ctx: {
       // Benzyl Alcohol seul (un conservateur, le plus souvent) n'est pas « du parfum ».
       const allergenOnly = key === 'parfum' && !hits.some((m) => (m.tags ?? []).includes('parfum-synthese'))
       families.push({ alert: allergenOnly ? 'un allergène de parfum' : opt.alert, short: opt.short, hits })
+    }
+    for (const word of ctx.avoidWords) {
+      const hits = ordered.filter((m) => has(word, m))
+      families.push({ alert: word.phrase, short: word.nom, hits })
     }
     if (families.length === 1) {
       const f = families[0]
@@ -276,6 +287,7 @@ function washLine(input: CompatInput): { line: string; slug: string } | null {
   const word = skin === 'seche' ? 'sèche' : skin === 'sensible' || sensitive ? 'sensible' : null
   const avoided =
     (wash.kind === 'sulfate' && input.restrictions.includes('sulfates')) ||
+    (input.avoidWords ?? []).some((w) => input.matches.some((m) => m.slug === wash.slug && has(w, m))) ||
     (input.avoidIngredients ?? []).some((i) => i.slug === wash.slug)
   if (!word || avoided) return null
   const what = wash.kind === 'sulfate' ? 'Un sulfate' : 'Un vrai savon'
@@ -301,8 +313,7 @@ export function buildOnboardingCompat(input: CompatInput): OnboardingCompat | nu
   const personal = input.personalized
   const skinWord = input.skin && input.skin !== 'inconnu' ? SKIN_TYPE_SHORT[input.skin] : null
 
-  // Actifs appréciés (bonus) et ingrédients à surveiller pour sa peau (malus).
-  const positives = findPositives(input.matches, 10)
+  // Ingrédients à surveiller pour sa peau (malus).
   const watch = personal && input.skin ? skinRevealFor(input.skin, input.sensitive).watch : []
   const watchHits = watch.filter((w) => input.matches.some((m) => w.match.test(matchedName(m))))
   const against = watchHits.map((w) => ({
@@ -313,20 +324,39 @@ export function buildOnboardingCompat(input: CompatInput): OnboardingCompat | nu
   // Ce qu'elle a dit vouloir éviter : familles cochées et ingrédients précis.
   const restrictionLabels: string[] = []
   const respected: string[] = []
+  const avoided = new Set<MatchedIngredient>()
+  const foundWords: MotEvite[] = []
   if (personal) {
     for (const key of input.restrictions) {
       const opt = RESTRICTION_OPTIONS.find((o) => o.key === key)
       if (!opt) continue
-      const hit = input.matches.some((m) => (m.tags ?? []).some((t) => opt.families.includes(t)))
-      if (hit) restrictionLabels.push(opt.label)
+      const hits = input.matches.filter((m) => (m.tags ?? []).some((t) => opt.families.includes(t)))
+      hits.forEach((m) => avoided.add(m))
+      if (hits.length > 0) restrictionLabels.push(opt.label)
       else respected.push(opt.short)
     }
     for (const avoid of input.avoidIngredients ?? []) {
       const { main } = chosenName(avoid)
-      if (input.matches.some((m) => m.slug === avoid.slug)) restrictionLabels.push(main)
+      const hits = input.matches.filter((m) => m.slug === avoid.slug)
+      hits.forEach((m) => avoided.add(m))
+      if (hits.length > 0) restrictionLabels.push(main)
       else respected.push(main)
     }
+    // Ses mots, sans compter deux fois ce qu'une case a déjà trouvé.
+    for (const word of input.avoidWords ?? []) {
+      const hits = input.matches.filter((m) => has(word, m))
+      if (hits.some((m) => avoided.has(m))) continue
+      hits.forEach((m) => avoided.add(m))
+      const said = word.nom.charAt(0).toLowerCase() + word.nom.slice(1)
+      if (hits.length > 0) {
+        restrictionLabels.push(word.nom)
+        foundWords.push(word)
+      } else if (!respected.includes(said)) respected.push(said)
+    }
   }
+
+  // Actifs appréciés (bonus). Ce qu'elle évite n'est jamais un bon point pour elle.
+  const positives = findPositives(input.matches.filter((m) => !avoided.has(m)), 10)
 
   const result = composeCompatScore({
     scoreOver20: raw,
@@ -342,6 +372,7 @@ export function buildOnboardingCompat(input: CompatInput): OnboardingCompat | nu
     personal,
     restrictions: input.restrictions,
     avoidIngredients: input.avoidIngredients ?? [],
+    avoidWords: foundWords,
     watch,
     skinWord,
     wash: washLine(input),

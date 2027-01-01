@@ -41,7 +41,8 @@ import {
   type ColorRating,
 } from '@/lib/analysis/types'
 import { checkRestrictions } from '@/lib/restrictions/check'
-import { groupRestrictionMatches, restrictionNames } from '@/lib/restrictions/group'
+import { avoidsSomething } from '@/lib/analysis/refusedWords'
+import { avoidedSentence, groupRestrictionMatches } from '@/lib/restrictions/group'
 import { putIngredientList } from '@/lib/analysis/ingredientListHandoff'
 import { ROUTES } from '@/constants/routes'
 
@@ -389,8 +390,8 @@ export const AnalysisResultPanel: FC<Props> = ({
         premium={premium}
         rules={rules}
         answersLeft={credits?.remaining ?? null}
-        avoided={restrictionNames(restrictionGroups, restrictions.families)}
-        watching={restrictions.families.length + restrictions.ingredients.length > 0}
+        avoided={avoidedSentence(restrictionGroups, restrictions.families)}
+        watching={avoidsSomething(restrictions)}
         onManageRestrictions={onViewRestrictionsPress}
         onShowRestrictedFamilies={() => setRestrictionsSheetOpen(true)}
       />

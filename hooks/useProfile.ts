@@ -20,7 +20,7 @@ import { phCapture } from '@/lib/analytics/posthog'
 
 import { db } from '@/lib/supabase/client'
 import type { UserProfileRow, UserRestrictions } from '@/lib/supabase/types'
-import { readRestrictions } from '@/lib/supabase/types'
+import { readAvoided } from '@/lib/analysis/refusedWords'
 import {
   isProfileComplete as computeProfileComplete,
   readOnboardingShown,
@@ -177,7 +177,7 @@ export function useProfile(): UseProfileReturn {
   )
 
   const skin = useMemo(() => readSkinProfile(prefs), [prefs])
-  const restrictions = useMemo(() => readRestrictions(prefs), [prefs])
+  const restrictions = useMemo(() => readAvoided(prefs), [prefs])
   const onboardingShown = useMemo(() => readOnboardingShown(prefs), [prefs])
   const paywallShown = useMemo(() => {
     const val = prefs.paywall_shown

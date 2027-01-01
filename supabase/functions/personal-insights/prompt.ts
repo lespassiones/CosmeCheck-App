@@ -17,6 +17,7 @@
  */
 import type { ColorRating } from "../synthesis/prompt.ts";
 import type { RestrictionMatch } from "../synthesis/lib.ts";
+import { consignePrecisions, precisionsDuProfil } from "./precisions.ts";
 import {
   BODY_GROUP,
   describeUsage,
@@ -75,7 +76,10 @@ import {
 // la note corrigé (amber/rose). Régénération GRATUITE des blocs déjà payés.
 // v33 (28 déc 2026) : « à surveiller » suit aussi les points retirés pour un
 // ingrédient jaune ou vert (parfum × peau sensible). Régénération gratuite.
-export const PERSONAL_PROMPT_VERSION = 33;
+// v34 (1er janv 2027) : une chose refusée avec ses mots (« je déteste l'odeur de coco »)
+// compte comme une restriction cochée, et ses précisions (« peau mature ») sont toujours
+// reprises dans l'avis, avec ou sans lien (precisions.ts).
+export const PERSONAL_PROMPT_VERSION = 34;
 
 export type PersonalInput = {
   enriched: {
@@ -357,6 +361,7 @@ export function buildPrompt(input: PersonalInput): { system: string; user: strin
     "- Pas d'emoji, pas de jargon médical, pas de promesse de soin (« soigne/traite/guérit/répare » interdits -> « hydrate/adoucit/nettoie/protège »). AUCUN tiret long (ni cadratin, ni demi-cadratin) : virgule ou deux-points.",
     hasProfile ? `PROFIL DE LA PERSONNE :\n${input.profileBlock}` : "PROFIL : vide / non renseigné -> MODE B obligatoire.",
     input.restrictionsBlock ? `RESTRICTIONS DÉCLARÉES : ${input.restrictionsBlock}` : "",
+    consignePrecisions(precisionsDuProfil(input.profileBlock)),
   ].filter((l): l is string => Boolean(l)).join("\n");
 
   const watchHints = [...new Set([...oranges, ...reds].map((r) => r.primary_function).filter(Boolean))];

@@ -8,7 +8,10 @@
  * restrictions » (familles uniques + ingrédients uniques, même formule que le web).
  */
 import { RESTRICTION_OPTIONS } from '@/lib/onboarding/content'
+import { AVOIDS } from '@/lib/offer/words'
 import type { CheckableItem, RestrictionMatch } from './check'
+
+import { LEXIQUE } from '../../supabase/functions/_shared/motsEvites'
 
 export interface RestrictionGroupIngredient {
   position: number
@@ -27,17 +30,46 @@ export interface RestrictionGroup {
   ingredients: RestrictionGroupIngredient[]
 }
 
+const boxOf = (g: RestrictionGroup, avoided: readonly string[]) =>
+  RESTRICTION_OPTIONS.find((o) => o.families.every((f) => avoided.includes(f)) && o.families.some((f) => g.key === `f:${f}`))
+
+/** Ce qu'elle a écrit avec ses mots : « coco ». */
+const wordOf = (g: Pick<RestrictionGroup, 'key' | 'label'>) =>
+  g.key.startsWith('i:mot:') ? LEXIQUE.find((m) => m.nom === g.label) : undefined
+
+/** La phrase de la fiche, en trois morceaux : le milieu est en gras. */
+export interface AvoidedSentence {
+  before: string
+  strong: string
+  after: string
+}
+
+/**
+ * « Contient de la coco, que tu évites. » Un nom d'emballage ne se dit pas avec un article :
+ * « Contient ce que tu évites : Phenoxyethanol ». `null` : il n'y a rien.
+ */
+export function avoidedSentence(groups: readonly RestrictionGroup[], avoided: readonly string[] = []): AvoidedSentence | null {
+  if (groups.length === 0) return null
+  const said = groups.map((g) => {
+    const box = boxOf(g, avoided)
+    // Linalool seul n'est pas « du parfum ».
+    if (box?.key === 'parfum' && !groups.some((o) => o.key === 'f:parfum-synthese')) return null
+    return box?.alert ?? wordOf(g)?.phrase ?? null
+  })
+  const names = [...new Set(said)]
+  if (names.length > 2 || names.includes(null)) return { before: AVOIDS.found, strong: restrictionNames(groups, avoided), after: '' }
+  return { before: 'Contient ', strong: names.join(' et '), after: ', que tu évites' }
+}
+
 /**
  * « parfum, alcool et 2 autres » : leurs noms, jamais seulement leur nombre. Quand elle
  * évite toute une case du parcours (`avoided`), c'est le mot de la case : « parfum », pas
  * « allergènes parfumants et parfum (synthèse) ». Le détail est dans la feuille.
  */
 export function restrictionNames(groups: readonly RestrictionGroup[], avoided: readonly string[] = [], max = 2): string {
-  const boxes = RESTRICTION_OPTIONS.filter((o) => o.families.every((f) => avoided.includes(f)))
   const nameOf = (g: RestrictionGroup): string => {
-    if (g.kind !== 'family') return g.label
-    const box = boxes.find((o) => o.families.some((f) => g.key === `f:${f}`))
-    return box?.short ?? g.label.charAt(0).toLowerCase() + g.label.slice(1)
+    if (g.kind !== 'family' && !wordOf(g)) return g.label
+    return boxOf(g, avoided)?.short ?? g.label.charAt(0).toLowerCase() + g.label.slice(1)
   }
   const names = [...new Set(groups.map(nameOf))]
   if (names.length <= max) return names.join(' et ')
