@@ -21,9 +21,9 @@ import {
 import { annualPerMonthLabel, planPriceLabel, savingsPercent, trialLabel } from '@/lib/paywall/prices'
 
 describe('table générée', () => {
-  it('couvre les 43 devises et les 29 dérogations du relevé', () => {
+  it('couvre les 43 devises et les 56 dérogations du relevé', () => {
     expect(Object.keys(PRICES_BY_CURRENCY)).toHaveLength(43)
-    expect(Object.keys(PRICES_BY_REGION)).toHaveLength(29)
+    expect(Object.keys(PRICES_BY_REGION)).toHaveLength(56)
     expect(FALLBACK_PRICES_TERRITORIES).toBe(175)
   })
 
@@ -45,30 +45,41 @@ describe('table générée', () => {
 describe('resolveFallbackTier', () => {
   it('sert le palier de la zone euro à un iPhone français', () => {
     const tier = resolveFallbackTier({ regionCode: 'FR', currencyCode: 'EUR' })
-    expect(tier).toEqual({ yearly: 59.99, monthly: 9.99, currency: 'EUR', basis: 'currency' })
+    expect(tier).toEqual({ yearly: 29.99, monthly: 9.99, currency: 'EUR', basis: 'currency' })
   })
 
   it('fait gagner la région quand elle contredit le palier de la devise', () => {
     // L'Ukraine paie en dollars, mais un cran AU-DESSUS des États-Unis. C'est
-    // tout l'intérêt des dérogations : la devise seule donnerait 49,99 $.
+    // tout l'intérêt des dérogations : la devise seule donnerait 24,99 $.
     expect(resolveFallbackTier({ regionCode: 'UA', currencyCode: 'USD' })).toEqual({
-      yearly: 59.99,
+      yearly: 29.99,
       monthly: 9.99,
       currency: 'USD',
       basis: 'region',
     })
     // Le Monténégro paie en euros, un palier SOUS la zone euro.
     expect(resolveFallbackTier({ regionCode: 'ME', currencyCode: 'EUR' })).toEqual({
-      yearly: 49.99,
+      yearly: 24.99,
       monthly: 7.99,
       currency: 'EUR',
       basis: 'region',
     })
   })
 
+  it('sert le prix fixé pour l’Afrique, même quand l’iPhone parle une autre monnaie', () => {
+    // 9 900 F CFA par an : l'App Store y facture en dollars, 15,99 $.
+    for (const [regionCode, currencyCode] of [['CI', 'XOF'], ['SN', 'XOF'], ['CM', 'XAF'], ['MA', 'MAD']]) {
+      expect(resolveFallbackTier({ regionCode, currencyCode })).toMatchObject({
+        yearly: 15.99,
+        currency: 'USD',
+        basis: 'region',
+      })
+    }
+  })
+
   it('sert le palier dollar aux États-Unis, pas celui de la zone euro', () => {
     expect(resolveFallbackTier({ regionCode: 'US', currencyCode: 'USD' })).toEqual({
-      yearly: 49.99,
+      yearly: 24.99,
       monthly: 8.99,
       currency: 'USD',
       basis: 'currency',
@@ -79,7 +90,7 @@ describe('resolveFallbackTier', () => {
     // `regionCode` vient des réglages système : on ne parie pas sur sa forme.
     expect(resolveFallbackTier({ regionCode: ' ua ', currencyCode: 'usd' }).basis).toBe('region')
     expect(resolveFallbackTier({ currencyCode: ' jpy ' })).toEqual({
-      yearly: 8000,
+      yearly: 4000,
       monthly: 1500,
       currency: 'JPY',
       basis: 'currency',
@@ -90,7 +101,7 @@ describe('resolveFallbackTier', () => {
     // Le pire cas doit rester un prix, jamais un tiret : c'est la raison d'être
     // du module.
     expect(resolveFallbackTier({})).toEqual({
-      yearly: 49.99,
+      yearly: 24.99,
       monthly: 8.99,
       currency: 'USD',
       basis: 'default',
@@ -132,12 +143,12 @@ describe('buildFallbackPackage', () => {
     // code, qu'ils lisent un package du magasin ou un package de repli.
     const yearly = buildFallbackPackage('yearly', { regionCode: 'FR', currencyCode: 'EUR' })
     expect(yearly.packageType).toBe('ANNUAL')
-    expect(planPriceLabel(yearly)).toContain('59,99')
-    expect(annualPerMonthLabel(yearly)).toContain('5,00')
+    expect(planPriceLabel(yearly)).toContain('29,99')
+    expect(annualPerMonthLabel(yearly)).toContain('2,50')
   })
 
   it('ne promet JAMAIS d essai gratuit', () => {
-    // L'essai de 3 jours existe bien sur les 175 territoires, mais son
+    // L'essai de 7 jours existe bien sur les 175 territoires, mais son
     // éligibilité est propre à chaque compte et seul le magasin la connaît. Un
     // ancien abonné n'y a pas droit, et Apple teste ce cas.
     const monthly = buildFallbackPackage('monthly', { regionCode: 'FR' })
@@ -156,14 +167,13 @@ describe('buildFallbackPlans', () => {
   it('donne deux plans comparables, donc un badge d économie calculable', () => {
     const plans = buildFallbackPlans({ regionCode: 'FR', currencyCode: 'EUR' })
     expect(plans.monthly.product.currencyCode).toBe(plans.yearly.product.currencyCode)
-    // 59,99 contre 119,88 : la moitié, exactement ce que montrait l'écran qui
-    // fonctionnait.
-    expect(savingsPercent(plans.monthly, plans.yearly)).toBe(50)
+    // 29,99 contre 119,88 : le même pourcentage que sur le site.
+    expect(savingsPercent(plans.monthly, plans.yearly)).toBe(75)
   })
 
   it('reste cohérent dans une devise sans décimales', () => {
     const plans = buildFallbackPlans({ regionCode: 'JP', currencyCode: 'JPY' })
-    expect(plans.yearly.product.price).toBe(8000)
-    expect(savingsPercent(plans.monthly, plans.yearly)).toBe(56)
+    expect(plans.yearly.product.price).toBe(4000)
+    expect(savingsPercent(plans.monthly, plans.yearly)).toBe(78)
   })
 })

@@ -12,9 +12,12 @@
  *
  * Ce que le script fait :
  *   1. trouve les abonnements du groupe premium de l'app ;
- *   2. lit le prix client de chaque territoire (175 au dernier relevé) ;
+ *   2. lit le prix client de chaque territoire (175 au dernier relevé), le plus
+ *      récent si un changement est déjà programmé : la table part dans une version
+ *      que personne n'aura avant qu'il entre en vigueur ;
  *   3. réduit ça à un palier dominant par devise, plus des dérogations par
- *      région pour les devises où Apple applique plusieurs paliers (USD, EUR) ;
+ *      région pour les devises à plusieurs paliers (USD, EUR, et l'Afrique, où nous
+ *      fixons nous-mêmes le prix de l'année) ;
  *   4. écrit le module TypeScript.
  *
  * Si une nouvelle région apparaît dans une devise à plusieurs paliers, le
@@ -76,9 +79,19 @@ const ALPHA2 = {
   NPL: 'NP', SEN: 'SN', UKR: 'UA', UGA: 'UG', ZMB: 'ZM', ZWE: 'ZW', BHR: 'BH',
   BHS: 'BS', KGZ: 'KG', KHM: 'KH', LAO: 'LA', SUR: 'SR', TJK: 'TJ', UZB: 'UZ',
   MNE: 'ME',
+  // Afrique : le prix de l'année y est fixé à part (scripts/prix-store.mjs).
+  DZA: 'DZ', AGO: 'AO', BWA: 'BW', BFA: 'BF', BDI: 'BI', CPV: 'CV', CAF: 'CF', TCD: 'TD',
+  COM: 'KM', COG: 'CG', COD: 'CD', DJI: 'DJ', EGY: 'EG', GNQ: 'GQ', ERI: 'ER', SWZ: 'SZ',
+  ETH: 'ET', GAB: 'GA', GMB: 'GM', GIN: 'GN', GNB: 'GW', LSO: 'LS', LBR: 'LR', LBY: 'LY',
+  MDG: 'MG', MWI: 'MW', MLI: 'ML', MRT: 'MR', MAR: 'MA', MOZ: 'MZ', NAM: 'NA', NER: 'NE',
+  NGA: 'NG', RWA: 'RW', STP: 'ST', SYC: 'SC', SLE: 'SL', SOM: 'SO', ZAF: 'ZA', SSD: 'SS',
+  SDN: 'SD', TZA: 'TZ', TGO: 'TG', TUN: 'TN',
 }
 
-/** Tous les prix d'un abonnement, territoire par territoire. */
+/** Le pays qui donne le palier courant d'une devise à plusieurs paliers. */
+const REFERENCE = { USD: 'USA', EUR: 'FRA' }
+
+/** Le prix d'un abonnement dans chaque territoire : le dernier programmé. */
 async function fetchPrices(token, subscriptionId) {
   let next = `/v1/subscriptions/${subscriptionId}/prices?include=subscriptionPricePoint,territory&limit=200`
   const rows = []
@@ -94,11 +107,13 @@ async function fetchPrices(token, subscriptionId) {
         territory: territoryId,
         price: Number(point?.attributes?.customerPrice),
         currency: territory?.attributes?.currency,
+        start: item.attributes?.startDate ?? '',
       })
     }
     next = page.links?.next ?? null
   }
-  return rows
+  // Du plus ancien au plus récent : dans la Map de `main`, le dernier gagne.
+  return rows.sort((a, b) => a.start.localeCompare(b.start))
 }
 
 function tsFile({ currencyLines, regionLines, territories, asof }) {
@@ -127,8 +142,8 @@ function tsFile({ currencyLines, regionLines, territories, asof }) {
     ' * Procédure : `node scripts/fetch_appstore_prices.js`.',
     ' *',
     " * Forme : `[annuel, mensuel]` dans la devise du territoire. Apple n'applique",
-    " * qu'un palier par devise, sauf USD (3 paliers) et EUR (2), d'où les",
-    ' * dérogations par région plus bas.',
+    " * qu'un palier par devise, sauf en USD et en EUR, et nous fixons à part le prix",
+    " * de l'année en Afrique : d'où les dérogations par région plus bas.",
     ' */',
     '',
     '/** Date du relevé, vérifiable en revue. */',
@@ -137,7 +152,7 @@ function tsFile({ currencyLines, regionLines, territories, asof }) {
     '/** Nombre de territoires couverts par le relevé. */',
     `export const FALLBACK_PRICES_TERRITORIES = ${territories}`,
     '',
-    '/** Palier dominant de chaque devise : `[annuel, mensuel]`. */',
+    '/** Palier courant de chaque devise : `[annuel, mensuel]`. */',
     'export const PRICES_BY_CURRENCY: Record<string, readonly [number, number]> = {',
     currencyLines,
     '}',
@@ -202,7 +217,8 @@ async function main() {
   const overrides = {}
   const manquants = []
   for (const [currency, tiers] of byCurrency) {
-    const sorted = [...tiers].sort((a, b) => b[1].length - a[1].length)
+    const usual = (tier) => (tier[1].includes(REFERENCE[currency]) ? 1 : 0)
+    const sorted = [...tiers].sort((a, b) => usual(b) - usual(a) || b[1].length - a[1].length)
     dominant[currency] = sorted[0][0].split('|').map(Number)
     for (const [tier, territories] of sorted.slice(1)) {
       for (const territory of territories) {

@@ -1,9 +1,9 @@
 /**
  * Ses deux réponses sur l'argent, posées à côté du prix : « ≈ 120 € · 3 à 5
- * produits arrêtés cette année » face à « 59,99 € par an avec Premium ».
+ * produits arrêtés cette année » face à « 29,99 € par an avec Premium ».
  *
  * Seulement si ses pertes font au moins une fois et demie le prix de l'année :
- * « ≈ 60 € » à côté de « 59,99 € » disait que ça revient au même.
+ * « ≈ 30 € » à côté de « 29,99 € » dirait que ça revient au même.
  *
  * Le prix montré est toujours celui de l'année, jamais un prix par jour : le
  * montant prélevé passe devant (Apple 3.1.2).
@@ -27,7 +27,7 @@ export const formatEuros = (n: number): string => `≈${NBSP}${Math.round(n)}${N
 
 export function offerMoney(p: {
   stopped: { said: string; euros: number } | null
-  /** Le prix de l'année au magasin : « 59,99 € », 59.99, EUR. `null` si inconnu ou indicatif. */
+  /** Le prix de l'année au magasin : « 29,99 € », 29.99, EUR. `null` si inconnu ou indicatif. */
   yearly: { label: string; price: number; currency: string | undefined } | null
 }): OfferMoney | null {
   const { stopped, yearly } = p

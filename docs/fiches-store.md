@@ -127,7 +127,7 @@ cosmecheck,routine,crème,visage,beauté,peau,bio,naturelle,allergène,ingrédie
 Un scan, trois réponses : ce qu'il y a dedans, s'il a de quoi tenir sa promesse, et s'il est fait pour ta peau. Scan, note et ingrédients gratuits, sans limite.
 ```
 
-### Nouveautés de la 1.0.11 (à relire)  ·  964 / 4000
+### Nouveautés de la 1.0.11 (à relire)  ·  1030 / 4000
 
 ```
 Cosme Check redevient gratuit pour commencer, et il répond à la vraie question : est-ce que ce produit est fait pour moi ?
@@ -136,6 +136,7 @@ Cosme Check redevient gratuit pour commencer, et il répond à la vraie question
 • Nouveau : dis ce que ton produit te promet. Cosme Check regarde si sa liste d'ingrédients a de quoi tenir cette promesse, et te montre comment il le sait.
 • Nouveau : un produit ne te va pas ? Vois par quoi le remplacer. Le premier remplaçant est offert.
 • Nouveau : ton historique garde tous tes scans, même ceux dont tu n'as pas ouvert la fiche, rangés par jour.
+• L'essai gratuit de l'abonnement à l'année passe de 3 à 7 jours.
 • Le scan lit chaque code deux fois : moins de « produit inconnu » par erreur.
 
 En gratuit, tu as 3 produits vérifiés pour toi la première semaine, puis 1 par semaine.
@@ -179,7 +180,7 @@ Produit introuvable ? Envoie ses photos : une fois vérifié, il entre dans le c
 GRATUIT, ET PREMIUM QUAND TU VEUX TOUT SAVOIR
 Gratuit : scan, note et ingrédients sans limite, l'alerte sur ce que tu évites, et tout ton historique. Avec 3 produits vérifiés pour toi la première semaine, puis 1 par semaine, et un premier remplaçant offert.
 Premium : tous tes produits vérifiés pour ta peau (jusqu'à 50 réponses par jour), tous les remplaçants, tes objectifs.
-L'abonnement est facultatif, au mois ou à l'année. Pour un premier abonnement, l'année commence par 3 jours d'essai gratuits. Son tarif s'affiche dans l'app avant tout achat. L'abonnement se renouvelle automatiquement sauf résiliation au moins 24 heures avant la fin de la période en cours. Il se gère et se résilie à tout moment dans les réglages de ton compte App Store.
+L'abonnement est facultatif, au mois ou à l'année. Pour un premier abonnement, l'année commence par 7 jours d'essai gratuits. Son tarif s'affiche dans l'app avant tout achat. L'abonnement se renouvelle automatiquement sauf résiliation au moins 24 heures avant la fin de la période en cours. Il se gère et se résilie à tout moment dans les réglages de ton compte App Store.
 Conditions d'utilisation : https://cosme-check.com/cgu
 Politique de confidentialité : https://cosme-check.com/privacy
 
@@ -247,7 +248,7 @@ Produit introuvable ? Envoie ses photos : une fois vérifié, il entre dans le c
 GRATUIT, ET PREMIUM QUAND TU VEUX TOUT SAVOIR
 Gratuit : scan, note et ingrédients sans limite, l'alerte sur ce que tu évites, et tout ton historique. Avec 3 produits vérifiés pour toi la première semaine, puis 1 par semaine, et un premier remplaçant offert.
 Premium : tous tes produits vérifiés pour ta peau (jusqu'à 50 réponses par jour), tous les remplaçants, tes objectifs.
-L'abonnement est facultatif, au mois ou à l'année. Pour un premier abonnement, l'année commence par 3 jours d'essai gratuits. Son tarif s'affiche dans l'app avant tout achat. L'abonnement se renouvelle automatiquement sauf résiliation avant la fin de la période en cours. Il se gère et se résilie à tout moment dans Google Play, rubrique Abonnements.
+L'abonnement est facultatif, au mois ou à l'année. Pour un premier abonnement, l'année commence par 7 jours d'essai gratuits. Son tarif s'affiche dans l'app avant tout achat. L'abonnement se renouvelle automatiquement sauf résiliation avant la fin de la période en cours. Il se gère et se résilie à tout moment dans Google Play, rubrique Abonnements.
 Conditions d'utilisation : https://cosme-check.com/cgu
 Politique de confidentialité : https://cosme-check.com/privacy
 

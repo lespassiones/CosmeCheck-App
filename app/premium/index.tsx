@@ -1,6 +1,6 @@
 /**
  * Juste après l'achat : « Tu reprends le pouvoir sur ta beauté. », puis le geste qui
- * sert tout de suite (`OFFRE.md`, partie 5). L'essai dure 3 jours : la valeur doit
+ * sert tout de suite (`OFFRE.md`, partie 5). L'essai dure 7 jours : la valeur doit
  * arriver le premier. Le bouton mène donc au produit suivant, jamais à une liste de
  * promesses.
  *

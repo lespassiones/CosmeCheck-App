@@ -376,7 +376,7 @@ export function isPremium(customerInfo: CustomerInfo | null): boolean {
  * Vérifiés le 04/09/2026 via l'API App Store Connect : groupe « Cosme Check
  * Premium », les deux à l'état APPROVED, vendus dans les 175 territoires (rouverts
  * le 24/12/2026 : ils n'étaient plus vendus que dans 44, et l'app affichait
- * « Recharger les tarifs » partout ailleurs). Essai de 3 jours : annuel seulement.
+ * « Recharger les tarifs » partout ailleurs). Essai de 7 jours depuis le 01/01/2027 : annuel seulement.
  * Google Play utilise les mêmes identifiants (RevenueCat impose la correspondance),
  * vérifiés par l'API le même jour.
  */

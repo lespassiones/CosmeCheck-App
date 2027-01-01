@@ -173,7 +173,7 @@ describe('trialLabel', () => {
       '1 jour',
     )
     expect(trialLabel(avecEssai({ price: 0, periodUnit: 'WEEK', periodNumberOfUnits: 2 }))).toBe(
-      '2 semaines',
+      '14 jours',
     )
     expect(trialLabel(avecEssai({ price: 0, periodUnit: 'MONTH', periodNumberOfUnits: 1 }))).toBe(
       '1 mois',
@@ -296,9 +296,21 @@ describe('trialOffer : ce que le paywall dit de l essai (24/12/2026)', () => {
 
   it('accorde les autres durées', () => {
     expect(trialOffer('yearly', avec('DAY', 1), noel)?.cta).toBe('Commencer mon jour gratuit')
-    expect(trialOffer('yearly', avec('WEEK', 1), noel)?.cta).toBe('Commencer ma semaine gratuite')
-    expect(trialOffer('yearly', avec('WEEK', 2), noel)?.free).toBe('2 semaines gratuites')
+    expect(trialOffer('yearly', avec('WEEK', 2), noel)?.free).toBe('14 jours gratuits')
     expect(trialOffer('monthly', avec('MONTH', 1), noel)?.then).toBe('1 mois gratuit, puis 59,99 € par mois')
+  })
+
+  it('le même essai de 7 jours se lit pareil sur iPhone (1 semaine) et sur Android (7 jours)', () => {
+    const iphone = trialOffer('yearly', avec('WEEK', 1), noel)
+    expect(iphone).toEqual(trialOffer('yearly', avec('DAY', 7), noel))
+    expect(iphone).toMatchObject({
+      duration: '7 jours',
+      cta: 'Commencer mes 7 jours gratuits',
+      firstPayment: '31 décembre',
+      reminder: '29 décembre',
+      days: 7,
+    })
+    expect(legalDisclosure('yearly', avec('WEEK', 1), 'App Store')).toContain("L'essai gratuit dure 7 jours")
   })
 
   it('sans date sûre, n en invente pas', () => {

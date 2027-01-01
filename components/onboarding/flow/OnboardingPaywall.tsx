@@ -21,7 +21,7 @@
  *   - aucun prix barré, aucun compte à rebours, jamais « illimité » ;
  *   - essai gratuit de l'annuel : affiché SEULEMENT si le magasin l'accorde à
  *     cette personne (`labels.trial`, `labels.yearlyTrial`). Alors, dessous,
- *     « puis 59,99 € par an » avec le jour du premier paiement ;
+ *     « puis 29,99 € par an » avec le jour du premier paiement ;
  *   - fenêtre du magasin refermée : on répond (`PaymentClosed`), sans alerte.
  */
 import { useEffect, useRef, useState, type FC } from 'react'

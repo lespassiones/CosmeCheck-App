@@ -131,7 +131,7 @@ const INITIAL: UsePurchasesState = {
 /**
  * iOS : retire l'essai des plans auxquels la personne n'a plus droit (ancien
  * abonné), avant tout affichage. Sans cette vérification, le paywall promettait
- * « 3 jours offerts » à quelqu'un qu'Apple débite immédiatement. Android : les
+ * « 7 jours gratuits » à quelqu'un qu'Apple débite immédiatement. Android : les
  * offres renvoyées par Google Play tiennent déjà compte de l'éligibilité.
  */
 async function withTrialEligibility(

@@ -57,7 +57,7 @@ export interface FallbackTier {
  * 59,99 €. Le 07/09/2026, c'est exactement ce qu'affichait le paywall.
  *
  * `PRICES_BY_REGION` ne pouvait pas rattraper le coup : elle ne contient que
- * les 29 territoires où Apple s'écarte du palier dominant de leur devise, et la
+ * les territoires dont le prix s'écarte du palier courant de leur devise, et la
  * France n'en fait pas partie. Elle répond à « ce pays a-t-il un prix à part »,
  * pas à « quelle monnaie parle ce pays ».
  *
@@ -137,7 +137,7 @@ export function formatFallbackPrice(value: number, currency: string, locale = 'f
  * l'affichage (`planPriceLabel`, `annualPerMonthLabel`, `savingsPercent`) ne
  * connaisse qu'un seul chemin de code.
  *
- * `introPrice` reste à `null` VOLONTAIREMENT : l'essai gratuit de 3 jours de
+ * `introPrice` reste à `null` VOLONTAIREMENT : l'essai gratuit de 7 jours de
  * l'annuel existe bien sur les 175 territoires, mais son éligibilité dépend de la personne, et
  * seul le magasin la connaît. Un ancien abonné n'y a pas droit. Promettre un
  * essai qu'on ne peut pas vérifier serait un mensonge, et exactement le genre

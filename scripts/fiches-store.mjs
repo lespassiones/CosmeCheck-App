@@ -104,6 +104,7 @@ const NOUVEAUTES = champ(
 • Nouveau : dis ce que ton produit te promet. Cosme Check regarde si sa liste d'ingrédients a de quoi tenir cette promesse, et te montre comment il le sait.
 • Nouveau : un produit ne te va pas ? Vois par quoi le remplacer. Le premier remplaçant est offert.
 • Nouveau : ton historique garde tous tes scans, même ceux dont tu n'as pas ouvert la fiche, rangés par jour.
+• L'essai gratuit de l'abonnement à l'année passe de 3 à 7 jours.
 • Le scan lit chaque code deux fois : moins de « produit inconnu » par erreur.
 
 En gratuit, tu as 3 produits vérifiés pour toi la première semaine, puis 1 par semaine.
@@ -147,7 +148,7 @@ Produit introuvable ? Envoie ses photos : une fois vérifié, il entre dans le c
 GRATUIT, ET PREMIUM QUAND TU VEUX TOUT SAVOIR
 Gratuit : scan, note et ingrédients sans limite, l'alerte sur ce que tu évites, et tout ton historique. Avec 3 produits vérifiés pour toi la première semaine, puis 1 par semaine, et un premier remplaçant offert.
 Premium : tous tes produits vérifiés pour ta peau (jusqu'à 50 réponses par jour), tous les remplaçants, tes objectifs.
-L'abonnement est facultatif, au mois ou à l'année. Pour un premier abonnement, l'année commence par 3 jours d'essai gratuits. Son tarif s'affiche dans l'app avant tout achat. ${gestionAbonnement}
+L'abonnement est facultatif, au mois ou à l'année. Pour un premier abonnement, l'année commence par 7 jours d'essai gratuits. Son tarif s'affiche dans l'app avant tout achat. ${gestionAbonnement}
 Conditions d'utilisation : https://cosme-check.com/cgu
 Politique de confidentialité : https://cosme-check.com/privacy
 

@@ -9,7 +9,7 @@
  *     Un prix de repli (`priceSource === 'fallback'`) est affiché comme
  *     indicatif et l'achat est refusé : on propose de recharger.
  *   - On achète le plan dont on a affiché le prix, sans repli silencieux.
- *   - L'essai (3 jours sur l'annuel, 24/12/2026) n'est promis que si le magasin
+ *   - L'essai (7 jours sur l'annuel, 01/01/2027) n'est promis que si le magasin
  *     l'accorde à CETTE personne. Sa durée et le prix qui suit sont lus, jamais
  *     écrits.
  *   - Un échec du magasin dit quoi vérifier et propose « Réessayer » sur place :

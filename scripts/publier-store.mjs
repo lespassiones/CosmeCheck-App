@@ -34,9 +34,10 @@ const CODE_ANDROID = EXPO.android.versionCode
 /** 500 caracteres au plus. */
 const NOTES_PLAY = `Cosme Check redevient gratuit pour commencer : plus d'abonnement obligatoire.
 • Nouveau : vois si un produit a de quoi tenir sa promesse, et par quoi le remplacer. Le premier remplaçant est offert.
-• Ton historique garde tous tes scans, rangés par jour.
+• Ton historique garde tous tes scans.
 • En gratuit : 3 produits vérifiés pour toi la première semaine, puis 1 par semaine.
 • Déjà un compte ? Tout reste ouvert. 2 réponses offertes, puis 1 par semaine au lieu de 5.
+• À l'année : 7 jours d'essai au lieu de 3.
 • Déjà Premium ? Rien ne change.`
 
 /**
@@ -49,7 +50,7 @@ const NOTES_ACHAT = `IN-APP PURCHASE
 Two auto-renewable subscriptions, Premium Yearly and Premium Monthly, both OPTIONAL.
 CHANGED IN THIS VERSION: a subscription is no longer required. A new user scans one product, answers questions about their skin, sees one better product for free, then the Premium offer. "Plus tard" (Later) is always visible and leads to a free account.
 Free, no limit: scans, ratings, ingredients, alerts, history. Also free: 3 skin checks in week one, then 1 per week, and 1 replacement. Premium: all products (up to 50 AI answers per day), all replacements, routine goals.
-Yearly starts with a 3-day free trial (StoreKit introductory offer) for new subscribers. The offer shows the price charged next, the first payment date, how to cancel, Restore Purchases and sign in. No trial on Monthly. Subscribing before creating an account works: it is linked right after.
+Yearly starts with a 7-day free trial (StoreKit introductory offer) for new subscribers. The offer shows the price charged next, the first payment date, how to cancel, Restore Purchases and sign in. No trial on Monthly. Subscribing before creating an account works: it is linked right after.
 Demo account: tap "Se connecter" on the first screen. To see the offer, go through the onboarding signed out.
 Each plan shows its title, length and StoreKit price, Terms of Use (https://cosme-check.com/cgu) and Privacy Policy (https://cosme-check.com/privacy).
 `

@@ -220,7 +220,10 @@ export function applyTrialEligibility<T extends PackageLike>(
 }
 
 /**
- * Durée de l'essai gratuit, telle que le magasin l'annonce (« 3 jours »).
+ * Durée de l'essai gratuit, telle que le magasin l'annonce (« 7 jours »).
+ *
+ * Une semaine s'écrit en jours : pour le même essai, Google annonce « 7 jours »
+ * et Apple « 1 semaine ». La même offre se lit pareil sur les deux téléphones.
  *
  * ⚠️ Ne jamais écrire cette durée en dur : `introPrice` vaut `null` quand la
  * personne n'y a **pas droit** (ancien abonné, essai déjà consommé). Promettre
@@ -237,9 +240,10 @@ export function trialLabel(pkg: PackageLike | null | undefined): string | null {
   const n = intro.periodNumberOfUnits
   if (!Number.isFinite(n) || n <= 0) return null
 
+  const days = trialDays(pkg)
+  if (days !== null) return `${days} ${days > 1 ? 'jours' : 'jour'}`
+
   const unite = {
-    DAY: n > 1 ? 'jours' : 'jour',
-    WEEK: n > 1 ? 'semaines' : 'semaine',
     MONTH: 'mois',
     YEAR: n > 1 ? 'ans' : 'an',
   }[intro.periodUnit?.toUpperCase() ?? '']
@@ -327,13 +331,13 @@ export function dayLabel(d: Date): string {
 
 /** Tout ce que le paywall dit de l'essai du plan, ou `null` s'il n'y en a pas. */
 export interface TrialOffer {
-  /** Durée lue dans le magasin : « 3 jours ». */
+  /** Durée lue dans le magasin : « 7 jours ». */
   duration: string
-  /** « 3 jours gratuits », « 1 semaine gratuite ». */
+  /** « 7 jours gratuits », « 1 mois gratuit ». */
   free: string
-  /** « Commencer mes 3 jours gratuits ». */
+  /** « Commencer mes 7 jours gratuits ». */
   cta: string
-  /** « 3 jours gratuits, puis 59,99 € par an ». */
+  /** « 7 jours gratuits, puis 29,99 € par an ». */
   then: string
   /** Montant prélevé à la fin de l'essai, tel que le magasin l'écrit. */
   price: string
@@ -360,9 +364,8 @@ export function trialOffer(
   const price = planPriceLabel(pkg)
   if (!duration || !price) return null
   const one = duration.startsWith('1 ')
-  const gratuit = /semaine/.test(duration) ? 'gratuite' : 'gratuit'
-  const free = `${duration} ${gratuit}${one ? '' : 's'}`
-  const poss = !one ? 'mes' : /semaine/.test(duration) ? 'ma' : 'mon'
+  const free = `${duration} ${one ? 'gratuit' : 'gratuits'}`
+  const poss = one ? 'mon' : 'mes'
   const days = trialDays(pkg)
   const reminderDays = days === null ? null : trialReminderDays(days)
   return {
