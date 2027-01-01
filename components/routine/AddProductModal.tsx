@@ -1,325 +1,206 @@
 /**
- * AddProductModal — feuille modale « Ajouter un produit à ma routine ».
+ * « Ajouter à ma routine » : ses produits déjà vérifiés, un toucher pour chacun, et au
+ * dessus de quoi en vérifier un nouveau (01/01/2027 : la liste est là tout de suite, avant
+ * il fallait d'abord choisir entre scanner et chercher dans l'historique).
  *
- * Port mobile de AddProductButton + AddProductChoiceModal (web). Deux modes :
- *   - 'choice' : deux options (analyser un nouveau produit / choisir dans
- *     l'historique).
- *   - 'history' : liste recherchable des analyses NON déjà présentes dans la
- *     routine ; tap → onSelectFromHistory(analysisId) (la mère ajoute via
- *     useRoutine().addToRoutine).
- *
- * Le mode « nouveau produit » ferme la modale et appelle onOpenScanner() (la
- * mère navigue vers l'onglet Scan). Le flux d'ajout-après-scan côté web
- * (sessionStorage) n'a pas d'équivalent tant que le scan n'est pas câblé :
- * dégradation propre, l'utilisateur ajoute depuis l'historique après analyse.
+ * La fenêtre reste ouverte : elle ajoute toute sa salle de bain d'une traite, et chaque
+ * produit ajouté garde sa coche verte.
  */
-
-import { memo, useMemo, useState } from 'react'
-import {
-  ActivityIndicator,
-  FlatList,
-  Modal,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native'
+import { type FC, useEffect, useMemo, useState } from 'react'
+import { ActivityIndicator, FlatList, Modal, StyleSheet, Text, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useQuery } from '@tanstack/react-query'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
-import { colors } from '@/constants/colors'
-import { spacing, radius } from '@/constants/spacing'
-import { fontFamilies } from '@/constants/typography'
-import { db } from '@/lib/supabase/client'
-import { useAuth } from '@/hooks/useAuth'
-import { parseAnalyseResponse } from '@/lib/analysis/types'
-import { RoutineMiniDonut } from '@/components/routine/RoutineMiniDonut'
-import type { BlobCounts } from '@/components/design/IngredientBlob'
-import { SearchBar } from '@/components/shared/SearchBar'
+import { ProductLine } from '@/components/design/ProductLine'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
-import { displayTitle } from '@/lib/analysis/displayTitle'
+import { SearchBar } from '@/components/shared/SearchBar'
+import { colors } from '@/constants/colors'
+import { radius, spacing } from '@/constants/spacing'
+import { fontFamilies, typography } from '@/constants/typography'
+import { useAuth } from '@/hooks/useAuth'
+import { useMyScores } from '@/hooks/useMyScores'
+import { useRoutine } from '@/hooks/useRoutine'
+import { normalizeToken } from '@/lib/analysis/alternativesFilter'
+import { loadAnalyses } from '@/lib/history/loadAnalyses'
 import { runAfterModalClose } from '@/lib/navigation/afterModalClose'
+import { addableProducts } from '@/lib/routine/addable'
 
-interface AnalysisRow {
-  id: string
-  name: string | null
-  product_label: string | null
-  category: string | null
-  score: number | null
-  result_json: unknown
-  created_at: string
-}
-
-function countsFor(row: AnalysisRow): BlobCounts | null {
-  // Proportions d'ingrédients par couleur (donut) — jamais de note chiffrée.
-  const c = parseAnalyseResponse(row.result_json)?.counts
-  return c ? { vert: c.vert, jaune: c.jaune, orange: c.orange, rouge: c.rouge } : null
-}
-
-function titleFor(row: AnalysisRow): string {
-  return displayTitle(row, 'Analyse')
-}
+/** À partir de là, on ne voit plus tout d'un coup d'œil : chercher sert. */
+const MANY = 8
 
 interface Props {
   visible: boolean
   onClose: () => void
   onOpenScanner: () => void
-  /** Appelée avec l'id d'analyse choisi. */
-  onSelectFromHistory: (analysisId: string) => void
-  /** True si l'analyse est déjà dans la routine (pour exclure les doublons). */
-  isInRoutine: (analysisId: string) => boolean
 }
 
-export const AddProductModal = memo(function AddProductModal({
-  visible,
-  onClose,
-  onOpenScanner,
-  onSelectFromHistory,
-  isInRoutine,
-}: Props) {
+export const AddProductModal: FC<Props> = ({ visible, onClose, onOpenScanner }) => {
   const insets = useSafeAreaInsets()
   const { user } = useAuth()
   const userId = user?.id ?? null
-  const [mode, setMode] = useState<'choice' | 'history'>('choice')
+  const { items: routine, addToRoutine } = useRoutine()
+  const scores = useMyScores()
   const [search, setSearch] = useState('')
-  const [addingId, setAddingId] = useState<string | null>(null)
+  const [adding, setAdding] = useState<string | null>(null)
+  const [added, setAdded] = useState<ReadonlySet<string>>(new Set())
 
-  const { data: rows = [], isLoading } = useQuery<AnalysisRow[]>({
-    queryKey: ['routine-eligible-analyses', userId],
-    enabled: Boolean(userId) && visible && mode === 'history',
-    staleTime: 60 * 1000,
-    queryFn: async () => {
-      if (!userId) return []
-      const { data, error } = await db()
-        .from('analyses')
-        .select('id,name,product_label,category,score,result_json,created_at')
-        .eq('user_id', userId)
-        .order('created_at', { ascending: false })
-        .limit(50)
-      if (error) throw error
-      return (data as AnalysisRow[] | null) ?? []
-    },
-  })
-
-  const eligible = useMemo(() => {
-    const q = search.trim().toLowerCase()
-    return rows
-      .filter((r) => !isInRoutine(r.id))
-      .filter((r) => (q ? titleFor(r).toLowerCase().includes(q) : true))
-  }, [rows, search, isInRoutine])
-
-  const close = () => {
-    setMode('choice')
+  useEffect(() => {
+    if (visible) return
     setSearch('')
-    setAddingId(null)
-    onClose()
-  }
+    setAdded(new Set())
+  }, [visible])
 
-  const handleSelect = (id: string) => {
-    setAddingId(id)
-    onSelectFromHistory(id)
-    // La mère ferme la modale après la mutation ; on remet l'état au cas où.
-    setTimeout(() => setAddingId(null), 1200)
-  }
+  // La liste de l'historique, telle quelle : déjà lue la plupart du temps.
+  const { data, isLoading } = useQuery({
+    queryKey: ['history', userId],
+    enabled: visible && userId !== null,
+    queryFn: () => loadAnalyses(userId as string),
+  })
+  const products = useMemo(() => addableProducts(data ?? [], routine, added), [data, routine, added])
+  const shown = useMemo(() => {
+    const words = normalizeToken(search).split(' ').filter(Boolean)
+    if (words.length === 0) return products
+    return products.filter((p) => {
+      const name = normalizeToken(`${p.brand ?? ''} ${p.title}`)
+      return words.every((w) => name.includes(w))
+    })
+  }, [products, search])
 
-  const renderItem = ({ item }: { item: AnalysisRow }) => (
-    <Pressable
-      style={styles.histItem}
-      onPress={() => handleSelect(item.id)}
-      haptic="primary"
-      disabled={addingId !== null}
-    >
-      <View style={styles.histMain}>
-        <Text style={styles.histTitle} numberOfLines={1}>
-          {titleFor(item)}
-        </Text>
-      </View>
-      <RoutineMiniDonut counts={countsFor(item)} size={30} />
-      {addingId === item.id ? (
-        <ActivityIndicator size="small" color={colors.rose} />
-      ) : (
-        <Ionicons name="add-circle" size={22} color={colors.rose} />
-      )}
-    </Pressable>
-  )
+  const add = async (id: string) => {
+    setAdding(id)
+    try {
+      await addToRoutine(id, 'daily')
+      setAdded((known) => new Set(known).add(id))
+    } catch {
+      // `useRoutine` l'a dit à l'écran : la ligne redevient libre.
+    } finally {
+      setAdding(null)
+    }
+  }
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={close}>
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.backdrop}>
-        <Pressable style={styles.backdropPress} onPress={close} haptic="none" pressScale={false} />
-        <View style={[styles.sheet, { paddingBottom: insets.bottom + spacing.lg }]}>
-          <View style={styles.handle} />
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={onClose}
+          haptic="none"
+          pressScale={false}
+          accessibilityLabel="Fermer"
+        />
+        <View style={[styles.sheet, { paddingBottom: insets.bottom + spacing.md }]}>
           <View style={styles.header}>
-            {mode === 'history' ? (
-              <Pressable
-                onPress={() => setMode('choice')}
-                hitSlop={8}
-                style={styles.backBtn}
-                accessibilityRole="button"
-                accessibilityLabel="Retour"
-              >
-                <Ionicons name="chevron-back" size={20} color={colors.inkMuted} />
-              </Pressable>
-            ) : (
-              <View style={styles.backBtn} />
-            )}
-            <Text style={styles.title}>Ajouter à ma routine</Text>
-            <Pressable onPress={close} hitSlop={8} style={styles.backBtn}>
-              <Ionicons name="close" size={20} color={colors.inkMuted} />
+            <Text style={styles.title} accessibilityRole="header">
+              Ajouter à ma routine
+            </Text>
+            <Pressable onPress={onClose} style={styles.close} accessibilityRole="button" accessibilityLabel="Fermer">
+              <Ionicons name="close" size={24} color={colors.ink} />
             </Pressable>
           </View>
 
-          {mode === 'choice' ? (
-            <View style={styles.choices}>
-              <Pressable
-                style={({ pressed }) => [styles.choiceCard, pressed && styles.choicePressed]}
-                onPress={() => {
-                  close()
-                  runAfterModalClose(onOpenScanner)
-                }}
-              >
-                <View style={styles.choiceIcon}>
-                  <Ionicons name="camera-outline" size={24} color={colors.rose} />
-                </View>
-                <View style={styles.choiceText}>
-                  <Text style={styles.choiceTitle}>Analyser un nouveau produit</Text>
-                  <Text style={styles.choiceDesc}>
-                    Scanne ou colle une composition à analyser.
-                  </Text>
-                </View>
-                <Ionicons name="chevron-forward" size={18} color={colors.inkLight} />
-              </Pressable>
+          <Pressable
+            style={styles.scan}
+            onPress={() => {
+              onClose()
+              runAfterModalClose(onOpenScanner)
+            }}
+            accessibilityRole="button"
+          >
+            <Ionicons name="camera-outline" size={24} color={colors.rose} />
+            <Text style={styles.scanText}>Vérifier un nouveau produit</Text>
+            <Ionicons name="chevron-forward" size={18} color={colors.inkLight} />
+          </Pressable>
 
-              <View style={styles.choiceDivider} />
-
-              <Pressable
-                style={({ pressed }) => [styles.choiceCard, pressed && styles.choicePressed]}
-                onPress={() => setMode('history')}
-              >
-                <View style={styles.choiceIcon}>
-                  <Ionicons name="time-outline" size={24} color={colors.accent} />
-                </View>
-                <View style={styles.choiceText}>
-                  <Text style={styles.choiceTitle}>Choisir dans mon historique</Text>
-                  <Text style={styles.choiceDesc}>
-                    Ajoute une analyse déjà réalisée, sans la refaire.
-                  </Text>
-                </View>
-                <Ionicons name="chevron-forward" size={18} color={colors.inkLight} />
-              </Pressable>
+          {isLoading ? (
+            <View style={styles.waiting}>
+              <ActivityIndicator color={colors.rose} />
             </View>
+          ) : products.length === 0 ? (
+            <Text style={styles.none}>
+              {(data?.length ?? 0) > 0 ? 'Tous tes produits vérifiés y sont déjà.' : 'Tes produits vérifiés apparaîtront ici.'}
+            </Text>
           ) : (
-            <View style={styles.historyWrap}>
-              <View style={styles.searchWrap}>
-                <SearchBar
-                  value={search}
-                  onChangeText={setSearch}
-                  placeholder="Rechercher une analyse…"
-                />
-              </View>
-              {isLoading ? (
-                <View style={styles.center}>
-                  <ActivityIndicator color={colors.rose} />
-                </View>
-              ) : eligible.length === 0 ? (
-                <View style={styles.center}>
-                  <Ionicons name="albums-outline" size={36} color={colors.inkLight} />
-                  <Text style={styles.emptyText}>
-                    {search.trim()
-                      ? 'Aucune analyse ne correspond.'
-                      : 'Aucune analyse disponible à ajouter.'}
-                  </Text>
-                </View>
+            <>
+              {products.length > MANY ? (
+                <SearchBar value={search} onChangeText={setSearch} placeholder="Chercher un de mes produits" style={styles.search} />
               ) : (
-                <FlatList
-                  data={eligible}
-                  keyExtractor={(item) => item.id}
-                  renderItem={renderItem}
-                  ItemSeparatorComponent={() => <View style={styles.sep} />}
-                  contentContainerStyle={styles.histList}
-                  keyboardShouldPersistTaps="handled"
-                  showsVerticalScrollIndicator={false}
-                />
+                <Text style={styles.label}>Déjà vérifiés</Text>
               )}
-            </View>
+              <FlatList
+                style={styles.list}
+                data={shown}
+                keyExtractor={(p) => p.id}
+                extraData={adding}
+                renderItem={({ item, index }) => {
+                  const done = added.has(item.id)
+                  return (
+                    <ProductLine
+                      brand={item.brand}
+                      name={item.title}
+                      imageUrl={item.imageUrl}
+                      rating={item.score}
+                      score={scores.get(item.code ?? item.id) ?? null}
+                      band={item.band}
+                      busy={adding === item.id}
+                      disabled={done || adding !== null}
+                      divided={index > 0}
+                      does={done ? 'Ajouté' : 'Ajouter'}
+                      end={
+                        <Ionicons
+                          name={done ? 'checkmark-circle' : 'add-circle-outline'}
+                          size={28}
+                          color={done ? colors.success : colors.rose}
+                        />
+                      }
+                      onPress={() => void add(item.id)}
+                    />
+                  )
+                }}
+                ListEmptyComponent={<Text style={styles.none}>Aucun de tes produits ne porte ce nom.</Text>}
+                keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator={false}
+              />
+            </>
           )}
         </View>
       </View>
     </Modal>
   )
-})
+}
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(15,23,42,0.45)' },
-  backdropPress: { ...StyleSheet.absoluteFillObject },
+  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.scrim },
   sheet: {
+    maxHeight: '84%',
     backgroundColor: colors.surface,
     borderTopLeftRadius: radius.card,
     borderTopRightRadius: radius.card,
-    maxHeight: '82%',
-    paddingTop: spacing.sm,
-  },
-  handle: {
-    alignSelf: 'center',
-    width: 40,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: colors.gray300,
-    marginBottom: spacing.sm,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.md,
+    paddingLeft: spacing.base,
+    paddingRight: spacing.xs,
+    paddingTop: spacing.md,
+  },
+  title: { ...typography.cardTitle, color: colors.ink, flexShrink: 1 },
+  close: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+  scan: {
+    minHeight: 60,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    marginHorizontal: spacing.base,
     borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    borderBottomColor: colors.borderMuted,
   },
-  backBtn: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
-  title: { fontFamily: fontFamilies.bold, fontSize: 16, color: colors.ink },
-  // Choix en simples lignes (plus de carte grise ni de pastille derrière les
-  // icônes), séparées par un filet.
-  choices: { paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
-  choiceCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingVertical: spacing.base,
-  },
-  choicePressed: { opacity: 0.6 },
-  choiceDivider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.gray300 },
-  choiceIcon: {
-    width: 28,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  choiceText: { flex: 1 },
-  choiceTitle: { fontFamily: fontFamilies.semiBold, fontSize: 15, color: colors.ink },
-  choiceDesc: {
-    fontFamily: fontFamilies.regular,
-    fontSize: 12,
-    lineHeight: 16,
-    color: colors.inkMuted,
-    marginTop: 2,
-  },
-  historyWrap: { paddingTop: spacing.md, minHeight: 280 },
-  searchWrap: { paddingHorizontal: spacing.lg, paddingBottom: spacing.sm },
-  histList: { paddingHorizontal: spacing.lg, paddingBottom: spacing.md },
-  histItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingVertical: spacing.sm,
-  },
-  histMain: { flex: 1 },
-  histTitle: { fontFamily: fontFamilies.semiBold, fontSize: 14, color: colors.ink },
-  sep: { height: 1, backgroundColor: colors.border },
-  center: { alignItems: 'center', justifyContent: 'center', paddingVertical: spacing['3xl'], gap: spacing.sm },
-  emptyText: {
-    fontFamily: fontFamilies.regular,
-    fontSize: 13,
-    color: colors.inkMuted,
-    textAlign: 'center',
-  },
+  scanText: { flex: 1, fontFamily: fontFamilies.semiBold, fontSize: 16, lineHeight: 21, color: colors.ink },
+  label: { ...typography.xsMedium, color: colors.inkMuted, marginTop: spacing.base, marginHorizontal: spacing.base },
+  search: { marginTop: spacing.base, marginHorizontal: spacing.base },
+  // Elle se plie à la hauteur de la fenêtre : la dernière ligne reste atteignable.
+  list: { flexGrow: 0, flexShrink: 1 },
+  waiting: { paddingVertical: spacing['3xl'], alignItems: 'center' },
+  none: { ...typography.small, color: colors.inkMuted, padding: spacing.base },
 })

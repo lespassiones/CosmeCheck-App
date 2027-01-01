@@ -1,5 +1,5 @@
 /**
- * AdvisorFAB : bouton du Beauty Advisor, avec la mascotte Perle à l'intérieur.
+ * AdvisorFAB : le bouton de Perle, avec son visage à l'intérieur.
  *
  * Bouton flottant en bas à droite, au-dessus de la barre d'onglets (le Scan
  * garde le centre de la barre). Cercle blanc, filet rose, Perle posée dedans.
@@ -14,6 +14,7 @@ import { Image } from 'expo-image'
 import * as Haptics from 'expo-haptics'
 
 import { colors } from '@/constants/colors'
+import { floating } from '@/constants/shadows'
 
 const PERLE = require('../../assets/images/onboarding/perle-avatar.webp')
 
@@ -62,7 +63,7 @@ export const AdvisorFAB: FC<Props> = ({ onPress, size = 56 }) => {
 const styles = StyleSheet.create({
   shadow: {
     backgroundColor: colors.surface,
-    boxShadow: '0px 6px 16px rgba(0, 0, 0, 0.18)',
+    ...floating,
   },
   circle: {
     borderWidth: 2,

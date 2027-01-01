@@ -53,6 +53,8 @@ import {
   lookupProductByEan,
   searchProducts,
 } from '@/lib/onboarding/productLookup'
+import { FilledPhoto } from '@/components/design/FilledPhoto'
+import { PaperGrain } from '@/components/design/PaperGrain'
 import {
   Eyebrow,
   FLOW_MAX_WIDTH,
@@ -290,7 +292,7 @@ const ProductRow: FC<{ p: ScannedProduct; onPress: () => void }> = ({ p, onPress
   >
     <View style={styles.rowThumb}>
       {p.imageUrl ? (
-        <Image source={{ uri: p.imageUrl }} style={styles.rowImg} contentFit="contain" cachePolicy="memory-disk" />
+        <FilledPhoto uri={p.imageUrl} />
       ) : (
         <Ionicons name="flask-outline" size={22} color={colors.inkLight} />
       )}
@@ -355,6 +357,7 @@ const PickerSheet: FC<{
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <SafeAreaView style={styles.sheetSafe} edges={['top', 'bottom']}>
+        <PaperGrain />
         <View style={styles.sheetHead}>
           <Text style={styles.sheetTitle}>{startWithPopular && showPopular ? 'Lequel as-tu déjà eu chez toi ?' : 'Chercher un produit'}</Text>
           <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel="Fermer" style={styles.sheetClose}>
@@ -614,7 +617,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     overflow: 'hidden',
   },
-  rowImg: { width: 50, height: 50 },
   rowBrand: { fontFamily: fontFamilies.regular, fontSize: 13, color: colors.inkMuted },
   rowName: { fontFamily: fontFamilies.semiBold, fontSize: 15.5, lineHeight: 20, color: colors.ink },
 })

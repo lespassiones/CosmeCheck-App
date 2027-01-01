@@ -53,6 +53,29 @@ export function pickTodaysItems(
   return out
 }
 
+/**
+ * Une idée reçue d'abord : trois réponses courtes, un seul toucher. Le reste garde son
+ * ordre. Il y en a quatre par jour dans les questions embarquées.
+ */
+export function mythFirst(items: readonly DailyPickItem[]): DailyPickItem[] {
+  const at = items.findIndex((i) => i.kind === 'myth')
+  return at <= 0 ? [...items] : [items[at], ...items.slice(0, at), ...items.slice(at + 1)]
+}
+
+/** « Nuancé » est un mot d'école : on le dit comme on parle. */
+const PLAIN = 'Ça dépend'
+export const answerLabel = (option: string): string => (option === 'Nuancé' ? PLAIN : option)
+export const revealText = (reveal: string): string => reveal.replace(/^Nuancé(?=[.,: ])/, PLAIN)
+
+/** Le mot de la fin, et la couleur de son résultat. */
+export function quizResult(good: number, total: number): { tone: 'vert' | 'jaune' | 'rouge'; words: string } {
+  const part = total > 0 ? good / total : 0
+  if (part === 1) return { tone: 'vert', words: 'Sans-faute, bravo !' }
+  if (part >= 0.8) return { tone: 'vert', words: 'Excellent score !' }
+  if (part >= 0.5) return { tone: 'jaune', words: 'Pas mal, continue comme ça.' }
+  return { tone: 'rouge', words: 'Tu feras mieux la prochaine fois.' }
+}
+
 /** Clé ISO (YYYY-MM-DD) UTC, utilisée pour le storage local du progrès. */
 export function todayKey(): string {
   return new Date().toISOString().slice(0, 10)

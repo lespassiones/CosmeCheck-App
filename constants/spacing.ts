@@ -1,6 +1,8 @@
 /**
- * Espacement (grille 4px) et rayons de bordure du design system CosmeCheck.
- * Référencés par docs/DESIGN_SYSTEM.md.
+ * Espaces (grille de 4) et arrondis de CosmeCheck (`docs/DESIGN_SYSTEM.md`).
+ *
+ * `base` sur les côtés, `block` entre deux blocs, `md` entre deux lignes. Une carte
+ * s'arrondit à `card`, une photo ou un champ à `lg`, un bouton est une pilule (`full`).
  */
 
 export const spacing = {
@@ -10,6 +12,8 @@ export const spacing = {
   base: 16,
   lg: 20,
   xl: 24,
+  /** Entre deux blocs d'une page : un bloc, une idée, de l'air. */
+  block: 28,
   '2xl': 32,
   '3xl': 48,
   '4xl': 64,

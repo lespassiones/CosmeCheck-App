@@ -27,6 +27,7 @@ import { ROUTES } from '@/constants/routes'
 import { SignInForm } from '@/components/auth/SignInForm'
 import { resetPreOnboarding } from '@/lib/storage/preOnboarding'
 import { ProviderButtons } from '@/components/auth/AuthProviders'
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { FLOW_MAX_WIDTH } from '@/components/onboarding/flow/ui'
 
 /**
@@ -53,6 +54,7 @@ const SignInScreen: FC = () => {
   )
   return (
   <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+    <PaperGrain />
     <View style={[styles.flex, keyboardHeight > 0 && { paddingBottom: keyboardPadding(keyboardHeight, insets.bottom, true) }]}>
       <ScrollView
         ref={scrollRef}

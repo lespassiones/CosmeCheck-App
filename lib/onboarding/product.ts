@@ -5,6 +5,7 @@
  * Sert à poser les bonnes questions (`lib/onboarding/steps.ts`) et à dire « tes
  * cheveux » plutôt que « ta peau » pour un shampooing.
  */
+import { saysReactive } from '@/lib/analysis/refusedWords'
 import { readInciList } from '@/lib/inci/list'
 import type { SkinTestAnswer } from '@/lib/onboarding/content'
 import type { OnboardingDraft, ScannedProduct } from '@/lib/onboarding/draft'
@@ -49,15 +50,28 @@ export function asksPromise(p: Pick<ScannedProduct, 'name' | 'category' | 'ingre
  * visage pour une crème de jour, aucune pour un shampooing.
  */
 export function skinFor(
-  draft: Pick<OnboardingDraft, 'skinTest' | 'skinSensitive' | 'bodySkin'>,
+  draft: Pick<OnboardingDraft, 'skinTest' | 'skinSensitive' | 'skinOther' | 'bodySkin'>,
   part: SkinPart,
 ): { skin: SkinTestAnswer | null; sensitive: boolean } {
   if (part === 'cheveux') return { skin: null, sensitive: false }
   if (part === 'visage' || !draft.bodySkin) {
-    return { skin: draft.skinTest ?? null, sensitive: Boolean(draft.skinSensitive) }
+    return { skin: draft.skinTest ?? null, sensitive: Boolean(draft.skinSensitive) || saysReactive(draft.skinOther) }
   }
   return { skin: draft.bodySkin === 'tres_seche' ? 'seche' : draft.bodySkin, sensitive: false }
 }
+
+/**
+ * Un produit pour le corps, et sa peau n'y est pas la même que sur son visage : « ta peau
+ * sèche » ne dirait pas laquelle, à qui a aussi « ta peau mixte ».
+ */
+export const isOtherSkin = (draft: Pick<OnboardingDraft, 'skinTest' | 'bodySkin'>, part: SkinPart): boolean =>
+  part === 'corps' &&
+  Boolean(draft.bodySkin && draft.skinTest) &&
+  draft.skinTest !== 'inconnu' &&
+  draft.bodySkin !== draft.skinTest
+
+/** « ta peau sèche », ou « la peau sèche de ton corps » (`isOtherSkin`). */
+export const skinNamed = (word: string, other: boolean): string => (other ? `la peau ${word} de ton corps` : `ta peau ${word}`)
 
 /** « ta peau » ou « tes cheveux », selon le produit. */
 export const yours = (part: SkinPart): string => (part === 'cheveux' ? 'tes cheveux' : 'ta peau')

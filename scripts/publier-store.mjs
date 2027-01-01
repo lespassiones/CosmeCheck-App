@@ -32,11 +32,13 @@ const BUILD_IOS = EXPO.ios.buildNumber
 const CODE_ANDROID = EXPO.android.versionCode
 
 /** 500 caracteres au plus. */
-const NOTES_PLAY = `Par quoi le remplacer ? La réponse est maintenant sur la fiche du produit.
-• Il est mal noté ou ne te va pas : les mieux notés du même rayon sont en haut de sa fiche.
-• Il te va : garde-le. D'autres qui te vont aussi t'attendent en bas.
-• Toujours le même usage, sans ce que tu évites. Un solaire se remplace par un solaire.
-• Une alternative est offerte en entier, une fois par compte. Les autres s'ouvrent avec Premium.`
+const NOTES_PLAY = `Une appli plus claire : chaque écran va droit au but.
+• « Pour toi » : des produits trouvés pour tes objectifs, comparés côte à côte.
+• « Tes remplacements » : ton produit à gauche, celui qui te va mieux à droite.
+• Ton score expliqué : ce qui le fait monter, ce qui le fait baisser.
+• « Autre » dans les questions : écris avec tes mots, on en tient compte.
+• Ta routine et ton historique, plus simples à lire.
+Le scan et les notes restent gratuits. Premium ouvre tous les produits trouvés.`
 
 /**
  * Section « IN-APP PURCHASE » des notes au verificateur, remplacee a chaque envoi
@@ -46,11 +48,11 @@ const NOTES_PLAY = `Par quoi le remplacer ? La réponse est maintenant sur la fi
  */
 const NOTES_ACHAT = `IN-APP PURCHASE
 Two auto-renewable subscriptions, Premium Yearly and Premium Monthly, both OPTIONAL.
-CHANGED IN THIS VERSION: product pages list better-rated alternatives. One per account opens for free; others keep a readable score, photo and name blurred until Premium.
-New users scan a product, answer questions, then see the offer. "Plus tard" (Later) is always visible and leads to a free account.
-Free, no limit: scans, ratings, ingredients, alerts, history. Also free: 3 skin checks in week one, then 1 per week. Premium: all products (up to 50 AI answers a day), all replacements, routine goals.
-Yearly has a 7-day free trial (StoreKit introductory offer) for new subscribers. The offer shows the next price, first payment date, how to cancel, Restore Purchases and sign in. No trial on Monthly. Purchases before sign-up are linked right after.
-Demo account: tap "Se connecter" on the first screen. To see the offer, go through the onboarding signed out.
+NEW IN THIS VERSION: simpler design, "Tes remplacements" (Home or Ma routine, "Voir par quoi les remplacer") and "Pour toi" (products for your goals, card on Home). The demo account is Premium: all is open there, once a product is checked ("Vérifier") and goals are chosen.
+Free: one replacement opens; others keep a readable score, photo and name blurred until Premium.
+Free, no limit: scans, ratings, ingredients, alerts, history. Also free: a few AI skin checks, number shown in the app. Premium: up to 50 AI answers a day, all products found.
+TO SEE THE OFFER: Profil > "Se déconnecter", then follow the first screens without signing in. "Plus tard" (Later) is always visible.
+Yearly has a 7-day free trial (StoreKit introductory offer) for new subscribers; none on Monthly. The offer shows price, first payment date, how to cancel, Restore Purchases.
 Each plan shows its title, length and StoreKit price, Terms of Use (https://cosme-check.com/cgu) and Privacy Policy (https://cosme-check.com/privacy).
 `
 

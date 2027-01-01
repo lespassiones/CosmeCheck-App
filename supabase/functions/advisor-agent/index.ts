@@ -12,7 +12,8 @@
  * via messages rotatifs pendant l'attente).
  */
 import { corsHeaders, handleOptions, jsonResponse } from "../_shared/cors.ts";
-import { gate } from "../_shared/gate.ts";
+import { gate, noCreditsResponse } from "../_shared/gate.ts";
+import { avecReponse, type Ticket } from "../_shared/reponse.ts";
 import { serviceClient } from "../_shared/auth.ts";
 import { verifyServiceKey } from "../_shared/adminAuth.ts";
 import { type ClientIA, iaAvecRelais } from "../_shared/aiClient.ts";
@@ -26,8 +27,10 @@ import {
 } from "../advisor-chat/lib.ts";
 import { normalizeAdvisorForm } from "../advisor-chat/normalizeAdvisorForm.ts";
 import { formatRoutineContext, isAnnouncementOnly, isThinAnswer, normalizeRoutineEntries, ROUTINE_FETCH_LIMIT } from "./routineContext.ts";
-import { claudeDevant, reponsesLibres } from "./accord.ts";
+import { allergiesCitees, claudeDevant, reponsesLibres } from "./accord.ts";
+import { avecRegle } from "../_shared/textesLibres.ts";
 import { decodeEntities, productNameKey, restrictionViolation } from "./productGuard.ts";
+import { nomsRefuses } from "./refus.ts";
 
 type ChatMessage = { role: "user" | "assistant"; content: string };
 // deno-lint-ignore no-explicit-any
@@ -569,7 +572,9 @@ async function runAgent(params: {
   return { reply: finalText, products, followup, searches: toolCalls, productOffer, trace };
 }
 
-Deno.serve(async (req: Request): Promise<Response> => {
+Deno.serve(avecReponse(advisorAgent));
+
+async function advisorAgent(req: Request, ticket: Ticket): Promise<Response> {
   const pre = handleOptions(req);
   if (pre) return pre;
   if (req.method !== "POST") return jsonResponse({ error: "Méthode non autorisée." }, { status: 405 });
@@ -616,16 +621,22 @@ Deno.serve(async (req: Request): Promise<Response> => {
       : [],
   );
 
-  // Crédits : on débite 1 crédit EN AMONT (gate) → si épuisé, 429 no_credits AVANT tout travail.
-  // Seuls les scripts d'éval (clé service) passent charge:false. Un 2ᵉ crédit est débité en fin si reco.
+  // Crédits : 1 réponse RÉSERVÉE avant tout travail (épuisé → 429 no_credits), gardée quand la
+  // réponse part, rendue si Perle échoue (_shared/reponse.ts). Seuls les scripts d'éval (clé
+  // service) passent charge:false. Un 2ᵉ crédit est débité en fin si reco.
   const g = await gate(req, {
     feature: "advisor",
-    costCredits: doCharge ? 1 : 0,
+    costCredits: 0,
     rateMax: 20,
     rateLimitMessage: "Trop de messages récents. Patiente une minute.",
   });
   if (!g.ok) return g.response;
   const { user } = g;
+  if (doCharge) {
+    const prise = await ticket.prendre({ userId: user.id, feature: "advisor", dureeMaxSec: 300 });
+    if (prise.etat === "vide") return noCreditsResponse(prise.credits);
+    if (prise.etat !== "go") return jsonResponse({ error: "Agent indisponible." }, { status: 502 });
+  }
   const svc = serviceClient();
 
   // Profil + restrictions + routine (lus en parallèle). Routine : jointure
@@ -648,16 +659,19 @@ Deno.serve(async (req: Request): Promise<Response> => {
   const prefs = (prow?.preferences ?? null) as Record<string, unknown> | null;
   const skin = readSkinProfile(prefs);
   const restr = readUserRestrictions(prefs);
-  const faceLabel = skin.skinTypeFace ? SKIN_TYPE_FACE_LABEL[skin.skinTypeFace] : skin.otherSkinTypeFace;
-  const bodyLabel = skin.skinTypeBody ? SKIN_TYPE_BODY_LABEL[skin.skinTypeBody] : skin.otherSkinTypeBody;
-  const profileStr = [
-    faceLabel ? `Peau visage : ${faceLabel}` : "Peau visage : non renseigné",
+  const faceLabel = skin.skinTypeFace ? SKIN_TYPE_FACE_LABEL[skin.skinTypeFace] : "";
+  const bodyLabel = skin.skinTypeBody ? SKIN_TYPE_BODY_LABEL[skin.skinTypeBody] : "";
+  const cheveux = (prefs?.skin as { hairConcerns?: unknown } | undefined)?.hairConcerns;
+  const ecrit = reponsesLibres(prefs);
+  const profileStr = avecRegle([
+    faceLabel ? `Peau visage : ${faceLabel}` : ecrit.some((l) => l.startsWith("Peau du visage")) ? "" : "Peau visage : non renseigné",
     bodyLabel ? `Peau corps : ${bodyLabel}` : "",
     skin.concerns?.length ? `Préoccupations : ${skin.concerns.map((c) => SKIN_CONCERN_LABEL[c] ?? c).join(", ")}` : "",
-    skin.allergiesFreeform ? `Allergies : ${skin.allergiesFreeform}` : "",
-    ...reponsesLibres(prefs),
-    (skin.goals?.length || skin.otherGoals) ? `Objectifs : ${[...(skin.goals ?? []).map((gg) => GOAL_LABEL[gg] ?? gg), skin.otherGoals ?? ""].filter(Boolean).join(", ")}` : "",
-  ].filter(Boolean).join("\n");
+    Array.isArray(cheveux) && cheveux.length ? `Cheveux, cases cochées : ${cheveux.filter((c) => typeof c === "string").slice(0, 8).join(", ").replace(/_/g, " ")}` : "",
+    skin.allergiesFreeform ? `Allergies : ${allergiesCitees(skin.allergiesFreeform)}` : "",
+    ...ecrit,
+    skin.goals?.length ? `Objectifs : ${skin.goals.map((gg) => GOAL_LABEL[gg] ?? gg).join(", ")}` : "",
+  ].filter(Boolean).join("\n"));
   // ── Restrictions : COCHÉES (explicites) OU DÉDUITES par l'IA ──────────────
   // Le worker `profile-restriction-inference` déduit des restrictions PROBABLES
   // à partir du profil (peau sensible → parfum/alcool ; acné → huiles comédogènes…),
@@ -711,7 +725,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
     restrictionsStr = "Restrictions : aucune";
   }
 
-  const profileExclude = { families: enforceExcludeFamilies, ingredients: enforceExcludeIngredients };
+  // Ses refus écrits avec ses mots s'ajoutent toujours : cochées ou déduites ne les remplacent pas.
+  const profileExclude = { families: enforceExcludeFamilies, ingredients: [...enforceExcludeIngredients, ...nomsRefuses(prefs)] };
 
   const system = buildSystemPrompt({ profile: profileStr + inferredStr, restrictions: restrictionsStr, routine: routineStr });
 
@@ -727,9 +742,13 @@ Deno.serve(async (req: Request): Promise<Response> => {
   // Débit du 2ᵉ crédit (reco) + assemblage du payload final. Logique IDENTIQUE à
   // l'ancienne, factorisée pour être partagée par les modes bloquant et streaming.
   const finalize = async (out: AgentOutput) => {
-    // Crédit : 1 déjà débité en amont par le gate. Si l'agent a proposé des produits (reco),
-    // on débite un 2ᵉ crédit (best-effort : s'il n'en reste plus, on ne bloque pas la réponse).
-    let creditsCharged = doCharge ? 1 : 0;
+    // Rien à lire ni à voir (« Je n'ai pas bien saisi ») : la réponse réservée est rendue.
+    const vide = !out.reply && !out.followup && out.products.length === 0;
+    if (vide) await ticket.rendre();
+    else await ticket.garder();
+    // Si l'agent a proposé des produits (reco), on débite un 2ᵉ crédit (best-effort : s'il
+    // n'en reste plus, on ne bloque pas la réponse).
+    let creditsCharged = doCharge && !vide ? 1 : 0;
     if (doCharge && out.products.length > 0) {
       const c = await g.consumeCredit("advisor");
       if (c.ok) creditsCharged++;
@@ -754,7 +773,12 @@ Deno.serve(async (req: Request): Promise<Response> => {
   if (streamRequested) {
     const encoder = new TextEncoder();
     const sse = (obj: unknown) => encoder.encode(`data: ${JSON.stringify(obj)}\n\n`);
+    // L'appli a raccroché (réseau, ou ses 90 secondes passées) : personne ne lira la réponse.
+    let parti = false;
     const stream = new ReadableStream<Uint8Array>({
+      cancel() {
+        parti = true;
+      },
       async start(controller) {
         const safeEnqueue = (chunk: Uint8Array) => {
           try { controller.enqueue(chunk); } catch { /* client déconnecté */ }
@@ -771,9 +795,14 @@ Deno.serve(async (req: Request): Promise<Response> => {
             profileExclude,
             onStatus: (e) => safeEnqueue(sse(e)),
           });
+          if (parti) {
+            await ticket.rendre();
+            return;
+          }
           const payload = await finalize(out);
           safeEnqueue(sse({ type: "result", ...payload }));
         } catch (err) {
+          await ticket.rendre();
           safeEnqueue(sse({ type: "error", message: String((err as Error).message).slice(0, 300) }));
         } finally {
           try { controller.close(); } catch { /* déjà fermé */ }
@@ -797,4 +826,4 @@ Deno.serve(async (req: Request): Promise<Response> => {
   } catch (err) {
     return jsonResponse({ error: "Agent indisponible.", detail: String((err as Error).message).slice(0, 300) }, { status: 502 });
   }
-});
+}

@@ -45,8 +45,7 @@ export function routineOverlapSlugs(
 }
 
 /**
- * Calcule les phrases factuelles « Bon à savoir ». La copie reste exactement
- * identique à ce qui était inline dans l'écran avant refactor.
+ * Les phrases « Bon à savoir » : des faits lus dans les listes, en mots simples.
  */
 export function buildCompareBonASavoir(args: {
   a: CompareSide
@@ -60,23 +59,23 @@ export function buildCompareBonASavoir(args: {
   const bOverlap = slugs.filter((s) => b.result.items.some((i) => i.slug === s)).length
   if (aOverlap >= 3) {
     out.push(
-      `${aOverlap} ingrédients de **${a.name}** se retrouvent déjà dans d'autres produits de ta routine - exposition cumulée à surveiller.`,
+      `${aOverlap} ingrédients de **${a.name}** sont déjà dans d'autres produits de ta routine.`,
     )
   }
   if (bOverlap >= 3) {
     out.push(
-      `${bOverlap} ingrédients de **${b.name}** se retrouvent déjà dans d'autres produits de ta routine - exposition cumulée à surveiller.`,
+      `${bOverlap} ingrédients de **${b.name}** sont déjà dans d'autres produits de ta routine.`,
     )
   }
   const allergensA = a.result.euFragranceAllergens?.total ?? 0
   const allergensB = b.result.euFragranceAllergens?.total ?? 0
   if (allergensA > 0 && allergensB === 0) {
     out.push(
-      `**${a.name}** contient ${allergensA} allergène${allergensA > 1 ? 's' : ''} de parfum déclaré${allergensA > 1 ? 's' : ''} (UE) - à éviter en cas de peau réactive.`,
+      `**${a.name}** contient ${allergensA} allergène${allergensA > 1 ? 's' : ''} de parfum : à éviter sur une peau qui réagit vite.`,
     )
   } else if (allergensB > 0 && allergensA === 0) {
     out.push(
-      `**${b.name}** contient ${allergensB} allergène${allergensB > 1 ? 's' : ''} de parfum déclaré${allergensB > 1 ? 's' : ''} (UE) - à éviter en cas de peau réactive.`,
+      `**${b.name}** contient ${allergensB} allergène${allergensB > 1 ? 's' : ''} de parfum : à éviter sur une peau qui réagit vite.`,
     )
   }
   return out

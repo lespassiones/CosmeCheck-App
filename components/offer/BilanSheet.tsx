@@ -13,7 +13,7 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
 import Animated from 'react-native-reanimated'
 
 import { Slots } from '@/components/offer/OfferHero'
-import { ROSE_ON_NIGHT } from '@/components/offer/theme'
+import { ROSE_ON_NIGHT, SOFT_ON_NIGHT } from '@/components/offer/theme'
 import { fadeUp } from '@/components/onboarding/flow/motion'
 import { PrimaryButton } from '@/components/onboarding/flow/ui'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
@@ -32,17 +32,19 @@ import { canAskPermission, getPermissionStatus } from '@/lib/notifications/sched
 import { nextFreeAnswer } from '@/lib/offer/rules'
 import { bilanSlots } from '@/lib/offer/view'
 import { REMIND, bilanSheet, premiumUsedLine } from '@/lib/offer/words'
+import { unbroken } from '@/lib/utils/unbroken'
 
 export type BilanChoice = 'premium' | 'monday' | 'close'
 
 const Words: FC<{ text: string; strong?: string; sub: string; children?: ReactNode }> = ({ text, strong = '', sub, children }) => {
-  const [before, after] = strong ? text.split(strong) : [text, '']
+  const bold = unbroken(strong)
+  const [before, after] = strong ? unbroken(text).split(bold) : [text, '']
   return (
     <Animated.View entering={fadeUp(0)} style={styles.words}>
       {children}
       <Text style={styles.title} accessibilityRole="header">
         {before}
-        <Text style={styles.strong}>{strong}</Text>
+        <Text style={styles.strong}>{bold}</Text>
         {after}
       </Text>
       <Text style={styles.sub}>{sub}</Text>
@@ -152,7 +154,7 @@ const styles = StyleSheet.create({
     fontFamily: fontFamilies.regular,
     fontSize: 16,
     lineHeight: 22,
-    color: 'rgba(255,255,255,0.82)',
+    color: SOFT_ON_NIGHT,
     textAlign: 'center',
     marginTop: spacing.sm,
   },

@@ -15,6 +15,7 @@ import { useEffect, type FC } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { router, type ErrorBoundaryProps } from 'expo-router'
 
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 import { colors } from '@/constants/colors'
 import { ROUTES } from '@/constants/routes'
@@ -34,6 +35,7 @@ export const RouteErrorBoundary: FC<ErrorBoundaryProps> = ({ error, retry }) => 
 
   return (
     <View style={styles.root}>
+      <PaperGrain />
       <Text style={styles.emoji}>🤍</Text>
       <Text style={styles.title}>Cette page n&apos;a pas pu s&apos;afficher</Text>
       <Text style={styles.body}>Réessaie, ou reviens en arrière : le reste de l&apos;app fonctionne.</Text>

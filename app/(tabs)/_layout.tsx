@@ -9,8 +9,9 @@
  * ingrédients, déconnexion).
  *
  * Monte le bouton flottant Beauty Advisor (bas-droite, au-dessus de la barre), avec
- *     la mascotte Perle dedans. Masqué sur /scan. Le tap ouvre l'Advisor en
- *     cercle qui grandit depuis Perle (`AdvisorReveal`), et le retour s'y referme.
+ *     la mascotte Perle dedans. Masqué sur /scan, et sur le Profil (01/01/2027) : il y
+ *     cachait les interrupteurs et les flèches, toujours à droite. Le tap ouvre l'Advisor
+ *     en cercle qui grandit depuis Perle (`AdvisorReveal`), et le retour s'y referme.
  */
 
 import { useCallback, useEffect, type FC } from 'react'
@@ -41,8 +42,8 @@ const TabsLayout: FC = () => {
   const router = useRouter()
   const insets = useSafeAreaInsets()
   const pathname = usePathname()
-  // Masqué pendant le scan (caméra plein écran, recherche, saisie) : il ne doit pas gêner.
-  const onScan = pathname?.includes('/scan') ?? false
+  // Masqué là où il gêne : pendant le scan, et sur les réglages.
+  const hidden = /\/(scan|profil)/.test(pathname ?? '')
   // Bouton flottant calé 16 px au-dessus de la barre d'onglets.
   const fabBottom = Math.max(insets.bottom, 8) + TAB_BAR_HEIGHT + ADVISOR_FAB_GAP
 
@@ -82,7 +83,7 @@ const TabsLayout: FC = () => {
       {/* Les vagues de l'ouverture : au-dessus des onglets, sous le bouton. */}
       <AdvisorRevealOverlay reveal={reveal} />
 
-      {!onScan && (
+      {!hidden && (
         <Animated.View style={[styles.advisorBtn, { bottom: fabBottom }, reveal.fabStyle]}>
           <AdvisorFAB onPress={reveal.open} size={FAB_SIZE} />
         </Animated.View>

@@ -14,6 +14,7 @@
  * - Les crédits sont par (user_id, day) dans `user_credits`, lus via la RPC
  *   `cosme_check_get_credits`.
  */
+import type { MotEvite } from '../../supabase/functions/_shared/motsEvites'
 
 export type Json =
   | string
@@ -325,6 +326,8 @@ export interface Credits {
 export interface UserRestrictions {
   families: string[]
   ingredients: { slug: string; name: string }[]
+  /** Ce qu'elle refuse avec ses mots (`readAvoided`). Jamais écrit dans le profil. */
+  words?: readonly MotEvite[]
 }
 
 export function readRestrictions(

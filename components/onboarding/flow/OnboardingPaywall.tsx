@@ -32,11 +32,12 @@ import { StatusBar } from 'expo-status-bar'
 
 import { colors } from '@/constants/colors'
 import { fontFamilies } from '@/constants/typography'
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { CatalogProof, OfferBody } from '@/components/offer/OfferBody'
 import { OfferHero } from '@/components/offer/OfferHero'
 import { OfferPlans } from '@/components/offer/OfferPlans'
 import { PaymentClosed } from '@/components/offer/PaymentClosed'
-import { NIGHT_GRADIENT, PAYWALL_NIGHT, PREMIUM_CREAM } from '@/components/offer/theme'
+import { NIGHT_LINE, PAYWALL_NIGHT, PREMIUM_CREAM, SOFT_ON_NIGHT } from '@/components/offer/theme'
 import { TrialTimeline } from '@/components/offer/TrialTimeline'
 import { LegalModal, type LegalDoc } from '@/components/legal/LegalModal'
 import { FLOW_MAX_WIDTH, PrimaryButton } from '@/components/onboarding/flow/ui'
@@ -137,6 +138,7 @@ export const OnboardingPaywall: FC<Props> = ({ checkout, person, onLater, number
 
   return (
     <SafeAreaView style={styles.safe} edges={[]}>
+      <PaperGrain />
       {/* Une page claire ouverte par-dessus garde sa barre d'état foncée. */}
       {focused ? <StatusBar style="light" /> : null}
       {/* « Plus tard » reste fixe (Apple 3.1.1) ; l'en-tête sombre défile dessous. */}
@@ -253,9 +255,9 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 22,
-    backgroundColor: NIGHT_GRADIENT[0],
+    backgroundColor: PAYWALL_NIGHT,
   },
-  signIn: { fontFamily: fontFamilies.regular, fontSize: 14, color: 'rgba(255,255,255,0.7)', paddingVertical: 6 },
+  signIn: { fontFamily: fontFamilies.regular, fontSize: 14, color: SOFT_ON_NIGHT, paddingVertical: 6 },
   // Lisible (31/12/2026) : contraste 12:1 sur la nuit. Il était à 0,25, presque
   // invisible ; Apple 3.1.1 veut une vraie sortie, et on ne cache rien.
   later: { fontFamily: fontFamilies.semiBold, fontSize: 16, color: 'rgba(255,255,255,0.85)', paddingVertical: 6 },
@@ -266,7 +268,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     height: 1000,
-    backgroundColor: NIGHT_GRADIENT[0],
+    backgroundColor: PAYWALL_NIGHT,
   },
   // La première carte remonte : on en voit le haut sans défiler.
   body: { paddingHorizontal: 20, marginTop: -8 },
@@ -274,15 +276,15 @@ const styles = StyleSheet.create({
   reassureText: { fontFamily: fontFamilies.regular, fontSize: 13.5, color: colors.inkMuted },
   legal: {
     fontFamily: fontFamilies.regular,
-    fontSize: 11.5,
-    lineHeight: 16,
+    fontSize: 12,
+    lineHeight: 17,
     color: colors.inkMuted,
     textAlign: 'center',
     marginTop: 12,
   },
   fallback: { flexDirection: 'row', gap: 8, marginTop: 16, alignItems: 'flex-start' },
   fallbackText: { fontFamily: fontFamilies.regular, fontSize: 12.5, lineHeight: 17, color: colors.inkMuted },
-  diagnostic: { fontFamily: fontFamilies.regular, fontSize: 11, lineHeight: 15, color: colors.inkLight, marginTop: 4 },
+  diagnostic: { fontFamily: fontFamilies.regular, fontSize: 12, lineHeight: 16, color: colors.inkLight, marginTop: 4 },
   footer: {
     backgroundColor: PAYWALL_NIGHT,
     borderTopLeftRadius: 28,
@@ -299,10 +301,10 @@ const styles = StyleSheet.create({
     fontFamily: fontFamilies.regular,
     fontSize: 13,
     lineHeight: 18,
-    color: 'rgba(255,255,255,0.75)',
+    color: SOFT_ON_NIGHT,
     textAlign: 'center',
   },
   links: { textAlign: 'center', marginTop: 8, fontFamily: fontFamilies.regular, fontSize: 12.5, lineHeight: 18 },
-  link: { fontFamily: fontFamilies.regular, fontSize: 12.5, color: 'rgba(255,255,255,0.7)', textDecorationLine: 'underline' },
-  dot: { fontSize: 12.5, color: 'rgba(255,255,255,0.35)', textDecorationLine: 'none' },
+  link: { fontFamily: fontFamilies.regular, fontSize: 12.5, color: SOFT_ON_NIGHT, textDecorationLine: 'underline' },
+  dot: { fontSize: 12.5, color: NIGHT_LINE, textDecorationLine: 'none' },
 })

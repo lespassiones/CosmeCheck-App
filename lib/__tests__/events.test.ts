@@ -1,7 +1,7 @@
 /** La mesure : une liste blanche. Ce qui n'y est pas ne part pas. */
 import { readFileSync, readdirSync, statSync } from 'fs'
 import { join } from 'path'
-import { cleanEvent, EVENTS, gemForMeasure, notificationKind, PAYWALL_SOURCES, screenName } from '@/lib/analytics/events'
+import { cleanEvent, EVENTS, gemForMeasure, notificationKind, notificationMessage, PAYWALL_SOURCES, screenName } from '@/lib/analytics/events'
 
 /** Ce qu'une personne nous confie, et ce qui permettrait de le deviner. */
 const SECRET: Record<string, unknown> = {
@@ -33,6 +33,14 @@ describe('la mesure ne dit jamais rien de la personne ni de son produit', () => 
     expect(screenName(['analyse', '[id]'])).toBe('analyse/[id]')
     expect(cleanEvent('screen_viewed', { screen: 'analyse/6f1c2a7e-0000-4000-8000-000000000000' })!.properties).toEqual({ screen: '?' })
     expect(cleanEvent('screen_viewed', { screen: 'ingredient/hydroquinone' })!.properties).toEqual({ screen: '?' })
+  })
+
+  it('la notification dit de quel message elle vient, jamais son texte', () => {
+    expect(notificationMessage({ url: '/(tabs)', scenario: 'credits_unused', slot: 'midi' })).toBe('credits_unused')
+    expect(notificationMessage({ url: '/(tabs)' })).toBe('phone')
+    expect(notificationMessage(null)).toBe('phone')
+    expect(notificationMessage({ scenario: 'Ta crème a 9/20' })).toBe('other')
+    expect(cleanEvent('notification_opened', { kind: 'scan', message: 'credits_unused' })?.problems).toEqual([])
   })
 
   it('la notification donne sa sorte, pas sa cible', () => {
@@ -77,6 +85,11 @@ describe('la mesure reste comparable', () => {
       properties: { count: 4, free: false, where: 'app', ...spot },
       problems: [],
     })
+    // Par quelle marche, et la dernière quand il n'y a rien. Jamais le rayon.
+    expect(cleanEvent('alternative_shown', { count: 4, free: false, where: 'app', ...spot, via: 'next' })!.problems).toEqual([])
+    expect(cleanEvent('alternative_shown', { count: 0, free: false, where: 'app', ...spot, last: 'what' })!.problems).toEqual([])
+    expect(cleanEvent('alternative_shown', { count: 1, free: false, where: 'app', ...spot, via: 'parfum/brume' })!.properties.via).toBe('?')
+    expect(cleanEvent('product_kind_said', { other: true })!.problems).toEqual([])
     for (const event of ['lock_viewed', 'lock_tapped']) {
       expect(cleanEvent(event, { source: 'replacement', place: 'bottom', case: 'unchecked' })).toEqual({
         properties: { source: 'replacement', place: 'bottom', case: 'unchecked' },
@@ -85,6 +98,7 @@ describe('la mesure reste comparable', () => {
       // Les autres verrous n'ont ni place ni cas : ce n'est pas un oubli.
       expect(cleanEvent(event, { source: 'history' })!.problems).toEqual([])
     }
+    expect(cleanEvent('lock_tapped', { source: 'replacement', place: 'bottom', case: 'unchecked', title: 4 })!.problems).toEqual([])
     expect(cleanEvent('lock_viewed', { source: 'replacement', place: 'peau mixte', case: '58' })!.properties).toEqual({
       source: 'replacement',
       place: '?',

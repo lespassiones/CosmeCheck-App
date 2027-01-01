@@ -30,6 +30,8 @@ import Animated, {
 
 import { BilanSheet, type BilanChoice } from '@/components/offer/BilanSheet'
 import { NIGHT_LINE, PAYWALL_NIGHT } from '@/components/offer/theme'
+import { colors } from '@/constants/colors'
+import { floatingUp } from '@/constants/shadows'
 import { spacing } from '@/constants/spacing'
 import { useIsPremium } from '@/hooks/useIsPremium'
 import { phCapture } from '@/lib/analytics/posthog'
@@ -182,14 +184,14 @@ export const CreditsExhaustedModal: FC = () => {
 
 const styles = StyleSheet.create({
   root: { flex: 1, justifyContent: 'flex-end' },
-  backdrop: { backgroundColor: 'rgba(15,23,42,0.45)' },
+  backdrop: { backgroundColor: colors.scrim },
   sheet: {
     backgroundColor: PAYWALL_NIGHT,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.sm,
-    boxShadow: '0px -8px 24px rgba(15, 23, 42, 0.18)',
+    ...floatingUp,
   },
   handle: {
     width: 44,

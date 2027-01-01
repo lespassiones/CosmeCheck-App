@@ -217,6 +217,7 @@ describe("dans l'appli", () => {
       ['also', '4 autres produits te vont aussi'],
       ['rated', '4 produits mieux notés que celui-là'],
       ['noted', '4 produits bien notés dans ce rayon'],
+      ['each', '4 produits peuvent être remplacés'],
     ] as const) {
       const title = t({ count: 4, kind })
       expect(title.text.split(NB).join(' ')).toBe(text)
@@ -225,6 +226,15 @@ describe("dans l'appli", () => {
     expect(t({ count: 1, kind: 'rated' }).text.split(NB).join(' ')).toBe('1 produit mieux noté que celui-là')
     // Une note sur 20 n'est pas un « % » : sans `best`, la case fermée n'en montre pas.
     expect(view(member, { source: 'replacement', newcomer: false, numbers: { count: 4, kind: 'rated' } }).slots?.best ?? null).toBeNull()
+  })
+
+  it('les produits trouvés pour ses objectifs : les mêmes nombres, et autant de cases fermées', () => {
+    const v = view(member, { source: 'goal_products', newcomer: false, numbers: { count: 4, best: 94, others: false } })
+    expect(v.title.text).toBe('On a trouvé 4 produits pour toi')
+    expect(v.slots).toEqual({ checked: [], closed: 4, more: 0, best: 94 })
+    expect([v.story, v.finish]).toEqual([null, null])
+    expect(view(member, { source: 'goal_products', newcomer: false, numbers: { count: 12, best: 94 } }).slots).toMatchObject({ closed: 5, more: 7 })
+    expect(view(member, { source: 'goal_products', newcomer: false }).slots).toBeNull()
   })
 
   it('historique, fiche fermée, routine, objectifs, retour', () => {

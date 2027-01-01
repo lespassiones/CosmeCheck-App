@@ -11,24 +11,19 @@
  */
 
 import { useCallback, useEffect, useRef, useState, type FC } from 'react'
-import {
-  ActivityIndicator,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { Ionicons } from '@expo/vector-icons'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 
 import { ConsentSheet } from '@/components/consent/ConsentSheet'
-import { BackgroundGlow } from '@/components/design/BackgroundGlow'
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { Reveal } from '@/components/design/Reveal'
-import { PressableScale } from '@/components/design/motion'
 import { MultiSelectStep, SingleSelectStep } from '@/components/onboarding/OnboardingControls'
-import { FormSection, InfoBanner } from '@/components/profile/ProfileFormKit'
-import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
+import { PrimaryButton } from '@/components/onboarding/flow/ui'
+import { FormSection } from '@/components/profile/ProfileFormKit'
+import { KeyboardScroll } from '@/components/shared/KeyboardScroll'
+import { PageTop } from '@/components/shared/PageTop'
+import { otherHair } from '@/lib/onboarding/other'
 import { useProfile } from '@/hooks/useProfile'
 import { runAfterModalClose } from '@/lib/navigation/afterModalClose'
 import {
@@ -48,13 +43,20 @@ import {
   type SkinTypeFace,
 } from '@/lib/skin/profile'
 import { colors } from '@/constants/colors'
-import { radius, spacing } from '@/constants/spacing'
-import { fontFamilies } from '@/constants/typography'
+import { spacing } from '@/constants/spacing'
 
 type Section = 'skin' | 'hair'
 
 const toggle = <T,>(arr: T[], key: T): T[] =>
   arr.includes(key) ? arr.filter((k) => k !== key) : [...arr, key]
+
+type Others = Record<'face' | 'body' | 'concerns' | 'hair', string>
+const othersOf = (skin: SkinProfile): Others => ({
+  face: skin.otherSkinTypeFace ?? '',
+  body: skin.otherSkinTypeBody ?? '',
+  concerns: skin.otherConcerns ?? '',
+  hair: otherHair(skin),
+})
 
 const BeautyProfileScreen: FC = () => {
   const router = useRouter()
@@ -69,6 +71,12 @@ const BeautyProfileScreen: FC = () => {
   const [body, setBody] = useState<SkinTypeBody | undefined>(skin.skinTypeBody)
   const [concerns, setConcerns] = useState<SkinConcern[]>(skin.concerns ?? [])
   const [hairConcerns, setHairConcerns] = useState<HairConcern[]>(skin.hairConcerns ?? [])
+  // Un « Autre » par question (components/shared/OtherAnswer.tsx).
+  const [others, setOthers] = useState(() => othersOf(skin))
+  const other = (key: keyof Others) => ({
+    value: others[key],
+    onChange: (t: string) => setOthers((prev) => ({ ...prev, [key]: t })),
+  })
   const [saving, setSaving] = useState(false)
 
   // Hydrate une seule fois quand le profil distant arrive (cas édition).
@@ -80,71 +88,67 @@ const BeautyProfileScreen: FC = () => {
       setBody(skin.skinTypeBody)
       setConcerns(skin.concerns ?? [])
       setHairConcerns(skin.hairConcerns ?? [])
+      setOthers(othersOf(skin))
       hydratedRef.current = true
     }
   }, [skin])
 
   const canSave =
     section === 'hair'
-      ? hairConcerns.length > 0
-      : Boolean(face) || Boolean(body) || concerns.length > 0
+      ? hairConcerns.length > 0 || Boolean(others.hair.trim())
+      : Boolean(face) ||
+        Boolean(body) ||
+        concerns.length > 0 ||
+        [others.face, others.body, others.concerns].some((t) => t.trim())
 
   const onSave = useCallback(() => {
     if (saving) return
     setSaving(true)
     const patch: Partial<SkinProfile> =
       section === 'hair'
-        ? { hairConcerns }
-        : { skinTypeFace: face, skinTypeBody: body, concerns }
+        ? { hairConcerns, otherHair: others.hair, otherHairConcerns: undefined }
+        : {
+            skinTypeFace: face,
+            otherSkinTypeFace: others.face,
+            skinTypeBody: body,
+            otherSkinTypeBody: others.body,
+            concerns,
+            otherConcerns: others.concerns,
+          }
     void saveSkin(patch)
       .then(() => router.back())
       .catch(() => setSaving(false))
-  }, [saving, section, hairConcerns, face, body, concerns, saveSkin, router])
+  }, [saving, section, hairConcerns, face, body, concerns, others, saveSkin, router])
+
+  // Barre d'action fixe : elle remonte avec le clavier.
+  const footer = (
+    <View style={styles.footer}>
+      <PaperGrain bar />
+      <PrimaryButton label="Enregistrer et revenir" onPress={onSave} disabled={!canSave} loading={saving} />
+    </View>
+  )
 
   return (
     <View style={styles.root}>
-      <BackgroundGlow />
+      <PaperGrain />
       <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-        {/* Header : retour + titre */}
-        <View style={styles.header}>
-          <Pressable
-            onPress={() => router.back()}
-            hitSlop={10}
-            accessibilityRole="button"
-            accessibilityLabel="Retour"
-            style={styles.backBtn}
-          >
-            <Ionicons name="chevron-back" size={24} color={colors.ink} />
-          </Pressable>
-          <Text style={styles.headerTitle}>
-            {section === 'hair' ? 'Tes cheveux' : 'Ta peau'}
-          </Text>
-          <View style={styles.backBtn} />
-        </View>
+        <PageTop
+          onBack={() => router.back()}
+          title={section === 'hair' ? 'Tes cheveux' : 'Ta peau'}
+          subtitle={`Pour te dire si un produit ${section === 'hair' ? 'leur' : 'lui'} va.`}
+        />
 
-        <ScrollView
-          style={styles.scroll}
-          contentContainerStyle={styles.content}
-          keyboardShouldPersistTaps="handled"
-        >
-          {/* Entrée douce : sous-titre puis chaque bloc, en fondu échelonné.
-              Les blocs sont des enfants DIRECTS de Reveal (pas de fragment)
+        <KeyboardScroll style={styles.scroll} contentContainerStyle={styles.content} insideSafeBottom footer={footer}>
+          {/* Les blocs sont des enfants DIRECTS de Reveal (pas de fragment)
               pour que le stagger s'applique bloc par bloc. */}
           <Reveal stagger={70} style={styles.revealStack}>
-            <InfoBanner
-              text={
-                section === 'hair'
-                  ? 'Renseigne tes cheveux pour débloquer ta compatibilité avec les produits capillaires.'
-                  : 'Renseigne ta peau pour débloquer ta compatibilité avec les produits visage et corps.'
-              }
-            />
-
             {section === 'hair' ? (
               <FormSection title="Comment sont tes cheveux ?">
                 <MultiSelectStep
                   options={HAIR_CONCERNS.map((k) => ({ key: k, label: HAIR_CONCERN_LABEL[k] }))}
                   values={hairConcerns}
                   onToggle={(key) => setHairConcerns((prev) => toggle(prev, key as HairConcern))}
+                  other={{ question: 'hair', ...other('hair') }}
                 />
               </FormSection>
             ) : null}
@@ -157,6 +161,7 @@ const BeautyProfileScreen: FC = () => {
                   onPickKey={(key) =>
                     setFace((prev) => (prev === key ? undefined : (key as SkinTypeFace)))
                   }
+                  other={{ question: 'face', ...other('face') }}
                 />
               </FormSection>
             ) : null}
@@ -168,6 +173,7 @@ const BeautyProfileScreen: FC = () => {
                   onPickKey={(key) =>
                     setBody((prev) => (prev === key ? undefined : (key as SkinTypeBody)))
                   }
+                  other={{ question: 'body', ...other('body') }}
                 />
               </FormSection>
             ) : null}
@@ -177,29 +183,12 @@ const BeautyProfileScreen: FC = () => {
                   options={SKIN_CONCERNS.map((k) => ({ key: k, label: SKIN_CONCERN_LABEL[k] }))}
                   values={concerns}
                   onToggle={(key) => setConcerns((prev) => toggle(prev, key as SkinConcern))}
+                  other={{ question: 'concerns', ...other('concerns') }}
                 />
               </FormSection>
             ) : null}
           </Reveal>
-        </ScrollView>
-
-        {/* Barre d'action fixe */}
-        <View style={styles.footer}>
-          {/* Feedback d'appui à ressort (remplace l'opacité pressed). */}
-          <PressableScale
-            onPress={onSave}
-            disabled={!canSave || saving}
-            haptic="primary"
-            accessibilityRole="button"
-            style={[styles.saveBtn, (!canSave || saving) && styles.saveBtnDisabled]}
-          >
-            {saving ? (
-              <ActivityIndicator color={colors.surface} />
-            ) : (
-              <Text style={styles.saveText}>Enregistrer et revenir</Text>
-            )}
-          </PressableScale>
-        </View>
+        </KeyboardScroll>
       </SafeAreaView>
       <ConsentSheet
         visible={askConsent && !refused}
@@ -219,36 +208,17 @@ export default BeautyProfileScreen
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   safe: { flex: 1 },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+  scroll: { flex: 1 },
+  content: { paddingHorizontal: spacing.base, paddingBottom: spacing.xl },
+  // Reveal devient l'unique enfant du ScrollView : on y reporte le gap.
+  revealStack: { gap: spacing.block },
+  footer: {
     paddingHorizontal: spacing.base,
     paddingVertical: spacing.sm,
-  },
-  backBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
-  headerTitle: { fontFamily: fontFamilies.bold, fontSize: 18, color: colors.ink },
-  scroll: { flex: 1 },
-  content: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xl, gap: spacing.lg },
-  // Reveal devient l'unique enfant du ScrollView : on y reporte le gap.
-  revealStack: { gap: spacing.xl },
-  footer: {
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.sm,
     borderTopWidth: 1,
-    borderTopColor: colors.borderMuted,
+    borderTopColor: colors.border,
     backgroundColor: colors.bg,
   },
-  saveBtn: {
-    height: 52,
-    borderRadius: radius.full,
-    backgroundColor: colors.rose,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  saveBtnDisabled: { backgroundColor: colors.gray300 },
-  saveText: { fontFamily: fontFamilies.semiBold, fontSize: 16, color: colors.surface },
 })
 
 // Erreur de rendu : seule cette page est remplacée (pas toute l'app).

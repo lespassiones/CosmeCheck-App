@@ -2,14 +2,19 @@
  * Toast — notification éphémère bas d'écran. Store zustand module-level pour
  * pouvoir l'appeler depuis n'importe où (mutations, catch) via `showToast()`,
  * sans context. `<ToastHost/>` est monté une fois dans `_layout`.
+ *
+ * Il se pose au-dessus de la barre d'onglets, jamais dessus. Réussi : une coche.
  */
 
 import { useEffect, useRef, type FC } from 'react'
 import { Animated, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { create } from 'zustand'
+import { Ionicons } from '@expo/vector-icons'
 
+import { TAB_BAR_HEIGHT } from '@/components/navigation/BottomTabBar'
 import { colors } from '@/constants/colors'
+import { floating } from '@/constants/shadows'
 import { radius, spacing } from '@/constants/spacing'
 import { typography } from '@/constants/typography'
 
@@ -69,15 +74,17 @@ export const ToastHost: FC = () => {
     type === 'error'
       ? colors.roseDeep
       : type === 'success'
-        ? colors.success
+        ? colors.successDeep
         : colors.ink
 
   return (
     <Animated.View
       pointerEvents="none"
-      style={[styles.wrap, { bottom: insets.bottom + 24, opacity }]}
+      style={[styles.wrap, { bottom: insets.bottom + TAB_BAR_HEIGHT + spacing.md, opacity }]}
+      accessibilityLiveRegion="polite"
     >
       <View style={[styles.toast, { backgroundColor: bg }]}>
+        {type === 'success' ? <Ionicons name="checkmark-circle" size={20} color={colors.surface} /> : null}
         <Text style={styles.text} numberOfLines={3}>
           {message}
         </Text>
@@ -96,18 +103,17 @@ const styles = StyleSheet.create({
   },
   toast: {
     maxWidth: 480,
-    paddingHorizontal: spacing.base,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
-    borderRadius: radius.md,
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.2,
-    shadowRadius: 14,
-    elevation: 8,
+    borderRadius: radius.xl,
+    ...floating,
   },
   text: {
-    ...typography.smallMedium,
-    color: '#FFFFFF',
-    textAlign: 'center',
+    ...typography.smallSemiBold,
+    flexShrink: 1,
+    color: colors.surface,
   },
 })

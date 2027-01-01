@@ -1,6 +1,9 @@
 /**
- * Tokens de typographie pour CosmeCheck.
- * Police unique: Inter (400/500/600/700)
+ * Les textes de CosmeCheck. Une seule police, Inter, comme le site.
+ *
+ * Six tailles suffisent (01/01/2027) : 28 le titre d'une page, 20 celui d'une carte,
+ * 16 une ligne ou un bouton, 15 le texte, 13 le détail, 12 une légende. Rien en
+ * dessous, sauf les mots de la barre d'onglets.
  */
 
 export const fontFamilies = {
@@ -12,10 +15,10 @@ export const fontFamilies = {
 
 /** Tailles de texte */
 export const fontSizes = {
-  xs: 11,      // Légendes, badges compacts
-  sm: 12,      // Très petit texte
-  base: 14,    // Labels, metadata
-  body: 16,    // Texte courant
+  xs: 12,      // Légendes : le plus petit texte de l'appli
+  sm: 13,      // Le détail
+  base: 15,    // Le texte
+  body: 16,    // Une ligne, un bouton
   lg: 18,      // Sous-titres
   xl: 20,      // Titres de cartes (h4)
   '2xl': 24,   // Titres de section (h3)
@@ -27,15 +30,15 @@ export const fontSizes = {
 
 /** Hauteurs de ligne */
 export const lineHeights = {
-  xs: 14,
-  sm: 16,
-  base: 20,
-  body: 24,
+  xs: 16,
+  sm: 18,
+  base: 21,
+  body: 23,
   lg: 26,
-  xl: 28,
-  '2xl': 32,
-  '3xl': 36,
-  '4xl': 40,
+  xl: 26,
+  '2xl': 30,
+  '3xl': 34,
+  '4xl': 38,
   '5xl': 48,
   '6xl': 56,
 } as const
@@ -60,30 +63,32 @@ export const typography = {
     lineHeight: lineHeights['4xl'],
     letterSpacing: -0.5,
   },
+  /** Le titre d'une page. */
   h2: {
     fontFamily: fontFamilies.bold,
     fontSize: fontSizes['3xl'],   // 28
     lineHeight: lineHeights['3xl'],
-    letterSpacing: -0.3,
+    letterSpacing: -0.7,
   },
   h3: {
-    fontFamily: fontFamilies.semiBold,
+    fontFamily: fontFamilies.bold,
     fontSize: fontSizes['2xl'],   // 24
     lineHeight: lineHeights['2xl'],
-    letterSpacing: -0.2,
+    letterSpacing: -0.5,
   },
   h4: {
-    fontFamily: fontFamilies.semiBold,
+    fontFamily: fontFamilies.bold,
     fontSize: fontSizes.xl,       // 20
     lineHeight: lineHeights.xl,
+    letterSpacing: -0.4,
   },
 
   /** Titre d'une carte : le même partout (fiche, accueil, bilan). Toujours en encre. */
   cardTitle: {
     fontFamily: fontFamilies.bold,
-    fontSize: 19,
-    lineHeight: 25,
-    letterSpacing: -0.3,
+    fontSize: fontSizes.xl,       // 20
+    lineHeight: lineHeights.xl,
+    letterSpacing: -0.4,
   },
 
   // ── Corps de texte ────────────────────────────────────────────────
@@ -106,7 +111,7 @@ export const typography = {
   // ── Labels / Petits textes ────────────────────────────────────────
   small: {
     fontFamily: fontFamilies.regular,
-    fontSize: fontSizes.base,     // 14
+    fontSize: fontSizes.base,     // 15
     lineHeight: lineHeights.base,
   },
   smallMedium: {
@@ -123,7 +128,7 @@ export const typography = {
   // ── Très petits textes ────────────────────────────────────────────
   xs: {
     fontFamily: fontFamilies.regular,
-    fontSize: fontSizes.sm,       // 12
+    fontSize: fontSizes.sm,       // 13
     lineHeight: lineHeights.sm,
   },
   xsMedium: {
@@ -140,20 +145,20 @@ export const typography = {
   // ── Micro textes ─────────────────────────────────────────────────
   caption: {
     fontFamily: fontFamilies.regular,
-    fontSize: fontSizes.xs,       // 11
+    fontSize: fontSizes.xs,       // 12
     lineHeight: lineHeights.xs,
   },
 
   // ── Tabs et navigation ───────────────────────────────────────────
   tabLabel: {
     fontFamily: fontFamilies.medium,
-    fontSize: 10,
+    fontSize: 11,
     lineHeight: 14,
     letterSpacing: 0.2,
   },
   tabLabelActive: {
     fontFamily: fontFamilies.bold,
-    fontSize: 10,
+    fontSize: 11,
     lineHeight: 14,
     letterSpacing: 0.2,
   },
@@ -169,8 +174,8 @@ export const typography = {
   },
   buttonSmall: {
     fontFamily: fontFamilies.semiBold,
-    fontSize: fontSizes.base,     // 14
-    lineHeight: 18,
+    fontSize: fontSizes.base,     // 15
+    lineHeight: 19,
   },
 
   // ── Scores géants (jauge analyse) ────────────────────────────────

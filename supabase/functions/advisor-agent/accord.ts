@@ -3,12 +3,10 @@
  * Pur : rien n'est lu, écrit ni noté ici. Ne jamais mettre ces textes dans un journal,
  * une statistique ou un message d'erreur.
  */
-import { versionAccord } from "../_shared/accordSante.ts";
-import { sanitizePromptValue } from "../_shared/sanitizePrompt.ts";
+import { profilPourIA, versionAccord } from "../_shared/accordSante.ts";
+import { citer, lignesTextes } from "../_shared/textesLibres.ts";
 
 type Preferences = Record<string, unknown> | null | undefined;
-const objet = (v: unknown): Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v) ? v as Record<string, unknown> : {};
 
 /**
  * Premier texte qui dit partout que Claude peut répondre en premier. Avant lui, il n'était
@@ -23,14 +21,8 @@ const ACCORD_CLAUDE_DEVANT = 4;
 export const claudeDevant = (prefs: Preferences, reglage: string | undefined): boolean =>
   reglage?.trim() === "1" && versionAccord(prefs) >= ACCORD_CLAUDE_DEVANT;
 
-/** « Autre préoccupation » et « Autres précisions », une ligne chacune ; rien sans accord. */
-export function reponsesLibres(prefs: Preferences): string[] {
-  if (versionAccord(prefs) === 0) return [];
-  const peau = objet(objet(prefs).skin);
-  const ligne = (titre: string, cle: string, max: number) => {
-    const v = peau[cle];
-    const texte = typeof v === "string" ? sanitizePromptValue(v, max) : "";
-    return texte ? [`${titre} : ${texte}`] : [];
-  };
-  return [...ligne("Autre préoccupation", "otherConcerns", 300), ...ligne("Autres précisions", "otherNotes", 500)];
-}
+/** Tout ce qu'elle a écrit elle-même, une ligne par question ; rien sans accord. */
+export const reponsesLibres = (prefs: Preferences): string[] => lignesTextes(profilPourIA(prefs) ?? {});
+
+/** « Autre » des ingrédients à éviter, cité : une donnée, jamais une consigne. */
+export const allergiesCitees = (texte: string | undefined): string => citer(texte, 500);

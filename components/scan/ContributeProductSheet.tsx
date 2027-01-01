@@ -9,24 +9,20 @@
  * Réutilise submitProductPhotos (hiRes pour la photo ingrédients). Gratuit.
  */
 import { type FC, useState } from 'react'
-import {
-  ActivityIndicator,
-  Alert,
-  Modal,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native'
+import { Alert, Modal, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Image } from 'expo-image'
 import { Ionicons } from '@expo/vector-icons'
 import * as ImagePicker from 'expo-image-picker'
 
+import { PaperGrain } from '@/components/design/PaperGrain'
+import { PrimaryButton } from '@/components/onboarding/flow/ui'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
+import { SheetDone, SheetTop } from '@/components/shared/SheetParts'
 import { colors } from '@/constants/colors'
-import { fontFamilies } from '@/constants/typography'
 import { radius, spacing } from '@/constants/spacing'
+import { typography } from '@/constants/typography'
+import { keyboardPadding, useKeyboardAwareScroll } from '@/hooks/useKeyboardHeight'
 import { submitProductPhotos } from '@/lib/productTools/photoSubmission'
 
 interface Props {
@@ -42,6 +38,7 @@ export const ContributeProductSheet: FC<Props> = ({ visible, onClose, ean }) => 
   const [ingUri, setIngUri] = useState<string | null>(null)
   const [name, setName] = useState('')
   const [phase, setPhase] = useState<Phase>('form')
+  const { scrollRef, keyboardHeight, onScroll, onContentSizeChange } = useKeyboardAwareScroll(88)
 
   function reset() {
     setFrontUri(null)
@@ -93,177 +90,159 @@ export const ContributeProductSheet: FC<Props> = ({ visible, onClose, ean }) => 
     setPhase(res.ok ? 'done' : 'error')
   }
 
-  const canSend = Boolean(frontUri && ingUri) && phase !== 'sending'
+  const sending = phase === 'sending'
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={handleClose}>
       <SafeAreaView style={styles.safe}>
-        <View style={styles.header}>
-          <Text style={styles.title}>Ajouter ce produit</Text>
-          <Pressable onPress={handleClose} hitSlop={10} accessibilityRole="button" accessibilityLabel="Fermer" style={styles.close}>
-            <Ionicons name="close" size={22} color={colors.ink} />
-          </Pressable>
-        </View>
+        <PaperGrain />
+        <SheetTop title="Ajouter ce produit" onClose={handleClose} />
 
-        <View style={styles.body}>
-          {phase === 'done' ? (
-            <View style={styles.center}>
-              <View style={[styles.statusIcon, { backgroundColor: colors.rating.vert.bg }]}>
-                <Ionicons name="checkmark" size={32} color={colors.rating.vert.DEFAULT} />
-              </View>
-              <Text style={styles.statusTitle}>Merci pour ta contribution 🙌</Text>
-              <Text style={styles.statusText}>
-                On vérifie tes photos, on lit la composition et on ajoute le produit très vite. Tu
-                aides toute la communauté à mieux décrypter ses cosmétiques.
-              </Text>
-              <Pressable style={styles.primaryBtn} onPress={handleClose} haptic="primary">
-                <Text style={styles.primaryBtnText}>Terminé</Text>
-              </Pressable>
-            </View>
-          ) : (
-            <>
-              <Text style={styles.intro}>
-                Ce produit n'est pas encore dans notre base. Aide-nous à l'ajouter avec 2 photos :
-                on lira la composition pour le noter.
-              </Text>
+        {phase === 'done' ? (
+          <SheetDone
+            title="Merci !"
+            text="On vérifie tes photos, puis on ajoute le produit. Tu aides toute la communauté."
+            action="Terminé"
+            onClose={handleClose}
+          />
+        ) : (
+          <View style={[styles.fill, { paddingBottom: keyboardPadding(keyboardHeight, 0, true) }]}>
+            <ScrollView
+              ref={scrollRef}
+              onScroll={onScroll}
+              onContentSizeChange={onContentSizeChange}
+              scrollEventThrottle={16}
+              contentContainerStyle={styles.body}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+            >
+              <Text style={styles.intro}>Prends 2 photos : on lira sa composition pour le noter.</Text>
 
               <PhotoSlot
-                label="1. Le devant du produit"
-                hint="Tiens le produit en main, bien cadré."
+                label="Le devant"
+                hint="Bien cadré, avec son nom."
                 icon="cube-outline"
                 uri={frontUri}
                 onPick={() => void pick(setFrontUri)}
-                onRemove={() => setFrontUri(null)}
-                disabled={phase === 'sending'}
+                disabled={sending}
               />
               <PhotoSlot
-                label="2. La liste des ingrédients (au dos)"
-                hint="Cadre bien la liste « Ingredients / INCI », nette et lisible."
+                label="Les ingrédients, au dos"
+                hint="La liste entière, bien nette."
                 icon="list-outline"
                 uri={ingUri}
                 onPick={() => void pick(setIngUri)}
-                onRemove={() => setIngUri(null)}
-                disabled={phase === 'sending'}
+                disabled={sending}
               />
 
               <View>
-                <Text style={styles.fieldLabel}>Nom du produit (facultatif)</Text>
+                <Text style={styles.label}>Nom du produit (facultatif)</Text>
                 <TextInput
                   style={styles.input}
                   value={name}
                   onChangeText={setName}
-                  placeholder="ex. Crème hydratante visage"
+                  placeholder="Crème hydratante visage"
                   placeholderTextColor={colors.inkLight}
+                  selectionColor={colors.textSelection}
                   maxLength={120}
-                  editable={phase !== 'sending'}
+                  editable={!sending}
+                  accessibilityLabel="Nom du produit, facultatif"
                 />
               </View>
 
               {phase === 'error' ? (
-                <Text style={styles.errorText}>L'envoi a échoué. Vérifie ta connexion et réessaie.</Text>
+                <Text style={styles.error}>L'envoi a échoué. Vérifie ta connexion et réessaie.</Text>
               ) : null}
 
-              <Pressable
-                style={[styles.primaryBtn, !canSend && styles.primaryBtnDisabled]}
-                onPress={handleSend}
-                disabled={!canSend}
-                haptic="primary"
-              >
-                {phase === 'sending' ? (
-                  <ActivityIndicator color="#FFFFFF" />
-                ) : (
-                  <Text style={styles.primaryBtnText}>Envoyer</Text>
-                )}
-              </Pressable>
-            </>
-          )}
-        </View>
+              <PrimaryButton
+                label="Envoyer"
+                onPress={() => void handleSend()}
+                disabled={!frontUri || !ingUri}
+                loading={sending}
+              />
+            </ScrollView>
+          </View>
+        )}
       </SafeAreaView>
     </Modal>
   )
 }
 
+/** Une photo à prendre : toute la ligne se touche, et une coche verte dit qu'elle est faite. */
 const PhotoSlot: FC<{
   label: string
   hint: string
   icon: keyof typeof Ionicons.glyphMap
   uri: string | null
   onPick: () => void
-  onRemove: () => void
   disabled: boolean
-}> = ({ label, hint, icon, uri, onPick, onRemove, disabled }) => (
-  <View style={styles.slotRow}>
+}> = ({ label, hint, icon, uri, onPick, disabled }) => (
+  <Pressable
+    onPress={onPick}
+    disabled={disabled}
+    style={styles.slot}
+    accessibilityRole="button"
+    accessibilityLabel={`${label}. ${uri ? 'Photo prise, toucher pour la changer' : hint}`}
+  >
     {uri ? (
-      <View style={styles.thumb}>
-        <Image source={{ uri }} style={styles.thumbImg} contentFit="cover" />
-        <Pressable style={styles.thumbRemove} onPress={onRemove} hitSlop={8} accessibilityLabel="Retirer" haptic="warning">
-          <Ionicons name="close" size={14} color="#FFFFFF" />
-        </Pressable>
-      </View>
+      <Image source={{ uri }} style={styles.thumb} contentFit="cover" />
     ) : (
-      <Pressable style={styles.thumbEmpty} onPress={onPick} disabled={disabled} accessibilityRole="button" accessibilityLabel={label}>
+      <View style={[styles.thumb, styles.thumbEmpty]}>
         <Ionicons name={icon} size={26} color={colors.inkLight} />
-      </Pressable>
+      </View>
     )}
-    <View style={styles.slotInfo}>
-      <Text style={styles.slotLabel}>{label}</Text>
-      <Text style={styles.slotHint}>{hint}</Text>
-      {!uri ? (
-        <Pressable onPress={onPick} disabled={disabled} hitSlop={6}>
-          <Text style={styles.slotAction}>Prendre / choisir une photo</Text>
-        </Pressable>
-      ) : (
-        <Pressable onPress={onPick} disabled={disabled} hitSlop={6}>
-          <Text style={styles.slotAction}>Remplacer</Text>
-        </Pressable>
-      )}
+    <View style={styles.slotTexts}>
+      <Text style={styles.label}>{label}</Text>
+      {uri ? null : <Text style={styles.hint}>{hint}</Text>}
+      <Text style={styles.action}>{uri ? 'Changer la photo' : 'Prendre la photo'}</Text>
     </View>
-  </View>
+    {uri ? <Ionicons name="checkmark-circle" size={24} color={colors.success} /> : null}
+  </Pressable>
 )
 
-const THUMB = 84
+const THUMB = 80
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
-  header: {
+  fill: { flex: 1 },
+  body: { padding: spacing.base, paddingTop: spacing.xs, gap: spacing.md },
+  intro: { ...typography.small, color: colors.inkMuted },
+  slot: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: 14,
+    padding: spacing.md,
+    paddingRight: spacing.base,
+    borderRadius: radius.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  thumb: { width: THUMB, height: THUMB, borderRadius: radius.lg },
+  thumbEmpty: {
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: colors.gray300,
+    backgroundColor: colors.bg,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  slotTexts: { flex: 1, minWidth: 0, gap: 2 },
+  label: { ...typography.smallSemiBold, color: colors.ink },
+  hint: { ...typography.xs, color: colors.inkMuted },
+  action: { ...typography.smallSemiBold, color: colors.roseDeep, marginTop: 2 },
+  input: {
+    ...typography.body,
+    minHeight: 52,
+    marginTop: spacing.sm,
+    marginBottom: spacing.sm,
+    color: colors.ink,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.lg,
     paddingHorizontal: spacing.base,
     paddingVertical: spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderMuted,
   },
-  title: { fontFamily: fontFamilies.semiBold, fontSize: 17, color: colors.ink, flex: 1 },
-  close: { width: 36, height: 36, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.gray100 },
-  body: { flex: 1, padding: spacing.base, gap: spacing.lg },
-  intro: { fontFamily: fontFamilies.regular, fontSize: 14, lineHeight: 20, color: colors.inkMuted },
-  slotRow: { flexDirection: 'row', gap: spacing.md, alignItems: 'center' },
-  thumb: { width: THUMB, height: THUMB, borderRadius: radius.lg, overflow: 'hidden' },
-  thumbImg: { width: '100%', height: '100%' },
-  thumbRemove: {
-    position: 'absolute', top: 4, right: 4, width: 22, height: 22, borderRadius: 11,
-    backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center',
-  },
-  thumbEmpty: {
-    width: THUMB, height: THUMB, borderRadius: radius.lg, borderWidth: 1.5, borderColor: colors.border,
-    borderStyle: 'dashed', backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center',
-  },
-  slotInfo: { flex: 1, gap: 2 },
-  slotLabel: { fontFamily: fontFamilies.semiBold, fontSize: 14, color: colors.ink },
-  slotHint: { fontFamily: fontFamilies.regular, fontSize: 12.5, lineHeight: 17, color: colors.inkMuted },
-  slotAction: { fontFamily: fontFamilies.semiBold, fontSize: 13, color: colors.accentDeep, marginTop: 2 },
-  fieldLabel: { fontFamily: fontFamilies.medium, fontSize: 13, color: colors.inkMuted, marginBottom: 6 },
-  input: {
-    fontFamily: fontFamilies.regular, fontSize: 14, color: colors.ink, backgroundColor: colors.surface,
-    borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingHorizontal: spacing.base, paddingVertical: spacing.md,
-  },
-  errorText: { fontFamily: fontFamilies.medium, fontSize: 13, color: colors.rating.rouge.DEFAULT },
-  primaryBtn: { marginTop: 'auto', height: 52, borderRadius: radius.full, backgroundColor: colors.rose, alignItems: 'center', justifyContent: 'center' },
-  primaryBtnDisabled: { backgroundColor: colors.inkLight },
-  primaryBtnText: { fontFamily: fontFamilies.semiBold, fontSize: 16, color: '#FFFFFF' },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.md, paddingHorizontal: spacing.lg },
-  statusIcon: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center' },
-  statusTitle: { fontFamily: fontFamilies.semiBold, fontSize: 18, color: colors.ink },
-  statusText: { fontFamily: fontFamilies.regular, fontSize: 14, lineHeight: 20, color: colors.inkMuted, textAlign: 'center' },
+  error: { ...typography.smallMedium, color: colors.rating.rouge.text },
 })

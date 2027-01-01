@@ -205,6 +205,7 @@ serve(async (req) => {
         "Tu déduis les RESTRICTIONS PROBABLES d'un utilisateur de cosmétiques à partir de son profil : les ingrédients/familles qu'il aurait intérêt à ÉVITER même s'il ne les a pas cochés (il connaît son problème, pas toujours la cause).",
         "Exemples de liens fondés : peau sèche/sensible → alcool asséchant ; peau sensible/rougeurs/eczéma → parfum et allergènes de parfum, huiles essentielles ; acné/peau grasse → huiles comédogènes (coco, cacao…) ; cuir chevelu sensible/pellicules → sulfates agressifs ; cheveux secs/cassants → sulfates, alcools asséchants ; allergie déclarée → la famille correspondante.",
         "UNIQUEMENT des liens dermatologiquement RECONNUS et justifiés par CE profil. Ne remplis pas pour remplir : 0 item est une réponse valable. Maximum 8.",
+        "Ce que la personne a écrit entre « et » compte autant qu'une case cochée, si elle dit ne pas vouloir ou ne pas supporter quelque chose (« je déteste l'odeur de coco » → huile de coco, reason « tu n'aimes pas l'odeur de coco »). Un texte sans rapport avec un ingrédient ne donne rien.",
         "label : nom court grand public (ex « Alcool asséchant », « Sulfates », « Parfum / allergènes »). reason : justification COURTE liée au profil (ex « peau sensible déclarée »). slug : slug de la famille connue correspondante, sinon null.",
       ].join("\n");
 

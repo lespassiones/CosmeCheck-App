@@ -18,6 +18,7 @@ import { Ionicons } from '@expo/vector-icons'
 
 import { CGU_CONTENT } from '@/app/legal/cgu'
 import { PRIVACY_CONTENT } from '@/app/legal/privacy'
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { LegalSections } from '@/components/legal/LegalSections'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 import { colors } from '@/constants/colors'
@@ -48,6 +49,7 @@ export const LegalModal: FC<Props> = ({ doc, onClose }) => {
       {/* Android : la fenêtre passe sous la barre de l'heure, qui garde pour elle
           tout appui. Sans cette marge, « Fermer » ne répondait pas. */}
       <SafeAreaView style={styles.root} edges={['top']}>
+        <PaperGrain />
         <View style={styles.header}>
           <Text style={styles.headerTitle} numberOfLines={1}>
             {content?.title ?? ''}
@@ -80,23 +82,20 @@ export const LegalModal: FC<Props> = ({ doc, onClose }) => {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.surface },
+  root: { flex: 1, backgroundColor: colors.bg },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingLeft: spacing.xl,
-    paddingRight: spacing.base,
-    paddingTop: spacing.base,
-    paddingBottom: spacing.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
+    paddingLeft: spacing.base,
+    paddingRight: spacing.sm,
+    paddingTop: spacing.sm,
   },
   headerTitle: { ...typography.h4, color: colors.ink, flex: 1 },
-  closeBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  closeBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   content: {
-    paddingHorizontal: spacing.xl,
-    paddingTop: spacing.base,
+    paddingHorizontal: spacing.base,
+    paddingTop: spacing.sm,
     gap: spacing.lg,
   },
 })

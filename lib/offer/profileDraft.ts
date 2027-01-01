@@ -8,18 +8,15 @@
  *
  * Pur, essayé dans `lib/__tests__/profileDraft.test.ts`.
  */
-import type { AnalyseItem } from '@/lib/analysis/types'
+import { avoidFor, saysReactive } from '@/lib/analysis/refusedWords'
 import { RESTRICTION_OPTIONS, SKIN_TYPE_SHORT, type RestrictionKey } from '@/lib/onboarding/content'
-import { emptyDraft, type OnboardingDraft, type ScannedProduct } from '@/lib/onboarding/draft'
+import { emptyDraft, type AccountAnswers, type OnboardingDraft, type ScannedProduct } from '@/lib/onboarding/draft'
 import { saysAvoided, type OnboardingCompat } from '@/lib/onboarding/compat'
-import { productPart, skinFor } from '@/lib/onboarding/product'
-import { toIngredientList, type IngredientRead } from '@/lib/onboarding/productLookup'
-import type { MatchedIngredient } from '@/lib/onboarding/verdict'
+import { isOtherSkin, productPart, skinFor, skinNamed } from '@/lib/onboarding/product'
 import { readSkinProfile } from '@/lib/skin/profile'
 import { readRestrictions } from '@/lib/supabase/types'
 
-/** « chauffe ou rougit pour un rien » : écrit par le parcours à côté de son type de peau. */
-const REACTS = /sensible|r[ée]acti|rougi|chauffe/i
+import { motsDits } from '../../supabase/functions/_shared/motsEvites'
 
 /**
  * Ses familles à éviter, côté parcours : une case quand TOUTE la case est évitée, le
@@ -29,6 +26,18 @@ function splitFamilies(avoided: readonly string[]): { restrictions: RestrictionK
   const whole = RESTRICTION_OPTIONS.filter((o) => o.families.every((f) => avoided.includes(f)))
   const said = new Set(whole.flatMap((o) => o.families))
   return { restrictions: whole.map((o) => o.key), families: avoided.filter((f) => !said.has(f)) }
+}
+
+/** Où `useAnswers` range, à côté de ses réponses, ce que le serveur en a déduit. Jamais écrit dans le profil. */
+export const INFERRED = '__inferred'
+
+/** Les seules réponses que le score lit : écrire autre chose dans le profil ne relance rien. */
+function answersOf(prefs: Record<string, unknown>): AccountAnswers {
+  const inferred = prefs[INFERRED]
+  return {
+    preferences: { skin: prefs.skin, restrictions: prefs.restrictions, data_consent: prefs.data_consent },
+    inferred: Array.isArray(inferred) ? (inferred as AccountAnswers['inferred']) : [],
+  }
 }
 
 /** Sans accord santé, seul le produit compte : aucune réponse n'est lue. */
@@ -45,23 +54,26 @@ export function draftFromProfile(preferences: unknown, product: ScannedProduct):
     ...splitFamilies(avoided.families),
     consent: { granted: true, at: '', version: 0 },
     skinTest: skin.skinTypeFace,
-    skinSensitive: skin.concerns?.includes('sensibilite') || REACTS.test(skin.otherSkinTypeFace ?? ''),
+    skinSensitive: skin.concerns?.includes('sensibilite') || saysReactive(skin.otherSkinTypeFace),
     bodySkin: skin.skinTypeBody,
     concerns: skin.concerns ?? [],
     restrictionIngredients: avoided.ingredients,
-    allergiesFreeform: skin.allergiesFreeform,
+    allergiesFreeform: avoidFor(prefs) || undefined,
+    account: answersOf(prefs),
   }
 }
 
 /**
- * « ta peau mixte et sensible » : la peau que le calcul a vraiment lue pour ce produit.
+ * « ta peau mixte et sensible », « la peau sèche de ton corps » : la peau que le calcul a
+ * vraiment lue pour ce produit.
  * `null` : pas dite, ou un produit pour les cheveux (le calcul n'en lit rien).
  */
 export function skinRead(draft: OnboardingDraft, product: Pick<ScannedProduct, 'name' | 'category'>): string | null {
-  const { skin, sensitive } = skinFor(draft, productPart(product))
+  const part = productPart(product)
+  const { skin, sensitive } = skinFor(draft, part)
   const type = !skin || skin === 'normale' || skin === 'inconnu' ? '' : SKIN_TYPE_SHORT[skin]
   const words = [type, sensitive && type !== 'sensible' ? 'sensible' : ''].filter(Boolean).join(' et ')
-  if (words) return `ta peau ${words}`
+  if (words) return skinNamed(words, isOtherSkin(draft, part))
   return skin === 'normale' ? 'ta peau' : null
 }
 
@@ -72,38 +84,19 @@ const NAMES_MAX = 2
 const inSentence = (name: string): string => (/\d/.test(name) ? name : name.toLowerCase())
 
 /** Ce qu'elle évite, à citer : « parfum », « alcool ». Vide : trop long, ou sans nom court. `null` : rien. */
-export function avoidedNames(draft: Pick<OnboardingDraft, 'restrictions' | 'families' | 'restrictionIngredients'>): string[] | null {
+export function avoidedNames(
+  draft: Pick<OnboardingDraft, 'restrictions' | 'families' | 'restrictionIngredients' | 'allergiesFreeform'>,
+): string[] | null {
   const families = draft.families?.length ?? 0
-  const names = [
+  const all = [
     ...draft.restrictions.flatMap((key) => RESTRICTION_OPTIONS.find((o) => o.key === key)?.short ?? []),
     ...draft.restrictionIngredients.map((i) => inSentence(i.name)),
+    // « je déteste l'odeur de coco » : coco.
+    ...motsDits(draft.allergiesFreeform ?? '').map((w) => w.nom.charAt(0).toLowerCase() + w.nom.slice(1)),
   ]
+  const names = [...new Set(all)]
   if (families + names.length === 0) return null
   return families > 0 || names.length > NAMES_MAX ? [] : names
-}
-
-const toMatch = (item: AnalyseItem, index: number): MatchedIngredient => ({
-  input_token: item.input,
-  position_idx: index,
-  slug: item.slug,
-  name: item.slug ? item.name : null,
-  translation_fr: item.translationFr,
-  color_rating: item.colorRating,
-  tags: item.tags ?? [],
-  all_functions: item.allFunctions ?? (item.primaryFunction ? [item.primaryFunction] : []),
-  match_kind: item.matchKind ?? (item.slug ? 'exact' : 'none'),
-})
-
-/** La composition d'une analyse, comme si on venait de la lire dans le catalogue. */
-export function readFromItems(items: readonly AnalyseItem[]): IngredientRead {
-  const ordered = [...items].sort((a, b) => a.position - b.position)
-  const rows = ordered.map(toMatch)
-  return {
-    matches: rows.filter((r) => r.name !== null && r.match_kind !== 'none' && r.match_kind !== 'suggestion'),
-    count: ordered.length,
-    ok: ordered.length > 0,
-    list: toIngredientList(ordered.map((i) => ({ raw: i.input })), rows),
-  }
 }
 
 /**

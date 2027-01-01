@@ -15,8 +15,11 @@
  * « les deux » manuellement depuis la sous-page de l'item).
  */
 import { handleOptions, jsonResponse } from "../_shared/cors.ts";
+import { avecReponse, type Ticket } from "../_shared/reponse.ts";
 import { gate } from "../_shared/gate.ts";
-import { callWithFallback, mistralChat, AI_MODEL } from "../_shared/aiClient.ts";
+import { getCached, setCached, sha256Hex, callWithFallback, mistralChat, AI_MODEL } from "../_shared/aiClient.ts";
+import { profilPourIA } from "../_shared/accordSante.ts";
+import { avecRegle, lignesTextes } from "../_shared/textesLibres.ts";
 import { sanitizePromptValue } from "../_shared/sanitizePrompt.ts";
 
 const PROMPT_VERSION = "v2";
@@ -42,7 +45,8 @@ function validate(body: unknown): InProduct[] | null {
   return out.length > 0 ? out : null;
 }
 
-function buildPrompt(products: InProduct[], skin: Record<string, unknown> | null) {
+function buildPrompt(products: InProduct[], prefs: Record<string, unknown> | null) {
+  const skin = (prefs?.skin ?? null) as Record<string, unknown> | null;
   const skinType = typeof skin?.skinType === "string" ? skin.skinType : null;
   const concerns = Array.isArray(skin?.concerns) ? (skin!.concerns as string[]).slice(0, 8) : [];
 
@@ -65,6 +69,7 @@ function buildPrompt(products: InProduct[], skin: Record<string, unknown> | null
     "Réponds en JSON strict : {\"placements\":[{\"itemId\":\"...\",\"timeOfDay\":\"morning|evening\",\"reason\":\"...\"}]}. Aucun texte hors JSON.",
   ].join("\n");
 
+  const ecrit = prefs ? lignesTextes(prefs, ["otherSkinTypeFace", "otherConcerns", "otherNotes"]) : [];
   const profileLine = skinType || concerns.length
     ? `Profil : type de peau ${skinType ?? "non précisé"}${concerns.length ? `, préoccupations ${concerns.join(", ")}` : ""}.`
     : "Profil : non précisé.";
@@ -76,7 +81,7 @@ function buildPrompt(products: InProduct[], skin: Record<string, unknown> | null
     })
     .join("\n");
 
-  const user = `${profileLine}\n\nProduits à répartir (${products.length}) :\n${list}\n\nRenvoie un placement pour CHAQUE itemId.`;
+  const user = `${avecRegle([profileLine, ...ecrit].join("\n"))}\n\nProduits à répartir (${products.length}) :\n${list}\n\nRenvoie un placement pour CHAQUE itemId.`;
   return { system, user };
 }
 
@@ -110,7 +115,11 @@ function parsePlacements(
   return out;
 }
 
-Deno.serve(async (req: Request): Promise<Response> => {
+type Placements = ReturnType<typeof parsePlacements>;
+
+Deno.serve(avecReponse(routineOrganize));
+
+async function routineOrganize(req: Request, ticket: Ticket): Promise<Response> {
   const pre = handleOptions(req);
   if (pre) return pre;
   if (req.method !== "POST") {
@@ -135,7 +144,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   const safe = products.map((p) => ({ ...p, name: sanitizePromptValue(p.name, 120) }));
 
   // Profil peau (personnalisation légère).
-  let skin: Record<string, unknown> | null = null;
+  let prefs: Record<string, unknown> | null = null;
   try {
     const { data } = await g.supabase
       .schema("cosme_check")
@@ -143,23 +152,34 @@ Deno.serve(async (req: Request): Promise<Response> => {
       .select("preferences")
       .eq("id", g.user.id)
       .maybeSingle();
-    const prefs = (data as { preferences?: unknown } | null)?.preferences;
-    if (prefs && typeof prefs === "object") {
-      const s = (prefs as { skin?: unknown }).skin;
-      if (s && typeof s === "object") skin = s as Record<string, unknown>;
-    }
+    const lues = (data as { preferences?: unknown } | null)?.preferences;
+    if (lues && typeof lues === "object") prefs = profilPourIA(lues as Record<string, unknown>);
   } catch {
     // profil optionnel
   }
 
-  // Débit 1 crédit (action explicite). Crédits épuisés → 200 { locked:true }
+  const { system, user } = buildPrompt(safe, prefs);
+  const known = new Set(safe.map((p) => p.itemId));
+
+  // 1 réponse réservée (action explicite), rendue si l'IA échoue. La même routine avec le
+  // même profil ne se paie qu'une fois : le rangement est gardé. Crédits épuisés → 200 { locked:true }
   // (PAS un 429 brut) pour que le client affiche « Crédits épuisés → /offre »
   // au lieu du message d'erreur générique « Réorganisation indisponible ».
-  const charge = await g.consumeCredit("routine_organize", 1);
-  if (!charge.ok) return jsonResponse({ ok: false, locked: true });
-
-  const { system, user } = buildPrompt(safe, skin);
-  const known = new Set(safe.map((p) => p.itemId));
+  const cacheKey = `routine-organize:${PROMPT_VERSION}:${await sha256Hex(`${g.user.id}|${system}|${user}`)}`;
+  const prise = await ticket.prendre({
+    userId: g.user.id,
+    feature: "routine_organize",
+    ref: cacheKey,
+    dureeMaxSec: 120,
+    dejaLa: () => getCached<Placements>(cacheKey),
+  });
+  if (prise.etat === "deja") {
+    return jsonResponse({ ok: true, version: PROMPT_VERSION, placements: prise.valeur, credits: null });
+  }
+  if (prise.etat === "vide") return jsonResponse({ ok: false, locked: true });
+  if (prise.etat === "attendre") {
+    return jsonResponse({ error: "Réorganisation indisponible." }, { status: 503 });
+  }
 
   let rawText = "";
   try {
@@ -208,10 +228,12 @@ Deno.serve(async (req: Request): Promise<Response> => {
     return jsonResponse({ error: "Réponse IA invalide." }, { status: 502 });
   }
 
+  await setCached(cacheKey, placements);
+  await ticket.garder();
   return jsonResponse({
     ok: true,
     version: PROMPT_VERSION,
     placements,
-    credits: charge.credits,
+    credits: prise.credits,
   });
-});
+}

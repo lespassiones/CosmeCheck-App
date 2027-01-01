@@ -31,6 +31,7 @@ import Animated, {
 } from 'react-native-reanimated'
 
 import { colors } from '@/constants/colors'
+import { cardEdge } from '@/constants/shadows'
 import { fontFamilies } from '@/constants/typography'
 import { requestPermission } from '@/lib/notifications/scheduler'
 import {
@@ -198,6 +199,8 @@ export const MontageStep: FC<StepProps> = ({ draft, update, next }) => {
   /** `null` : son score n'est pas encore connu, la dernière ligne attend. */
   const [searching, setSearching] = useState<boolean | null>(scored ? null : false)
   const [looked, setLooked] = useState(0)
+  /** Un rayon voisin a servi : on ne dit plus « du même rayon ». */
+  const [beyond, setBeyond] = useState(false)
   const [done, setDone] = useState(0)
   const [answers] = useState(draft)
 
@@ -246,6 +249,7 @@ export const MontageStep: FC<StepProps> = ({ draft, update, next }) => {
         })
       }
       setLooked(found?.looked ?? 0)
+      setBeyond(found?.list.some((b) => b.instead) ?? false)
       setDone(3)
       haptic.success()
       await pause(found?.looked ? 1100 : 650)
@@ -288,7 +292,7 @@ export const MontageStep: FC<StepProps> = ({ draft, update, next }) => {
                 ]}
               >
                 {/* Le compte exact des produits du rayon, une fois regardés. */}
-                {i === 2 && isDone && looked > 0 ? `${looked} produits du même rayon regardés.` : l}
+                {i === 2 && isDone && looked > 0 ? `${looked} produits${beyond ? '' : ' du même rayon'} regardés.` : l}
               </Text>
             </Animated.View>
           )
@@ -328,11 +332,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderRadius: 22,
     padding: 14,
-    shadowColor: '#0F172A',
-    shadowOpacity: 0.08,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 3,
+    ...cardEdge,
   },
   notifIcon: { width: 38, height: 38, borderRadius: 9 },
   notifHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },

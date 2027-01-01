@@ -11,7 +11,6 @@
  */
 import { useState, type FC } from 'react'
 import {
-  ActivityIndicator,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -24,9 +23,12 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
 
+import { PaperGrain } from '@/components/design/PaperGrain'
+import { PrimaryButton } from '@/components/onboarding/flow/ui'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
+import { SheetDone, SheetTop } from '@/components/shared/SheetParts'
 import { colors } from '@/constants/colors'
-import { fontFamilies } from '@/constants/typography'
+import { typography } from '@/constants/typography'
 import { radius, spacing } from '@/constants/spacing'
 import {
   REPORT_OBJECTS,
@@ -81,49 +83,26 @@ export const ReportSheet: FC<Props> = ({ visible, onClose, firstName }) => {
       onRequestClose={handleClose}
     >
       <SafeAreaView style={styles.safe}>
-        <View style={styles.header}>
-          <Text style={styles.title}>Signaler un problème</Text>
-          <Pressable
-            onPress={handleClose}
-            hitSlop={10}
-            accessibilityRole="button"
-            accessibilityLabel="Fermer"
-            style={styles.close}
-          >
-            <Ionicons name="close" size={22} color={colors.ink} />
-          </Pressable>
-        </View>
+        <PaperGrain />
+        <SheetTop title="Signaler un problème" onClose={handleClose} />
 
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           style={styles.flex}
         >
           {phase === 'done' ? (
-            <View style={styles.center}>
-              <View style={[styles.statusIcon, { backgroundColor: colors.rating.vert.bg }]}>
-                <Ionicons name="checkmark" size={32} color={colors.rating.vert.DEFAULT} />
-              </View>
-              <Text style={styles.statusTitle}>Merci pour ton signalement</Text>
-              <Text style={styles.statusText}>
-                On a bien reçu ton message. Notre équipe le vérifie et fait le
-                nécessaire.
-              </Text>
-              <Pressable style={styles.primaryBtn} onPress={handleClose}>
-                <Text style={styles.primaryBtnText}>Fermer</Text>
-              </Pressable>
-            </View>
+            <SheetDone
+              title="Merci pour ton signalement"
+              text="On a bien reçu ton message, on s'en occupe."
+              onClose={handleClose}
+            />
           ) : (
             <ScrollView
               contentContainerStyle={styles.body}
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
             >
-              <Text style={styles.intro}>
-                Qu'est-ce qui te pose problème ? Sélectionne un élément puis
-                décris-nous ce qui ne va pas.
-              </Text>
-
-              <Text style={styles.label}>Objet du signalement</Text>
+              <Text style={styles.label}>Qu'est-ce qui te pose problème ?</Text>
               <View style={styles.options}>
                 {REPORT_OBJECTS.map((opt) => {
                   const selected = objectKey === opt.key
@@ -138,8 +117,8 @@ export const ReportSheet: FC<Props> = ({ visible, onClose, firstName }) => {
                     >
                       <Ionicons
                         name={selected ? 'radio-button-on' : 'radio-button-off'}
-                        size={20}
-                        color={selected ? colors.accent : colors.inkLight}
+                        size={22}
+                        color={selected ? colors.rose : colors.inkLight}
                       />
                       <Text
                         style={[styles.optionText, selected && styles.optionTextSelected]}
@@ -156,16 +135,20 @@ export const ReportSheet: FC<Props> = ({ visible, onClose, firstName }) => {
                 style={styles.input}
                 value={message}
                 onChangeText={setMessage}
-                placeholder="Décris le problème que tu as rencontré…"
+                placeholder="Raconte ce qui s'est passé…"
+                accessibilityLabel="Ton message"
                 placeholderTextColor={colors.inkLight}
                 multiline
                 maxLength={MAX}
                 textAlignVertical="top"
                 editable={canEdit}
               />
-              <Text style={styles.counter}>
-                {message.length}/{MAX}
-              </Text>
+              {/* Le compte ne sert qu'à l'approche de la limite. */}
+              {message.length > MAX - 200 ? (
+                <Text style={styles.counter}>
+                  {message.length}/{MAX}
+                </Text>
+              ) : null}
 
               {phase === 'error' ? (
                 <Text style={styles.errorText}>
@@ -173,18 +156,14 @@ export const ReportSheet: FC<Props> = ({ visible, onClose, firstName }) => {
                 </Text>
               ) : null}
 
-              <Pressable
-                style={[styles.primaryBtn, !canSend && styles.primaryBtnDisabled]}
-                onPress={handleSend}
-                disabled={!canSend}
-                haptic="primary"
-              >
-                {phase === 'sending' ? (
-                  <ActivityIndicator color="#FFFFFF" />
-                ) : (
-                  <Text style={styles.primaryBtnText}>Envoyer</Text>
-                )}
-              </Pressable>
+              <View style={styles.send}>
+                <PrimaryButton
+                  label="Envoyer"
+                  onPress={() => void handleSend()}
+                  disabled={!canSend}
+                  loading={phase === 'sending'}
+                />
+              </View>
             </ScrollView>
           )}
         </KeyboardAvoidingView>
@@ -196,61 +175,27 @@ export const ReportSheet: FC<Props> = ({ visible, onClose, firstName }) => {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
   flex: { flex: 1 },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.base,
-    paddingVertical: spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderMuted,
-  },
-  title: { fontFamily: fontFamilies.semiBold, fontSize: 17, color: colors.ink, flex: 1 },
-  close: {
-    width: 36,
-    height: 36,
-    borderRadius: radius.full,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.gray100,
-  },
-  body: { padding: spacing.base, gap: spacing.sm },
-  intro: {
-    fontFamily: fontFamilies.regular,
-    fontSize: 14,
-    lineHeight: 20,
-    color: colors.inkMuted,
-    marginBottom: spacing.sm,
-  },
-  label: {
-    fontFamily: fontFamilies.semiBold,
-    fontSize: 13,
-    color: colors.ink,
-    marginTop: spacing.sm,
-  },
+  body: { padding: spacing.base, paddingTop: spacing.xs, gap: spacing.sm },
+  label: { ...typography.smallSemiBold, color: colors.ink, marginTop: spacing.sm },
   options: { gap: spacing.sm },
   option: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
+    minHeight: 54,
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.base,
+    paddingVertical: spacing.sm,
     borderRadius: radius.lg,
     borderWidth: 1.5,
     borderColor: colors.border,
     backgroundColor: colors.surface,
   },
   optionSelected: {
-    borderColor: colors.accent,
-    backgroundColor: colors.accentSoft,
+    borderColor: colors.rose,
+    backgroundColor: colors.roseSoft,
   },
-  optionText: {
-    flex: 1,
-    fontFamily: fontFamilies.medium,
-    fontSize: 14,
-    color: colors.ink,
-  },
-  optionTextSelected: { color: colors.accentDeep },
+  optionText: { ...typography.smallMedium, flex: 1, color: colors.ink },
+  optionTextSelected: { color: colors.roseDeep },
   input: {
     minHeight: 130,
     borderRadius: radius.lg,
@@ -258,52 +203,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     padding: spacing.md,
-    fontFamily: fontFamilies.regular,
-    fontSize: 15,
+    ...typography.small,
     color: colors.ink,
   },
-  counter: {
-    alignSelf: 'flex-end',
-    fontFamily: fontFamilies.regular,
-    fontSize: 11,
-    color: colors.inkLight,
-    marginTop: -spacing.xs,
-  },
-  errorText: {
-    fontFamily: fontFamilies.medium,
-    fontSize: 13,
-    color: colors.rating.rouge.DEFAULT,
-  },
-  primaryBtn: {
-    marginTop: spacing.sm,
-    height: 52,
-    borderRadius: radius.full,
-    backgroundColor: colors.accent,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  primaryBtnDisabled: { backgroundColor: colors.inkLight },
-  primaryBtnText: { fontFamily: fontFamilies.semiBold, fontSize: 16, color: '#FFFFFF' },
-  center: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-  },
-  statusIcon: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  statusTitle: { fontFamily: fontFamilies.semiBold, fontSize: 18, color: colors.ink },
-  statusText: {
-    fontFamily: fontFamilies.regular,
-    fontSize: 14,
-    lineHeight: 20,
-    color: colors.inkMuted,
-    textAlign: 'center',
-  },
+  counter: { ...typography.caption, alignSelf: 'flex-end', color: colors.inkMuted, marginTop: -spacing.xs },
+  errorText: { ...typography.smallMedium, color: colors.rating.rouge.text },
+  send: { marginTop: spacing.sm },
 })

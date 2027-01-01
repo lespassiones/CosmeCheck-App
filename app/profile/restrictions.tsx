@@ -1,47 +1,47 @@
 /**
- * RestrictionsScreen — gestion des restrictions de l'utilisateur.
+ * « Mes restrictions » : ce qu'elle évite. Une question, deux façons d'y répondre.
  *
- * Twin mobile de l'explorateur web (RestrictionsExplorer + actions.ts) :
- *   - Onglet « Familles » : liste des familles d'ingrédients (lues depuis
- *     cosme_check.ingredient_families) avec toggles on/off.
- *   - Onglet « Ingrédients » : recherche par RPC cosme_check_search puis ajout,
- *     plus la liste des ingrédients restreints (chips supprimables).
+ *   - « Familles » : les familles d'ingrédients (cosme_check.ingredient_families), une
+ *     coche par ligne. Les siennes d'abord, puis les plus connues, le reste derrière un
+ *     bouton (01/01/2027) ; la recherche les voit toutes. « Autre », toujours en dernier,
+ *     pour le dire avec ses mots.
+ *   - « Ingrédients » : chercher un nom précis (cosme_check_search) et l'ajouter.
  *
  * Tout est persisté dans user_profiles.preferences.restrictions via un
  * read-modify-write non destructif des autres clés de preferences.
  */
 
 import { type FC, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native'
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { router } from 'expo-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { Ionicons } from '@expo/vector-icons'
-import * as Haptics from 'expo-haptics'
 
 import { colors } from '@/constants/colors'
 import { spacing, radius } from '@/constants/spacing'
+import { cardEdge } from '@/constants/shadows'
 import { typography } from '@/constants/typography'
 import { db, supabase } from '@/lib/supabase/client'
 import { readRestrictions, type UserProfileRow } from '@/lib/supabase/types'
 import { useAuth } from '@/hooks/useAuth'
 import { useProfile } from '@/hooks/useProfile'
-import { BackgroundGlow } from '@/components/design/BackgroundGlow'
-import { Reveal } from '@/components/design/Reveal'
-import { StaggerItem } from '@/components/design/motion'
+import { PaperGrain } from '@/components/design/PaperGrain'
+import { QuietButton } from '@/components/design/QuietButton'
 import { InferredRestrictionsCard } from '@/components/profile/InferredRestrictionsCard'
+import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
+import { KeyboardScroll } from '@/components/shared/KeyboardScroll'
+import { useOther } from '@/components/shared/OtherAnswer'
+import { PageTop } from '@/components/shared/PageTop'
+import { SearchBar } from '@/components/shared/SearchBar'
+import { SegmentedControl } from '@/components/shared/SegmentedControl'
 
 const MAX_FAMILIES = 60
 const MAX_INGREDIENTS = 80
 const SEARCH_DEBOUNCE_MS = 250
+/** Les familles montrées d'emblée, en plus des siennes : les plus connues, dans l'ordre de la base. */
+const FIRST_FAMILIES = 10
+const AVOID_SAVE_MS = 800
 
 type Tab = 'families' | 'ingredients'
 
@@ -76,7 +76,7 @@ const RestrictionsScreen: FC = () => {
   const insets = useSafeAreaInsets()
   const { user } = useAuth()
   const userId = user?.id ?? null
-  const { profile, restrictions, updateProfile } = useProfile()
+  const { profile, skin, restrictions, updateProfile, saveSkin } = useProfile()
   const queryClient = useQueryClient()
 
   const [tab, setTab] = useState<Tab>('families')
@@ -96,6 +96,7 @@ const RestrictionsScreen: FC = () => {
   const familySet = useMemo(() => new Set(restrictions.families), [restrictions.families])
   // Filtre local de la liste des familles (aucune requête).
   const [familyQuery, setFamilyQuery] = useState('')
+  const [allFamilies, setAllFamilies] = useState(false)
 
   // ── Chargement du catalogue de familles ───────────────────────────
   useEffect(() => {
@@ -155,9 +156,10 @@ const RestrictionsScreen: FC = () => {
     const on = sortedFamilies.filter((f) => first.has(f.slug))
     const off = sortedFamilies.filter((f) => !first.has(f.slug))
     const q = normalize(familyQuery.trim())
-    const all = [...on, ...off]
-    return q ? all.filter((f) => normalize(f.name).includes(q)) : all
-  }, [sortedFamilies, pinnedOn, familyQuery])
+    if (q) return [...on, ...off].filter((f) => normalize(f.name).includes(q))
+    return [...on, ...(allFamilies ? off : off.slice(0, FIRST_FAMILIES))]
+  }, [sortedFamilies, pinnedOn, familyQuery, allFamilies])
+  const hiddenFamilies = familyQuery.trim() ? 0 : families.length - visibleFamilies.length
 
   // ── Persistance read-modify-write ─────────────────────────────────
   const persist = useCallback(
@@ -187,7 +189,6 @@ const RestrictionsScreen: FC = () => {
 
   const toggleFamily = useCallback(
     (slug: string) => {
-      Haptics.selectionAsync().catch(() => {})
       persist((r) => {
         if (r.families.includes(slug)) {
           return { ...r, families: r.families.filter((f) => f !== slug) }
@@ -201,7 +202,6 @@ const RestrictionsScreen: FC = () => {
 
   const addIngredient = useCallback(
     (res: SearchResult) => {
-      Haptics.selectionAsync().catch(() => {})
       setQuery('')
       setResults([])
       persist((r) => {
@@ -220,6 +220,31 @@ const RestrictionsScreen: FC = () => {
     (slug: string) =>
       persist((r) => ({ ...r, ingredients: r.ingredients.filter((i) => i.slug !== slug) })),
     [persist],
+  )
+
+  // ── « Autre » : la même case que « Allergies connues » du profil ────
+  const [avoid, setAvoid] = useState<string | null>(null)
+  const pendingAvoid = useRef<{ text: string; timer: ReturnType<typeof setTimeout> } | null>(null)
+  const saveAvoid = useRef<(text: string) => void>(() => {})
+  saveAvoid.current = (text) => {
+    pendingAvoid.current = null
+    saveSkin({ allergiesFreeform: text }).catch((e) =>
+      setError(e instanceof Error ? e.message : 'Une erreur est survenue.'),
+    )
+  }
+  const onChangeAvoid = (text: string) => {
+    setAvoid(text)
+    if (pendingAvoid.current) clearTimeout(pendingAvoid.current.timer)
+    pendingAvoid.current = { text, timer: setTimeout(() => saveAvoid.current(text), AVOID_SAVE_MS) }
+  }
+  // Retour avant la fin du délai : ce qui est écrit part quand même.
+  useEffect(
+    () => () => {
+      if (!pendingAvoid.current) return
+      clearTimeout(pendingAvoid.current.timer)
+      saveAvoid.current(pendingAvoid.current.text)
+    },
+    [],
   )
 
   // ── Recherche débounce via RPC cosme_check_search ──────────────────
@@ -271,207 +296,154 @@ const RestrictionsScreen: FC = () => {
 
   return (
     <View style={styles.root}>
-      <BackgroundGlow />
+      <PaperGrain />
       <SafeAreaView style={styles.safe} edges={['top']}>
-        <View style={styles.header}>
-          <Pressable
-            style={styles.backBtn}
-            onPress={() => router.back()}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="Retour"
-          >
-            <Ionicons name="chevron-back" size={24} color={colors.ink} />
-          </Pressable>
-          <Text style={styles.headerTitle}>Mes restrictions</Text>
-          <View style={styles.backBtn}>
-            {isSaving ? <ActivityIndicator size="small" color={colors.rose} /> : null}
-          </View>
-        </View>
+        <PageTop
+          onBack={() => router.back()}
+          title="Mes restrictions"
+          subtitle="Coche ce que tu évites : je te préviens sur chaque produit qui en contient."
+          right={isSaving ? <ActivityIndicator size="small" color={colors.inkMuted} /> : null}
+        />
 
-        <ScrollView
+        <KeyboardScroll
           contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + spacing['2xl'] }]}
           showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
         >
-          {/* Entrée douce : intro, carte déduite, onglets puis panneau. */}
-          <Reveal stagger={70} style={styles.revealStack}>
-            <Text style={styles.intro}>
-              Choisis les familles et les ingrédients précis que tu veux éviter. Cosme Check te
-              préviendra à chaque analyse si un produit en contient.
-            </Text>
+          {error ? <Text style={styles.error}>{error}</Text> : null}
 
-            {error ? <Text style={styles.error}>{error}</Text> : null}
+          <SegmentedControl<Tab>
+            segments={[
+              { key: 'families', label: counted('Familles', restrictions.families.length) },
+              { key: 'ingredients', label: counted('Ingrédients', restrictions.ingredients.length) },
+            ]}
+            value={tab}
+            onChange={setTab}
+          />
 
-            {/* ── Onglets (28/09/2026 : contrôle segmenté, onglet actif plein) ── */}
-            <View style={styles.tabs}>
-              <TabButton
-                label="Familles"
-                count={restrictions.families.length}
-                active={tab === 'families'}
-                onPress={() => setTab('families')}
-              />
-              <TabButton
-                label="Ingrédients"
-                count={restrictions.ingredients.length}
-                active={tab === 'ingredients'}
-                onPress={() => setTab('ingredients')}
-              />
-            </View>
-
-            {/* Récap LECTURE SEULE des sensibilités déduites du profil (worker IA
-                back-end), replié par défaut. Rien n'est activé ; null si pas encore calculé. */}
-            <InferredRestrictionsCard userId={userId} />
-
-            {tab === 'families' ? (
-              <FamiliesPanel
+          {tab === 'families' ? (
+            <>
+              <SearchBar value={familyQuery} onChangeText={setFamilyQuery} placeholder="Chercher une famille" />
+              <FamiliesList
                 families={visibleFamilies}
-                query={familyQuery}
-                onChangeQuery={setFamilyQuery}
+                searching={familyQuery.trim().length > 0}
                 loading={familiesLoading}
                 selected={familySet}
                 onToggle={toggleFamily}
                 disabled={isSaving}
+                avoid={avoid ?? skin.allergiesFreeform ?? ''}
+                onChangeAvoid={onChangeAvoid}
               />
-            ) : (
-              <IngredientsPanel
-                query={query}
-                onChangeQuery={onChangeQuery}
-                searching={searching}
-                results={filteredResults}
-                onAdd={addIngredient}
-                ingredients={restrictions.ingredients}
-                onRemove={removeIngredient}
-                disabled={isSaving}
-              />
-            )}
-          </Reveal>
-        </ScrollView>
+              {hiddenFamilies > 0 && !familiesLoading ? (
+                <QuietButton label={`Voir les ${hiddenFamilies} autres familles`} onPress={() => setAllFamilies(true)} />
+              ) : null}
+              {/* Ce que ses réponses laissent penser. Rien n'est activé ; absent si pas calculé. */}
+              <InferredRestrictionsCard userId={userId} />
+            </>
+          ) : (
+            <IngredientsPanel
+              query={query}
+              onChangeQuery={onChangeQuery}
+              searching={searching}
+              results={filteredResults}
+              onAdd={addIngredient}
+              ingredients={restrictions.ingredients}
+              onRemove={removeIngredient}
+              disabled={isSaving}
+            />
+          )}
+        </KeyboardScroll>
       </SafeAreaView>
     </View>
   )
 }
 
-// ─── Onglet ───────────────────────────────────────────────────────────
-
-const TabButton: FC<{
-  label: string
-  count: number
-  active: boolean
-  onPress: () => void
-}> = ({ label, count, active, onPress }) => (
-  <Pressable
-    onPress={onPress}
-    accessibilityRole="button"
-    accessibilityState={{ selected: active }}
-    style={[styles.tabBtn, active && styles.tabBtnActive]}
-  >
-    <Text style={[styles.tabText, active && styles.tabTextActive]}>
-      {count > 0 ? `${label} · ${count}` : label}
-    </Text>
-  </Pressable>
-)
-
-// ─── Panneau familles ──────────────────────────────────────────────────
-
-const FamiliesPanel: FC<{
-  families: IngredientFamily[]
-  query: string
-  onChangeQuery: (v: string) => void
-  loading: boolean
-  selected: Set<string>
-  onToggle: (slug: string) => void
-  disabled: boolean
-}> = ({ families, query, onChangeQuery, loading, selected, onToggle, disabled }) => {
-  if (loading) {
-    return (
-      <View style={[styles.card, styles.cardPadded]}>
-        <ActivityIndicator size="small" color={colors.accent} />
-      </View>
-    )
-  }
-  if (families.length === 0 && !query.trim()) {
-    return (
-      <View style={[styles.card, styles.cardPadded]}>
-        <Text style={styles.emptyText}>
-          La liste des familles est momentanément indisponible. Réessaie plus tard.
-        </Text>
-      </View>
-    )
-  }
-  return (
-    <View style={styles.ingPanel}>
-      <SearchField value={query} onChangeText={onChangeQuery} placeholder="Rechercher une famille" />
-      {families.length === 0 ? (
-        <View style={[styles.card, styles.cardPadded]}>
-          <Text style={styles.emptyText}>Aucune famille ne correspond.</Text>
-        </View>
-      ) : (
-    <View style={styles.card}>
-      {families.map((fam, i) => {
-        const on = selected.has(fam.slug)
-        return (
-          // Entrée échelonnée des lignes (délai plafonné par StaggerItem).
-          <StaggerItem key={fam.slug} index={i}>
-            <Pressable
-              onPress={() => onToggle(fam.slug)}
-              disabled={disabled}
-              style={[styles.familyRow, i > 0 && styles.familyRowBorder]}
-            >
-              <View style={styles.familyInfo}>
-                <Text style={styles.familyName}>{fam.name}</Text>
-                {!fam.tagSlug ? (
-                  <View style={styles.soonBadge}>
-                    <Text style={styles.soonBadgeText}>Bientôt</Text>
-                  </View>
-                ) : null}
-              </View>
-              <View style={[styles.toggle, on && styles.toggleOn]}>
-                <View style={[styles.knob, on && styles.knobOn]} />
-              </View>
-            </Pressable>
-          </StaggerItem>
-        )
-      })}
-    </View>
-      )}
-    </View>
-  )
-}
-
-/** Champ de recherche blanc (familles et ingrédients). */
-const SearchField: FC<{
-  value: string
-  onChangeText: (v: string) => void
-  placeholder: string
-}> = ({ value, onChangeText, placeholder }) => (
-  <View style={styles.searchWrap}>
-    <Ionicons name="search" size={18} color={colors.inkLight} />
-    <TextInput
-      style={styles.searchInput}
-      value={value}
-      onChangeText={onChangeText}
-      placeholder={placeholder}
-      placeholderTextColor={colors.inkLight}
-      autoCapitalize="none"
-      autoCorrect={false}
-      returnKeyType="search"
-      selectionColor={colors.textSelection}
-    />
-    {value.length > 0 ? (
-      <Pressable hitSlop={8} onPress={() => onChangeText('')} accessibilityLabel="Effacer la recherche">
-        <Ionicons name="close-circle" size={18} color={colors.inkLight} />
-      </Pressable>
-    ) : null}
-  </View>
-)
+const counted = (label: string, n: number): string => (n > 0 ? `${label} (${n})` : label)
 
 /** Minuscules sans accents, pour filtrer « Parabènes » avec « parabene ». */
 function normalize(s: string): string {
   return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
 }
 
-// ─── Panneau ingrédients ───────────────────────────────────────────────
+// ─── Les familles : une coche par ligne ────────────────────────────────
+
+const FamiliesList: FC<{
+  families: IngredientFamily[]
+  searching: boolean
+  loading: boolean
+  selected: Set<string>
+  onToggle: (slug: string) => void
+  disabled: boolean
+  /** Ce qu'elle évite, avec ses mots. */
+  avoid: string
+  onChangeAvoid: (text: string) => void
+}> = ({ families, searching, loading, selected, onToggle, disabled, avoid, onChangeAvoid }) => {
+  const other = useOther({ question: 'avoid', value: avoid, onChange: onChangeAvoid })
+  if (loading) {
+    return (
+      <View style={[styles.card, styles.cardPadded]}>
+        <ActivityIndicator size="small" color={colors.inkMuted} />
+      </View>
+    )
+  }
+  return (
+    <>
+      <View style={styles.card}>
+        {families.length === 0 ? (
+          <Text style={[styles.emptyText, styles.cardPadded]}>
+            {searching
+              ? 'Aucune famille ne porte ce nom. Écris-le dans « Autre ».'
+              : 'La liste ne se charge pas. Réessaie dans un instant.'}
+          </Text>
+        ) : (
+          families.map((fam, i) => (
+            <CheckRow
+              key={fam.slug}
+              label={fam.name}
+              note={fam.tagSlug ? undefined : 'Bientôt'}
+              on={selected.has(fam.slug)}
+              first={i === 0}
+              disabled={disabled}
+              onPress={() => onToggle(fam.slug)}
+            />
+          ))
+        )}
+        {/* Toujours le dernier choix, même quand la recherche ne trouve rien. */}
+        <CheckRow label={other.label} on={other.open} onPress={other.toggle} />
+      </View>
+      {other.field}
+    </>
+  )
+}
+
+const CheckRow: FC<{
+  label: string
+  note?: string
+  on: boolean
+  first?: boolean
+  disabled?: boolean
+  onPress: () => void
+}> = ({ label, note, on, first = false, disabled = false, onPress }) => (
+  <Pressable
+    onPress={onPress}
+    disabled={disabled}
+    haptic="selection"
+    pressScale={false}
+    style={[styles.row, !first && styles.rowLine]}
+    accessibilityRole="checkbox"
+    accessibilityState={{ checked: on, disabled }}
+    accessibilityLabel={label}
+  >
+    <Text style={[styles.rowText, on && styles.rowTextOn]}>{label}</Text>
+    {note ? <Text style={styles.soon}>{note}</Text> : null}
+    <Ionicons
+      name={on ? 'checkmark-circle' : 'ellipse-outline'}
+      size={26}
+      color={on ? colors.rose : colors.gray300}
+    />
+  </Pressable>
+)
+
+// ─── Un ingrédient précis : le chercher, l'ajouter, le retirer ─────────
 
 const IngredientsPanel: FC<{
   query: string
@@ -485,68 +457,68 @@ const IngredientsPanel: FC<{
 }> = ({ query, onChangeQuery, searching, results, onAdd, ingredients, onRemove, disabled }) => {
   const showResults = query.trim().length >= 2
   return (
-    <View style={styles.ingPanel}>
-      <SearchField value={query} onChangeText={onChangeQuery} placeholder="Rechercher un ingrédient" />
+    <>
+      <SearchBar value={query} onChangeText={onChangeQuery} placeholder="Chercher un ingrédient" />
 
       {showResults ? (
         <View style={styles.card}>
           {searching ? (
-            <View style={styles.resultLoading}>
-              <ActivityIndicator size="small" color={colors.accent} />
+            <View style={styles.cardPadded}>
+              <ActivityIndicator size="small" color={colors.inkMuted} />
             </View>
           ) : results.length === 0 ? (
-            <Text style={styles.resultEmpty}>Aucun ingrédient ne correspond.</Text>
+            <Text style={[styles.emptyText, styles.cardPadded]}>Aucun ingrédient ne porte ce nom.</Text>
           ) : (
             results.map((r, i) => (
-              <View key={r.slug} style={[styles.resultRow, i > 0 && styles.familyRowBorder]}>
+              <Pressable
+                key={r.slug}
+                onPress={() => onAdd(r)}
+                disabled={disabled}
+                haptic="selection"
+                pressScale={false}
+                style={[styles.row, i > 0 && styles.rowLine]}
+                accessibilityRole="button"
+                accessibilityLabel={`Éviter ${r.name}`}
+              >
                 <ColorDot color={r.colorRating} />
-                <Text style={styles.resultName} numberOfLines={1}>
+                <Text style={styles.rowText} numberOfLines={2}>
                   {r.name}
                 </Text>
-                <Pressable
-                  onPress={() => onAdd(r)}
-                  disabled={disabled}
-                  accessibilityRole="button"
-                  style={({ pressed }) => [styles.addBtn, pressed && styles.addBtnPressed]}
-                >
-                  <Text style={styles.addBtnText}>+ Ajouter</Text>
-                </Pressable>
-              </View>
+                <Text style={styles.add}>Ajouter</Text>
+              </Pressable>
             ))
           )}
         </View>
       ) : null}
 
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>
-          Ingrédients à éviter{ingredients.length > 0 ? ` (${ingredients.length})` : ''}
-        </Text>
-        {ingredients.length === 0 ? (
-          <View style={[styles.card, styles.cardPadded]}>
-            <Text style={styles.emptyText}>
-              Aucun ingrédient ajouté. Utilise la recherche ci-dessus pour en ajouter.
-            </Text>
-          </View>
-        ) : (
-          <View style={styles.chips}>
-            {ingredients.map((ing) => (
-              <View key={ing.slug} style={styles.chip}>
-                <Text style={styles.chipText}>{ing.name}</Text>
-                <Pressable
-                  hitSlop={8}
-                  disabled={disabled}
-                  onPress={() => void onRemove(ing.slug)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Retirer ${ing.name}`}
-                >
-                  <Ionicons name="close" size={16} color={colors.inkMuted} />
-                </Pressable>
-              </View>
-            ))}
-          </View>
-        )}
-      </View>
-    </View>
+      {ingredients.length === 0 ? (
+        showResults ? null : (
+          <Text style={[styles.emptyText, styles.hint]}>
+            Un ingrédient ne te va pas ? Cherche son nom ici, je le surveille pour toi.
+          </Text>
+        )
+      ) : (
+        <View style={styles.card}>
+          {ingredients.map((ing, i) => (
+            <View key={ing.slug} style={[styles.row, i > 0 && styles.rowLine]}>
+              <Text style={[styles.rowText, styles.rowTextOn]} numberOfLines={2}>
+                {ing.name}
+              </Text>
+              <Pressable
+                disabled={disabled}
+                onPress={() => void onRemove(ing.slug)}
+                haptic="warning"
+                style={styles.remove}
+                accessibilityRole="button"
+                accessibilityLabel={`Ne plus éviter ${ing.name}`}
+              >
+                <Text style={styles.removeText}>Retirer</Text>
+              </Pressable>
+            </View>
+          ))}
+        </View>
+      )}
+    </>
   )
 }
 
@@ -567,138 +539,30 @@ const ColorDot: FC<{ color: string | null }> = ({ color }) => {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   safe: { flex: 1 },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.base,
-    paddingVertical: spacing.sm,
-  },
-  backBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
-  headerTitle: { ...typography.h4, color: colors.ink },
-  content: { paddingHorizontal: spacing.xl, paddingTop: spacing.base, gap: spacing.lg },
-  // Reveal devient l'unique enfant du ScrollView : on y reporte le gap.
-  revealStack: { gap: spacing.lg },
-  intro: { ...typography.small, color: colors.inkMuted },
+  content: { paddingHorizontal: spacing.base, paddingTop: spacing.xs, gap: spacing.md },
   error: { ...typography.small, color: colors.error },
 
-  // Onglets : contrôle segmenté blanc, onglet actif plein (rose de l'appli).
-  tabs: {
-    flexDirection: 'row',
-    backgroundColor: colors.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    borderRadius: radius.full,
-    padding: 4,
-    gap: 4,
-  },
-  tabBtn: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: spacing.md,
-    borderRadius: radius.full,
-  },
-  tabBtnActive: { backgroundColor: colors.accent },
-  tabText: { ...typography.smallSemiBold, fontSize: 15, color: colors.inkMuted },
-  tabTextActive: { color: '#FFFFFF' },
-
-  // Cartes blanches à filet (remplacent les cartes néomorphiques grises).
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    overflow: 'hidden',
-  },
+  card: { backgroundColor: colors.surface, borderRadius: radius.card, overflow: 'hidden', ...cardEdge },
   cardPadded: { padding: spacing.lg },
   emptyText: { ...typography.small, color: colors.inkMuted },
+  hint: { textAlign: 'center', paddingHorizontal: spacing.xl, paddingVertical: spacing.lg },
 
-  // Familles
-  familyRow: {
+  row: {
+    minHeight: 54,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.base,
-  },
-  familyRowBorder: { borderTopWidth: 1, borderTopColor: colors.border },
-  familyInfo: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' },
-  familyName: { ...typography.body, color: colors.ink },
-  soonBadge: {
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
-    borderRadius: radius.full,
-    backgroundColor: colors.gray100,
-  },
-  soonBadgeText: { ...typography.xsSemiBold, color: colors.inkMuted },
-  toggle: {
-    width: 46,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: colors.gray300,
-    padding: 3,
-    justifyContent: 'center',
-  },
-  toggleOn: { backgroundColor: colors.accent },
-  knob: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: '#FFFFFF',
-  },
-  knobOn: { alignSelf: 'flex-end' },
-
-  // Ingrédients
-  ingPanel: { gap: spacing.lg },
-  searchWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    borderRadius: radius.lg,
     paddingHorizontal: spacing.base,
-    gap: spacing.sm,
-  },
-  searchInput: { ...typography.body, color: colors.ink, flex: 1, paddingVertical: spacing.md },
-  resultLoading: { padding: spacing.lg, alignItems: 'center' },
-  resultEmpty: { ...typography.small, color: colors.inkMuted, padding: spacing.lg },
-  resultRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-  },
-  resultName: { ...typography.smallMedium, color: colors.ink, flex: 1 },
-  dot: { width: 10, height: 10, borderRadius: 5 },
-  addBtn: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-    borderRadius: radius.full,
-    backgroundColor: colors.accent,
-  },
-  addBtnPressed: { opacity: 0.85 },
-  addBtnText: { ...typography.xsSemiBold, color: '#FFFFFF' },
-
-  // Sections / chips
-  section: { gap: spacing.sm },
-  sectionTitle: { ...typography.smallSemiBold, color: colors.ink },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingLeft: spacing.md,
-    paddingRight: spacing.sm,
     paddingVertical: spacing.sm,
-    borderRadius: radius.full,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
   },
-  chipText: { ...typography.smallMedium, color: colors.ink },
+  rowLine: { borderTopWidth: 1, borderTopColor: colors.borderMuted },
+  rowText: { ...typography.body, flex: 1, minWidth: 0, color: colors.ink },
+  rowTextOn: { ...typography.bodySemiBold },
+  soon: { ...typography.xs, color: colors.inkMuted },
+  dot: { width: 10, height: 10, borderRadius: 5 },
+  add: { ...typography.smallSemiBold, color: colors.roseDeep },
+  remove: { minHeight: 44, justifyContent: 'center', paddingLeft: spacing.sm },
+  removeText: { ...typography.smallMedium, color: colors.inkMuted },
 })
 
 export default RestrictionsScreen

@@ -2,8 +2,9 @@
  * SegmentedControl : sélecteur d'onglets en pilule (Historique : Analyses /
  * Favoris / Promesses).
  *
- * Rail gris clair bordé, segment actif = pilule encre foncée à texte blanc qui
- * GLISSE d'un segment à l'autre (timing, sans ressort ; ReduceMotion.System).
+ * Un rail couleur papier, et la partie choisie sur une pilule blanche qui GLISSE de
+ * l'une à l'autre (timing, sans ressort ; ReduceMotion.System). Jamais en rose ni en
+ * encre pleine : choisir une vue n'est pas une action.
  * La pilule est positionnée d'après la largeur mesurée du rail (onLayout) :
  * avant la première mesure, elle n'est pas affichée (pas de saut au montage).
  */
@@ -104,9 +105,9 @@ const styles = StyleSheet.create({
     height: 44,
     padding: PAD,
     borderRadius: radius.full,
-    backgroundColor: colors.gray100,
+    backgroundColor: colors.track,
     borderWidth: BORDER,
-    borderColor: colors.border,
+    borderColor: colors.track,
   },
   pill: {
     position: 'absolute',
@@ -114,7 +115,7 @@ const styles = StyleSheet.create({
     bottom: PAD,
     left: PAD,
     borderRadius: radius.full,
-    backgroundColor: colors.ink,
+    backgroundColor: colors.surface,
   },
   segment: {
     flex: 1,
@@ -123,11 +124,11 @@ const styles = StyleSheet.create({
   },
   label: {
     fontFamily: fontFamilies.medium,
-    fontSize: 14,
-    color: colors.ink,
+    fontSize: 15,
+    color: colors.inkMuted,
   },
   labelActive: {
     fontFamily: fontFamilies.semiBold,
-    color: colors.surface,
+    color: colors.ink,
   },
 })

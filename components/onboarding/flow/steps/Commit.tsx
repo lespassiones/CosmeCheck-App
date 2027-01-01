@@ -614,11 +614,6 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     borderWidth: 1,
     borderColor: colors.border,
-    shadowColor: colors.gray900,
-    shadowOpacity: 0.07,
-    shadowRadius: 22,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 3,
   },
   cardGlow: {
     position: 'absolute',
@@ -692,11 +687,6 @@ const styles = StyleSheet.create({
     height: BUTTON_H,
     borderRadius: RADIUS,
     backgroundColor: colors.roseSoft,
-    shadowColor: colors.rose,
-    shadowOpacity: 0.22,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 3,
   },
   holdClip: {
     flex: 1,

@@ -14,8 +14,8 @@
  * plat, puces blanches bordées, puce choisie en noir).
  */
 
-import { useState, type FC } from 'react'
-import { StyleSheet, TextInput } from 'react-native'
+import { type FC } from 'react'
+import { StyleSheet } from 'react-native'
 
 import {
   HAIR_CONCERN_LABEL,
@@ -29,13 +29,12 @@ import {
   type SkinTypeBody,
   type SkinTypeFace,
 } from '@/lib/skin/profile'
-import { colors } from '@/constants/colors'
 import { spacing } from '@/constants/spacing'
 import { Reveal } from '@/components/design/Reveal'
+import { useOther } from '@/components/shared/OtherAnswer'
+import { otherHair } from '@/lib/onboarding/other'
 import { PackedChips } from '@/components/onboarding/PackedChips'
-import { ChoiceChip, FormSection, formInput } from '@/components/profile/ProfileFormKit'
-
-const OTHER = '__other__'
+import { ChoiceChip, FormSection } from '@/components/profile/ProfileFormKit'
 
 interface Props {
   value: SkinProfile
@@ -43,25 +42,16 @@ interface Props {
 }
 
 export const Step1Skin: FC<Props> = ({ value, onChange }) => {
-  // « Autre » est actif si un texte libre est déjà présent.
-  const [faceOtherOpen, setFaceOtherOpen] = useState(
-    () => Boolean(value.otherSkinTypeFace),
-  )
-  const [bodyOtherOpen, setBodyOtherOpen] = useState(
-    () => Boolean(value.otherSkinTypeBody),
-  )
-  const [hairOtherOpen, setHairOtherOpen] = useState(
-    () => Boolean(value.otherHair),
-  )
+  // « Autre » s'ajoute au choix fait au-dessus : il le précise, il ne le remplace plus.
+  const face = useOther({ question: 'face', value: value.otherSkinTypeFace, onChange: (t) => onChange({ otherSkinTypeFace: t }) })
+  const body = useOther({ question: 'body', value: value.otherSkinTypeBody, onChange: (t) => onChange({ otherSkinTypeBody: t }) })
+  const hair = useOther({
+    question: 'hair',
+    value: otherHair(value),
+    onChange: (t) => onChange({ otherHair: t, otherHairConcerns: undefined }),
+  })
 
   const hairSelected = value.hairConcerns ?? []
-
-  const toggleHairOther = () => {
-    const next = !hairOtherOpen
-    setHairOtherOpen(next)
-    // Refermer « Autre » vide le texte libre associé.
-    if (!next) onChange({ otherHair: undefined })
-  }
 
   const toggleHair = (key: HairConcern) => {
     const set = new Set<HairConcern>(hairSelected)
@@ -70,50 +60,17 @@ export const Step1Skin: FC<Props> = ({ value, onChange }) => {
     onChange({ hairConcerns: Array.from(set) })
   }
 
-  const selectFace = (key: SkinTypeFace | typeof OTHER) => {
-    if (key === OTHER) {
-      const next = !faceOtherOpen
-      setFaceOtherOpen(next)
-      // Choisir « Autre » désélectionne le type prédéfini ; le refermer vide le texte.
-      onChange(
-        next
-          ? { skinTypeFace: undefined }
-          : { otherSkinTypeFace: undefined },
-      )
-      return
-    }
-    const isSame = value.skinTypeFace === key
-    setFaceOtherOpen(false)
-    onChange({
-      skinTypeFace: isSame ? undefined : key,
-      otherSkinTypeFace: undefined,
-    })
-  }
+  const selectFace = (key: SkinTypeFace) =>
+    onChange({ skinTypeFace: value.skinTypeFace === key ? undefined : key })
 
-  const selectBody = (key: SkinTypeBody | typeof OTHER) => {
-    if (key === OTHER) {
-      const next = !bodyOtherOpen
-      setBodyOtherOpen(next)
-      onChange(
-        next
-          ? { skinTypeBody: undefined }
-          : { otherSkinTypeBody: undefined },
-      )
-      return
-    }
-    const isSame = value.skinTypeBody === key
-    setBodyOtherOpen(false)
-    onChange({
-      skinTypeBody: isSame ? undefined : key,
-      otherSkinTypeBody: undefined,
-    })
-  }
+  const selectBody = (key: SkinTypeBody) =>
+    onChange({ skinTypeBody: value.skinTypeBody === key ? undefined : key })
 
   return (
     <Reveal stagger={70} style={styles.root}>
       {/* ── Visage ───────────────────────────────────────────── */}
       <FormSection title="Ton type de peau (visage)" hint="Choisis ce qui te ressemble le plus.">
-        <PackedChips>
+        <PackedChips last={<ChoiceChip label={face.label} selected={face.open} onPress={face.toggle} />}>
           {SKIN_TYPES_FACE.map((key) => (
             <ChoiceChip
               key={key}
@@ -122,28 +79,13 @@ export const Step1Skin: FC<Props> = ({ value, onChange }) => {
               onPress={() => selectFace(key)}
             />
           ))}
-          <ChoiceChip
-            key="__other__"
-            label="Autre"
-            selected={faceOtherOpen}
-            onPress={() => selectFace(OTHER)}
-          />
         </PackedChips>
-        {faceOtherOpen ? (
-          <TextInput
-            style={formInput.line}
-            value={value.otherSkinTypeFace ?? ''}
-            onChangeText={(t) => onChange({ otherSkinTypeFace: t })}
-            placeholder="Décris ton type de peau du visage"
-            placeholderTextColor={colors.inkLight}
-            maxLength={120}
-          />
-        ) : null}
+        {face.field}
       </FormSection>
 
       {/* ── Corps ────────────────────────────────────────────── */}
       <FormSection title="Ton type de peau (corps)" hint="Comment se comporte la peau de ton corps ?">
-        <PackedChips>
+        <PackedChips last={<ChoiceChip label={body.label} selected={body.open} onPress={body.toggle} />}>
           {SKIN_TYPES_BODY.map((key) => (
             <ChoiceChip
               key={key}
@@ -152,31 +94,16 @@ export const Step1Skin: FC<Props> = ({ value, onChange }) => {
               onPress={() => selectBody(key)}
             />
           ))}
-          <ChoiceChip
-            key="__other__"
-            label="Autre"
-            selected={bodyOtherOpen}
-            onPress={() => selectBody(OTHER)}
-          />
         </PackedChips>
-        {bodyOtherOpen ? (
-          <TextInput
-            style={formInput.line}
-            value={value.otherSkinTypeBody ?? ''}
-            onChangeText={(t) => onChange({ otherSkinTypeBody: t })}
-            placeholder="Décris ton type de peau du corps"
-            placeholderTextColor={colors.inkLight}
-            maxLength={120}
-          />
-        ) : null}
+        {body.field}
       </FormSection>
 
       {/* ── Cheveux (état) ───────────────────────────────────── */}
       <FormSection
         title="L'état de tes cheveux"
-        hint="Plusieurs choix possibles, laisse vide si tu n'es pas concerné·e."
+        hint="Plusieurs choix possibles."
       >
-        <PackedChips>
+        <PackedChips last={<ChoiceChip label={hair.label} selected={hair.open} onPress={hair.toggle} />}>
           {HAIR_STATE_CONCERNS.map((key) => (
             <ChoiceChip
               key={key}
@@ -185,23 +112,8 @@ export const Step1Skin: FC<Props> = ({ value, onChange }) => {
               onPress={() => toggleHair(key)}
             />
           ))}
-          <ChoiceChip
-            key="__other__"
-            label="Autre"
-            selected={hairOtherOpen}
-            onPress={toggleHairOther}
-          />
         </PackedChips>
-        {hairOtherOpen ? (
-          <TextInput
-            style={formInput.line}
-            value={value.otherHair ?? ''}
-            onChangeText={(t) => onChange({ otherHair: t })}
-            placeholder="Décris l'état de tes cheveux"
-            placeholderTextColor={colors.inkLight}
-            maxLength={200}
-          />
-        ) : null}
+        {hair.field}
       </FormSection>
     </Reveal>
   )

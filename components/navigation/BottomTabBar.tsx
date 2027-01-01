@@ -2,19 +2,22 @@
  * BottomTabBar : barre d'onglets COLLÉE en bas de l'écran (28/09/2026).
  *
  * Elle ne flotte plus : fond blanc sur toute la largeur, coins du haut arrondis
- * (24 px), ombre noire vers le haut, et elle descend jusqu'au bord de l'écran
+ * (24 px), une ombre légère vers le haut, et elle descend jusqu'au bord de l'écran
  * (la zone du geste système est incluse dans son fond). Les onglets restent
  * centrés sur 520 px au plus.
  *
- * 5 emplacements : Accueil · Routine · [Scan, bouton central surélevé qui
- * ouvre le choix de méthode] · Historique · Profil (Profil a remplacé
- * Promesses le 28/09/2026 ; les promesses vivent dans l'Historique). Le Beauty Advisor est
- * le bouton flottant à droite, avec Perle dedans (`app/(tabs)/_layout.tsx`).
+ * 5 emplacements : Accueil · Routine · [Scan, bouton central surélevé] · Historique ·
+ * Profil (Profil a remplacé Promesses le 28/09/2026 ; les promesses vivent dans
+ * l'Historique). Perle est le bouton flottant à droite (`app/(tabs)/_layout.tsx`).
+ *
+ * Scan ouvre la caméra tout de suite (01/01/2027). Avant, une feuille demandait « Comment
+ * veux-tu analyser ? » : une question et un toucher de trop devant le geste principal.
+ * Ses deux autres réponses, chercher et coller, attendent sous la caméra.
  * L'item actif voit son icône se REMPLIR de rose (variante `filled` de
  * NavIcons, sans pastille autour) + label rose gras ; inactif = contour gris.
  */
 
-import { type FC, useCallback, useMemo, useState } from 'react'
+import { type FC, useCallback, useMemo } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import * as Haptics from 'expo-haptics'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -27,7 +30,10 @@ import {
   UserIcon,
 } from '@/components/navigation/NavIcons'
 import { ScanFAB } from '@/components/navigation/ScanFAB'
-import { ScanMethodSheet, type ScanMethod } from '@/components/scan/ScanMethodSheet'
+import { colors } from '@/constants/colors'
+import { ROUTES } from '@/constants/routes'
+import { floatingUp } from '@/constants/shadows'
+import { typography } from '@/constants/typography'
 
 type IconCmp = FC<{ size?: number; color?: string; filled?: boolean }>
 
@@ -39,9 +45,17 @@ const TAB_META: Record<string, { label: string; Icon: IconCmp }> = {
   profil: { label: 'Profil', Icon: UserIcon },
 }
 
-// Couleurs reprises du web : actif #F43F5E, inactif #4B5563.
-const ACTIVE = '#F43F5E'
-const INACTIVE = '#4B5563'
+/** L'onglet où « Retour » ramène quand on ferme la caméra. */
+const TAB_PATH: Record<string, string> = {
+  index: ROUTES.TABS.HOME,
+  routine: ROUTES.TABS.ROUTINE,
+  history: ROUTES.TABS.HISTORY,
+  profil: ROUTES.TABS.PROFIL,
+}
+
+// L'icône et son mot : rose quand l'onglet est ouvert, encre douce sinon.
+const ACTIVE = colors.roseDeep
+const INACTIVE = colors.inkMuted
 
 /** Hauteur de la barre hors zone du geste système (le bouton flottant s'y cale). */
 export const TAB_BAR_HEIGHT = 66
@@ -57,7 +71,6 @@ export const TAB_CONTENT_BOTTOM = TAB_BAR_HEIGHT + ADVISOR_FAB_GAP + ADVISOR_FAB
 
 export const BottomTabBar: FC<BottomTabBarProps> = ({ state, navigation }) => {
   const insets = useSafeAreaInsets()
-  const [pickerOpen, setPickerOpen] = useState(false)
 
   const activeName = state.routes[state.index]?.name
 
@@ -101,11 +114,11 @@ export const BottomTabBar: FC<BottomTabBarProps> = ({ state, navigation }) => {
       >
         {/* L'item actif : icône pleine, sans bloc coloré autour. */}
         <View style={styles.iconWrap}>
-          <Icon size={20} color={tint} filled={focused} />
+          <Icon size={22} color={tint} filled={focused} />
         </View>
         <Text
           allowFontScaling={false}
-          style={[styles.label, focused ? styles.labelActive : null, { color: tint }]}
+          style={[focused ? typography.tabLabelActive : typography.tabLabel, { color: tint }]}
         >
           {meta.label}
         </Text>
@@ -113,23 +126,22 @@ export const BottomTabBar: FC<BottomTabBarProps> = ({ state, navigation }) => {
     )
   }
 
-  const handleMethodSelect = useCallback(
-    (method: ScanMethod) => {
-      setPickerOpen(false)
-      const scanRoute = state.routes.find((r) => r.name === 'scan')
-      if (scanRoute) navigation.navigate(scanRoute.name, { mode: method })
-    },
-    [navigation, state.routes],
+  const scanRoute = state.routes.find((r) => r.name === 'scan')
+  const scanParams = scanRoute?.params as { mode?: string; returnTo?: string } | undefined
+  const scanFocused = activeName === 'scan'
+  const returnTo = (activeName && TAB_PATH[activeName]) || scanParams?.returnTo
+
+  const openCamera = useCallback(
+    () => navigation.navigate('scan', { mode: 'barcode', ...(returnTo ? { returnTo } : {}) }),
+    [navigation, returnTo],
   )
 
-  // Scan code-barres = plein écran immersif (comme INCI Beauty) : on masque la
-  // navbar pendant le scan caméra. Les autres modes gardent la barre.
-  const scanFocused = activeName === 'scan'
-  const scanMode = (state.routes.find((r) => r.name === 'scan')?.params as { mode?: string } | undefined)?.mode
-  if (scanFocused && scanMode === 'barcode') return null
+  // La caméra prend tout l'écran : la barre se cache pendant le scan, et revient pour
+  // chercher ou coller.
+  if (scanFocused && (!scanParams?.mode || scanParams.mode === 'barcode')) return null
 
   return (
-    <View style={[styles.container, { paddingBottom: Math.max(insets.bottom, 8) }]}>
+    <View style={[styles.container, { paddingBottom: Math.max(insets.bottom, 8) + 1 }]}>
       <View style={styles.centered} pointerEvents="box-none">
         <View style={styles.row}>
           {left.map((r) => renderTab(r.name, r.key))}
@@ -140,15 +152,9 @@ export const BottomTabBar: FC<BottomTabBarProps> = ({ state, navigation }) => {
 
         {/* Bouton central Scan, surélevé : il chevauche le haut de la barre. */}
         <View style={styles.fabLift} pointerEvents="box-none">
-          <ScanFAB onPress={() => setPickerOpen(true)} focused={scanFocused} />
+          <ScanFAB onPress={openCamera} focused={scanFocused} />
         </View>
       </View>
-
-      <ScanMethodSheet
-        visible={pickerOpen}
-        onClose={() => setPickerOpen(false)}
-        onSelect={handleMethodSelect}
-      />
     </View>
   )
 }
@@ -162,20 +168,20 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 0,
     right: 0,
-    bottom: 0,
+    // Un pixel sous le bord : l'arrondi de certains écrans laissait voir la page dessous.
+    bottom: -1,
     paddingTop: 4,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
     // Coins du haut arrondis ; le filet suit la courbe (haut + côtés).
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderLeftWidth: StyleSheet.hairlineWidth,
-    borderRightWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(0,0,0,0.08)',
-    // Ombre noire vers le haut. `boxShadow` (nouvelle architecture) suit les
-    // coins arrondis sur Android comme sur iOS ; l'`elevation` d'Android, elle,
-    // ne projette presque rien vers le haut.
-    boxShadow: '0px -6px 20px rgba(0, 0, 0, 0.14)',
+    borderTopWidth: 1,
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+    borderColor: colors.border,
+    // `boxShadow` (nouvelle architecture) suit les coins arrondis sur Android comme sur
+    // iOS ; l'`elevation` d'Android, elle, ne projette presque rien vers le haut.
+    ...floatingUp,
   },
   centered: {
     alignSelf: 'center',
@@ -199,20 +205,10 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   iconWrap: {
-    height: 32,
+    height: 30,
     width: 32,
-    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  label: {
-    fontSize: 10,
-    fontWeight: '500',
-    letterSpacing: -0.1,
-    lineHeight: 12,
-  },
-  labelActive: {
-    fontWeight: '700',
   },
   fabGap: {
     width: 64,

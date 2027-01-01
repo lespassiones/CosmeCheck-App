@@ -1,20 +1,18 @@
 /**
- * Par quoi remplacer les produits de sa routine : la même recherche que sur une fiche
- * (`findBetter`), un produit après l'autre. Aucune IA, aucune réponse de Perle
- * dépensée ; avant, c'était un appel à l'IA par produit, jusqu'à 45 secondes d'attente.
- *
- * Le nombre annoncé par l'offre (« 2 produits de ta routine peuvent être remplacés »)
- * est la longueur de `swaps` : exactement ce qui s'ouvre.
+ * Un produit de sa routine, relu dans son analyse : de quoi le noter pour elle et lui chercher
+ * un remplaçant. Aucune IA, aucune réponse dépensée.
  */
 import { readSavedCheck } from '@/lib/analysis/personalBlocks'
 import { catalogTitle } from '@/lib/analysis/displayTitle'
 import { applyColorCap } from '@/lib/analysis/scoreCap'
 import { parseAnalyseResponse } from '@/lib/analysis/types'
+import { shelfSaid } from '@/lib/catalog/shelfSaid'
 import { decodeHtml } from '@/lib/decodeHtml'
-import { GOOD_FOR_YOU } from '@/lib/offer/goodForYou'
-import { draftFromProfile, readFromItems } from '@/lib/offer/profileDraft'
-import { compatFor, findBetter, type BetterProduct } from '@/lib/onboarding/alternative'
+import { draftFromProfile } from '@/lib/offer/profileDraft'
+import { compatFor } from '@/lib/onboarding/alternative'
 import type { ScannedProduct } from '@/lib/onboarding/draft'
+import { readFromItems } from '@/lib/onboarding/productLookup'
+import { sheetOf } from '@/lib/onboarding/sheet'
 
 export interface RoutineAnalysis {
   id: string
@@ -28,55 +26,25 @@ export interface RoutineAnalysis {
   created_at?: string | null
 }
 
-export interface RoutineSwap {
-  analysis: RoutineAnalysis
-  title: string
-  /** Son score sur ce produit : celui de sa fiche s'il existe, sinon calculé ici. */
-  score: number
-  best: BetterProduct
-}
-
-export interface RoutineSwaps {
-  swaps: RoutineSwap[]
-  /** Produits sous 70, remplaçables ou non. */
-  low: number
-  /** Parmi eux, ceux dont le rayon n'a pas pu être lu (réseau, rayon inconnu). */
-  unread: number
-}
-
 /** Un produit de la routine et son score, comme sur sa fiche. `null` : illisible, ou sans note. */
 export function routineProduct(preferences: unknown, a: RoutineAnalysis) {
   const parsed = parseAnalyseResponse(a.result_json)
   if (!parsed) return null
   const read = readFromItems(parsed.items)
   const inOrder = [...parsed.items].sort((x, y) => x.position - y.position)
+  const name = decodeHtml(catalogTitle(a, '')) || ''
   const product: ScannedProduct = {
     ean: a.ean,
     brand: a.brand,
-    name: decodeHtml(catalogTitle(a, '')) || '',
+    name,
     imageUrl: null,
     ingredientsText: inOrder.map((i) => i.input).join(', '),
     score: applyColorCap(a.score ?? parsed.score, parsed.counts.orange, parsed.counts.rouge),
     scoreLabel: null,
-    category: a.category_precise,
+    ...shelfSaid({ json: a.result_json, precise: a.category_precise, name }),
+    sheet: sheetOf(a.result_json, a.score ?? parsed.score, a.category_precise),
   }
   const draft = draftFromProfile(preferences, product)
   const score = readSavedCheck(a.result_json)?.compatibility?.score ?? compatFor(draft, product, read)?.score
   return score === undefined ? null : { product, draft, score }
-}
-
-export async function findRoutineSwaps(preferences: unknown, analyses: readonly RoutineAnalysis[]): Promise<RoutineSwaps> {
-  const out: RoutineSwaps = { swaps: [], low: 0, unread: 0 }
-  // L'un après l'autre : une dizaine de lectures du catalogue par produit.
-  for (const analysis of analyses) {
-    const mine = routineProduct(preferences, analysis)
-    if (!mine || mine.score >= GOOD_FOR_YOU) continue
-    out.low++
-    const found = await findBetter(mine.draft, mine.score)
-    if (found.looked === 0) out.unread++
-    if (found.list.length > 0) {
-      out.swaps.push({ analysis, title: mine.product.name || 'Produit', score: mine.score, best: found.list[0] })
-    }
-  }
-  return out
 }

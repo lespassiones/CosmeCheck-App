@@ -18,7 +18,7 @@
 import { useEffect } from 'react'
 
 import { useProfile } from '@/hooks/useProfile'
-import { notificationKind } from '@/lib/analytics/events'
+import { notificationKind, notificationMessage } from '@/lib/analytics/events'
 import { phCapture } from '@/lib/analytics/posthog'
 import { getNotificationsModule, isNotificationsAvailable } from '@/lib/notifications/native'
 import { ensureChannels } from '@/lib/notifications/channels'
@@ -46,9 +46,10 @@ function navigateFromResponse(response: unknown): void {
     if (handledResponses.has(id)) return
     handledResponses.add(id)
   }
-  const route = routeForNotificationData(extractData(response))
+  const data = extractData(response)
+  const route = routeForNotificationData(data)
   if (!route) return
-  phCapture('notification_opened', { kind: notificationKind(route) })
+  phCapture('notification_opened', { kind: notificationKind(route), message: notificationMessage(data) })
   // La navigation elle-même est faite par l'AuthGuard (app/_layout.tsx).
   setPendingNotificationRoute(route)
 }

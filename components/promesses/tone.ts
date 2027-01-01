@@ -105,12 +105,12 @@ export function ratingDotColor(rating: 'Vert' | 'Jaune' | 'Orange' | 'Rouge' | n
  * (/promesses) → la couleur est IDENTIQUE liste ↔ détail pour un même produit.
  * Seuils : ≥80 vert · ≥60 jaune · ≥35 orange · <35 rouge.
  */
-export function promiseRingColor(pct: number): string {
-  if (pct >= 80) return '#16A34A' // vert
-  if (pct >= 60) return '#FBBF24' // jaune
-  if (pct >= 35) return '#F97316' // orange
-  return '#DC2626' // rouge
-}
+const promiseTone = (pct: number) =>
+  colors.rating[pct >= 80 ? 'vert' : pct >= 60 ? 'jaune' : pct >= 35 ? 'orange' : 'rouge']
+
+export const promiseRingColor = (pct: number): string => promiseTone(pct).DEFAULT
+/** La même couleur pour un texte sur du blanc, assez foncée pour se lire. */
+export const promiseTextColor = (pct: number): string => promiseTone(pct).text
 
 /** Libellé FR convivial pour la raison d'une mention non vérifiable. */
 export const UNVERIFIABLE_REASON_LABEL: Record<string, string> = {

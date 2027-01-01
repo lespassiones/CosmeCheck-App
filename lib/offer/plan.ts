@@ -4,28 +4,39 @@
  * produit vérifié, et juste après l'achat.
  *
  *   - il en reste à vérifier : le suivant ;
- *   - tout est vérifié : remplacer le moins bon ;
+ *   - tout est vérifié : remplacer ceux qui peuvent l'être (`hooks/useSwapList.ts`) ;
  *   - tout lui va : scanner avant le prochain achat.
  *
  * Pur, essayé dans `lib/__tests__/offerPlan.test.ts`.
  */
 import type { Bilan } from '@/lib/offer/bilan'
-import { PLAN, bilanTitle, nextAnswerLine } from '@/lib/offer/words'
+import { PLAN, bilanShort, bilanTitle, nextAnswerLine, type Said } from '@/lib/offer/words'
 
-/** Ce que fait le bouton : `offer` ouvre Premium, `sheet` rouvre la fiche du moins bon. */
-export type PlanDo = 'scan' | 'offer' | 'sheet'
+/** Ce que fait le bouton : `offer` ouvre Premium, `swaps` l'écran « Tes remplacements ». */
+export type PlanDo = 'scan' | 'offer' | 'swaps'
 
 export interface Plan {
   /** Le nom envoyé à la mesure (`home_plan_tapped`). */
   action: 'verify' | 'replace' | 'scan'
   does: PlanDo
-  title: { text: string; strong: string }
+  title: Said
+  /** Le même en plus court, quand il ne tient pas sur une ligne. */
+  short?: Said
   /** Sous les produits. `null` : rien à ajouter. */
   line: string | null
   button: string
-  /** La fiche à rouvrir, pour `sheet`. */
-  analysisId: string | null
 }
+
+/**
+ * Sous le titre de l'accueil : ce qu'elle va savoir tant que rien n'est vérifié, puis son
+ * souci dans ses mots. `null` sans l'accord santé : Perle ne juge alors rien « pour elle ».
+ */
+export const underTitle = (p: {
+  bilan: Bilan
+  personal: boolean
+  mine: string | null
+  concerns: string | null
+}): string | null => (!p.personal ? null : p.bilan.checked.length === 0 ? PLAN.scanThem(p.bilan) : PLAN.mind(p))
 
 export function planFor(p: {
   bilan: Bilan
@@ -36,11 +47,20 @@ export function planFor(p: {
   answers: number | null
   /** Quand revient une réponse gratuite : « lundi ». */
   when: string | null
+  /** Faux : ceux qui ne lui vont pas ont été cherchés, aucun n'a mieux (`firstSwap.ts`). */
+  swappable?: boolean
 }): Plan {
   const { bilan, premium } = p
   const left = bilan.left ?? 0
   if (bilan.checked.length === 0) {
-    return { action: 'scan', does: 'scan', title: PLAN.start(bilan, p.personal), line: null, button: PLAN.first, analysisId: null }
+    return {
+      action: 'scan',
+      does: 'scan',
+      title: PLAN.start(bilan, p.personal),
+      short: PLAN.startShort(bilan, p.personal),
+      line: null,
+      button: PLAN.first,
+    }
   }
   if (left > 0) {
     const out = !premium && p.answers !== null && p.answers <= 0
@@ -50,15 +70,12 @@ export function planFor(p: {
       title: PLAN.progress(bilan),
       line: out ? nextAnswerLine(p.when) : null,
       button: out ? PLAN.finish : PLAN.next(bilan),
-      analysisId: null,
     }
   }
   const title = bilanTitle(bilan) ?? PLAN.start(bilan, p.personal)
-  const worst = bilan.checked
-    .filter((c) => c.analysisId)
-    .reduce<Bilan['checked'][number] | null>((low, c) => (low && low.score <= c.score ? low : c), null)
-  if (bilan.replace > 0 && worst?.analysisId) {
-    return { action: 'replace', does: 'sheet', title, line: null, button: PLAN.replace(bilan), analysisId: worst.analysisId }
+  const short = bilanShort(bilan) ?? undefined
+  if (bilan.replace > 0 && p.swappable !== false) {
+    return { action: 'replace', does: 'swaps', title, short, line: null, button: PLAN.replace(bilan) }
   }
-  return { action: 'scan', does: 'scan', title, line: null, button: PLAN.another, analysisId: null }
+  return { action: 'scan', does: 'scan', title, short, line: null, button: PLAN.another }
 }

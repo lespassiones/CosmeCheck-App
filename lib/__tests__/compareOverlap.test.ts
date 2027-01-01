@@ -116,7 +116,7 @@ describe('buildCompareBonASavoir', () => {
     const out = buildCompareBonASavoir({ a, b, routineSlugs: empty })
     expect(out).toHaveLength(1)
     expect(out[0]).toContain('A')
-    expect(out[0]).toMatch(/2 allergènes? de parfum déclarés?/)
+    expect(out[0]).toContain('2 allergènes de parfum')
   })
 
   it('allergènes sur B seulement → phrase mentionnant B', () => {

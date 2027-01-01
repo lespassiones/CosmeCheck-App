@@ -1,12 +1,15 @@
 /**
- * AnalyseDetailScreen — écran de détail d'une analyse INCI.
+ * AnalyseDetailScreen — la fiche d'un produit.
  *
  * Charge la ligne `analyses` via getAnalysisById, parse `result_json` avec
- * parseAnalyseResponse, calcule l'« essentiel » (engine.computeEssentiel) puis
- * rend AnalysisResultPanel dans une ScrollView.
+ * parseAnalyseResponse, puis rend AnalysisResultPanel dans une ScrollView.
  *
- * Au-dessus du panneau : le produit, sa note et les actions de second rang
+ * Au-dessus du panneau : le produit, sa note, sa bande et les actions de second rang
  * (`ProductTopCard`).
+ *
+ * `?voir=score` (« Voir mon score », sur l'accueil) : la vérification part toute seule, une
+ * fois. Rien d'autre ne change : une seule mise en page de fiche, quel que soit le chemin
+ * (Brian, 01/01/2027). Si son anneau n'est pas à l'écran, la page descend jusqu'à lui.
  *
  * États : chargement (spinner) · erreur (carte + bouton accueil) · prêt.
  */
@@ -21,23 +24,27 @@ import {
   Text,
   View,
 } from 'react-native'
-import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
-import { useReducedMotion } from 'react-native-reanimated'
 import { Ionicons } from '@expo/vector-icons'
-import { router, useLocalSearchParams } from 'expo-router'
+import { router, useLocalSearchParams, type Href } from 'expo-router'
 import { SafeAreaView } from 'react-native-safe-area-context'
 
 import { AnalysisResultPanel } from '@/components/analysis/AnalysisResultPanel'
+import { InRoutineSheet } from '@/components/analysis/InRoutineSheet'
 import { ProductTopCard } from '@/components/analysis/ProductTopCard'
 import { SubmitProductPhotosSheet } from '@/components/analysis/SubmitProductPhotosSheet'
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { PromesseFlowModal } from '@/components/promesses/PromesseFlowModal'
-import { BackgroundGlow } from '@/components/design/BackgroundGlow'
-import { GlassCard } from '@/components/design/GlassCard'
+import { QuietButton } from '@/components/design/QuietButton'
+import { WhiteCard } from '@/components/design/WhiteCard'
+import { PrimaryButton } from '@/components/onboarding/flow/ui'
+import { BackPill, TopAction } from '@/components/shared/PageTop'
 import { colors } from '@/constants/colors'
 import { ROUTES } from '@/constants/routes'
-import { radius, spacing } from '@/constants/spacing'
-import { fontFamilies, typography } from '@/constants/typography'
+import { spacing } from '@/constants/spacing'
+import { typography } from '@/constants/typography'
 import { applyRestrictions, getAnalysisById } from '@/lib/analysis/analyser'
+import { bandOf } from '@/lib/analysis/band'
+import { putIngredientList } from '@/lib/analysis/ingredientListHandoff'
 import { decodeHtml } from '@/lib/decodeHtml'
 import { parseAnalyseResponse, type AnalyseResponse } from '@/lib/analysis/types'
 import { applyColorCap, resolveDisplayScore } from '@/lib/analysis/scoreCap'
@@ -45,7 +52,6 @@ import { catalogTitle, displayTitle } from '@/lib/analysis/displayTitle'
 import { db } from '@/lib/supabase/client'
 import { isProductCategory } from '@/lib/ai/categorize'
 import { categoryLabel } from '@/lib/categoryLabel'
-import { computeEssentiel, type EssentielData } from '@/lib/essentiel/engine'
 import {
   cacheAnalysisRow,
   getCachedAnalysisRow,
@@ -58,6 +64,7 @@ import { useProfile } from '@/hooks/useProfile'
 import { useRoutine } from '@/hooks/useRoutine'
 import { useAppConfig } from '@/hooks/useAppConfig'
 import { createPageScroll } from '@/hooks/useSeen'
+import { useShowBlock } from '@/hooks/useShowBlock'
 import { readSavedCheck } from '@/lib/analysis/personalBlocks'
 import { opensTight } from '@/lib/offer/sheetAlternatives'
 
@@ -70,7 +77,6 @@ type LoadState =
   | {
       status: 'ready'
       result: AnalyseResponse
-      essentiel: EssentielData
       title: string
       categoryText: string | null
       /** Catégorie précise (slug famille/sous/feuille) pour produits analysés. */
@@ -87,7 +93,7 @@ type LoadState =
     }
 
 const AnalyseDetailScreen: FC = () => {
-  const { id } = useLocalSearchParams<{ id: string }>()
+  const { id, voir } = useLocalSearchParams<{ id: string; voir?: string }>()
   const [state, setState] = useState<LoadState>({ status: 'loading' })
   const [productImageUrl, setProductImageUrl] = useState<string | null>(null)
   // Score catalogue propriétaire CosmeCheck (catalog.score) + dernière sous-catégorie,
@@ -103,12 +109,12 @@ const AnalyseDetailScreen: FC = () => {
   // envoi de photo). Restent null si le produit n'est pas au catalogue.
   const [catalogEan, setCatalogEan] = useState<string | null>(null)
   const [catalogCategorySlug, setCatalogCategorySlug] = useState<string | null>(null)
-  const scrollRef = useRef<ScrollView>(null)
   /** La page dit quand elle défile : un bloc ne compte comme vu que s'il est à l'écran. */
   const [pageScroll] = useState(createPageScroll)
-  const reduceMotion = useReducedMotion()
+  const asked = voir === 'score'
+  const show = useShowBlock(asked)
   const { restrictions } = useProfile()
-  const { addToRoutine, isInRoutine } = useRoutine()
+  const { items: routineItems, addToRoutine } = useRoutine()
   const { config: appConfig } = useAppConfig()
   const [routinePending, setRoutinePending] = useState(false)
   // Ouverture de la modale « Ajouter une photo » depuis le placeholder image du
@@ -190,10 +196,6 @@ const AnalyseDetailScreen: FC = () => {
       // Nécessaire au rechargement depuis la BD car le flag n'est pas persisté.
       const result = applyRestrictions(parsed, stableRestrictions) as AnalyseResponse
       const category = isProductCategory(result.category) ? result.category : null
-      const essentiel = computeEssentiel(result, {
-        category,
-        productType: row.product_type ?? result.productType ?? null,
-      })
       // Titre = le nom que l'utilisateur voit (son renommage gagne) ; `productLabel`
       // juste en dessous reste le nom RÉEL du produit, seul utilisable pour
       // retrouver la ligne catalogue, l'image et les alternatives.
@@ -202,7 +204,6 @@ const AnalyseDetailScreen: FC = () => {
       return {
         status: 'ready',
         result,
-        essentiel,
         title,
         categoryText,
         categoryPrecise: (row as { category_precise?: string | null }).category_precise ?? null,
@@ -263,13 +264,9 @@ const AnalyseDetailScreen: FC = () => {
         // Best-effort : on n'attend pas la fin de l'écriture pour répondre.
         void cacheAnalysisRow(row).catch(() => {})
       }
-    } catch (e) {
+    } catch {
       if (!servedFromCache) {
-        setState({
-          status: 'error',
-          message:
-            e instanceof Error ? e.message : "Impossible de charger l'analyse.",
-        })
+        setState({ status: 'error', message: "Impossible d'ouvrir cette fiche. Vérifie ta connexion, puis réessaie." })
       }
     }
   }, [id])
@@ -298,12 +295,18 @@ const AnalyseDetailScreen: FC = () => {
     router.push(ROUTES.PROFILE.RESTRICTIONS)
   }, [])
 
-  const handleRequestScrollTo = useCallback((y: number) => {
-    // y est relatif au contenu du panel ; le panel est rendu après l'en-tête,
-    // mais ScrollView.scrollTo prend une coordonnée relative au contenu
-    // scrollé. On approxime en ajoutant un offset d'en-tête fixe.
-    scrollRef.current?.scrollTo({ y: y + HEADER_OFFSET, animated: !reduceMotion })
-  }, [reduceMotion])
+  const result = state.status === 'ready' ? state.result : null
+  const band = useMemo(() => bandOf(result?.items), [result])
+  // Une page de la pile, pas une feuille : toucher un ingrédient pousse sa fiche, « Retour »
+  // revient à la liste. Le résultat passe par le relais mémoire : elle s'affiche d'un coup.
+  const openIngredients = useCallback(
+    (position?: number) => {
+      if (!id || !result) return
+      putIngredientList(id, result)
+      router.push(ROUTES.ANALYSE.INGREDIENTS(id, position) as Href)
+    },
+    [id, result],
+  )
 
   // Score de verdict (étoiles « Qualité » + jauge) = catalog.score si dispo, sinon
   // result_json. On applique le MÊME plafond couleur que la recherche
@@ -312,8 +315,8 @@ const AnalyseDetailScreen: FC = () => {
   // alors que la recherche la plafonnait en orange. Le plafond ne touche QUE les
   // notes qui violent l'invariant (≥1 rouge → ≤12,9 ; ≥2 rouges / ≥4 oranges →
   // ≤8,9) ; une note saine est inchangée. Aligne fiche ↔ recherche ↔ jauge.
-  const { effectiveVerdictScore, penalizingCount } = useMemo(() => {
-    if (state.status !== 'ready') return { effectiveVerdictScore: null as number | null, penalizingCount: 0 }
+  const effectiveVerdictScore = useMemo<number | null>(() => {
+    if (state.status !== 'ready') return null
     // Le catalogue gagne dès qu'il porte une note (resolveDisplayScore) ; le
     // score de result_json ne sert que pour un produit hors catalogue.
     const baseScore = resolveDisplayScore(catalogScore, state.result.score)
@@ -324,11 +327,7 @@ const AnalyseDetailScreen: FC = () => {
       catalogScore != null && catalogCounts
         ? catalogCounts
         : { orange: state.result.counts.orange ?? 0, rouge: state.result.counts.rouge ?? 0 }
-    const effectiveVerdictScore =
-      baseScore == null ? null : applyColorCap(baseScore, capCounts.orange, capCounts.rouge)
-    // Le compteur affiché reste celui des couleurs RÉELLEMENT listées en dessous.
-    const penalizingCount = (state.result.counts.orange ?? 0) + (state.result.counts.rouge ?? 0)
-    return { effectiveVerdictScore, penalizingCount }
+    return baseScore == null ? null : applyColorCap(baseScore, capCounts.orange, capCounts.rouge)
   }, [state, catalogScore, catalogCounts])
 
   // Les alternatives s'ouvrent en haut : ce qui est au-dessus se resserre dès l'ouverture.
@@ -339,7 +338,9 @@ const AnalyseDetailScreen: FC = () => {
     [state, effectiveVerdictScore],
   )
 
-  const alreadyInRoutine = id ? isInRoutine(id) : false
+  const routineItem = routineItems.find((it) => it.analysis_id === id)
+  const alreadyInRoutine = routineItem !== undefined
+  const [routineSheetOpen, setRoutineSheetOpen] = useState(false)
 
   // Tap sur « Ajouter à ma routine » : ajout direct (liste unifiée, aucun choix
   // de bloc). Parité avec le web.
@@ -388,32 +389,18 @@ const AnalyseDetailScreen: FC = () => {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <BackgroundGlow />
-
+      <PaperGrain />
       {/* En haut : revenir, et partager */}
       <View style={styles.topBar}>
-        <Pressable
-          onPress={() => (router.canGoBack() ? router.back() : router.replace(ROUTES.TABS.HOME))}
-          hitSlop={12}
-          style={styles.backPill}
-          accessibilityRole="button"
-          accessibilityLabel="Retour"
-        >
-          <Ionicons name="chevron-back" size={16} color={colors.ink} />
-          <Text style={styles.backPillText}>Retour</Text>
-        </Pressable>
+        <BackPill onPress={goBack} />
         {/* Partage public : masqué si le réglage de l'admin est coupé. */}
         {state.status === 'ready' && appConfig.flag_public_share ? (
-          <Pressable
-            onPress={() => void handleShare()}
-            hitSlop={12}
-            style={styles.backPill}
-            accessibilityRole="button"
+          <TopAction
+            icon="share-social-outline"
+            label="Partager"
             accessibilityLabel="Partager cette fiche"
-          >
-            <Ionicons name="share-social-outline" size={16} color={colors.ink} />
-            <Text style={styles.backPillText}>Partager</Text>
-          </Pressable>
+            onPress={() => void handleShare()}
+          />
         ) : null}
       </View>
 
@@ -424,34 +411,21 @@ const AnalyseDetailScreen: FC = () => {
         </View>
       ) : state.status === 'error' ? (
         <View style={styles.center}>
-          <GlassCard style={styles.errorCard} padding={spacing['2xl']}>
-            <View style={styles.errorIcon}>
-              <Ionicons name="alert-circle-outline" size={32} color={colors.rating.rouge.text} />
-            </View>
-            <Text style={styles.errorTitle}>Oups</Text>
+          <WhiteCard padding={spacing.xl} style={styles.errorCard}>
+            <Ionicons name="alert-circle-outline" size={36} color={colors.inkMuted} />
+            <Text style={styles.errorTitle} accessibilityRole="header">Oups</Text>
             <Text style={styles.errorMsg}>{state.message}</Text>
             <View style={styles.errorActions}>
-              <Pressable
-                onPress={() => void load()}
-                haptic="primary"
-                style={({ pressed }) => [styles.retryBtn, pressed && styles.btnPressed]}
-                accessibilityRole="button"
-              >
-                <Text style={styles.retryText}>Réessayer</Text>
-              </Pressable>
-              <Pressable
-                onPress={() => (router.canGoBack() ? router.back() : router.replace(ROUTES.TABS.HOME))}
-                style={({ pressed }) => [styles.homeBtn, pressed && styles.btnPressed]}
-                accessibilityRole="button"
-              >
-                <Text style={styles.homeText}>Retour</Text>
-              </Pressable>
+              <PrimaryButton label="Réessayer" onPress={() => void load()} />
+              <QuietButton label="Retour" onPress={goBack} />
             </View>
-          </GlassCard>
+          </WhiteCard>
         </View>
       ) : (
         <ScrollView
-          ref={scrollRef}
+          ref={show.scrollRef}
+          onLayout={show.onView}
+          onTouchStart={show.onTouch}
           style={styles.scroll}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
@@ -470,33 +444,36 @@ const AnalyseDetailScreen: FC = () => {
             }
             imageUrl={productImageUrl}
             score={effectiveVerdictScore}
+            band={band}
             inRoutine={alreadyInRoutine}
             routineBusy={routinePending}
             onAddPhoto={() => setPhotoSheetOpen(true)}
             onPromise={handleVoirPromesse}
-            onRoutine={() => void handleAddRoutine()}
+            onRoutine={() => (routineItem ? setRoutineSheetOpen(true) : void handleAddRoutine())}
+            onIngredients={() => openIngredients()}
           />
 
           <AnalysisResultPanel
             analysisId={id}
             createdAt={state.createdAt}
             tight={tight}
+            asked={asked}
             page={pageScroll}
+            onLayout={show.onParent}
+            onRingLayout={show.onBlock}
             inciText={state.inciText}
             result={state.result}
-            essentiel={state.essentiel}
             onIngredientPress={handleIngredientPress}
             onViewRestrictionsPress={handleViewRestrictions}
-            onRequestScrollTo={handleRequestScrollTo}
-            reduceMotion={reduceMotion}
+            onOpenIngredients={openIngredients}
             productImageUrl={productImageUrl}
             brand={state.brand}
             productName={state.productLabel}
             verdictScore={effectiveVerdictScore}
-            penalizingCount={penalizingCount}
             productEan={state.ean ?? catalogEan}
             category={catalogCategorySlug ?? state.categoryPrecise ?? state.categoryText}
-            productType={state.productType}
+            catalogCategory={catalogCategorySlug}
+            categoryPrecise={state.categoryPrecise}
           />
         </ScrollView>
       )}
@@ -512,6 +489,10 @@ const AnalyseDetailScreen: FC = () => {
           productType={state.productType}
           analysisId={id ?? null}
         />
+      ) : null}
+
+      {routineItem ? (
+        <InRoutineSheet item={routineItem} visible={routineSheetOpen} onClose={() => setRoutineSheetOpen(false)} />
       ) : null}
 
       {/* Modale « Ajouter une photo » — ouverte depuis le placeholder image du
@@ -533,9 +514,7 @@ const AnalyseDetailScreen: FC = () => {
 
 export default AnalyseDetailScreen
 
-/** Hauteur approximative de l'en-tête produit (titre + catégorie + jauge),
- *  ajoutée à l'offset des lignes d'ingrédients pour le scroll-to. */
-const HEADER_OFFSET = 96
+const goBack = () => (router.canGoBack() ? router.back() : router.replace(ROUTES.TABS.HOME))
 
 const styles = StyleSheet.create({
   safe: {
@@ -547,24 +526,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: spacing.base,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.sm,
+    paddingVertical: spacing.xs,
   },
-  backPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#FFFFFF',
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: radius.full,
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.06,
-    shadowRadius: 10,
-    elevation: 2,
-  },
-  backPillText: { fontFamily: fontFamilies.semiBold, fontSize: 13, color: colors.ink },
   center: {
     flex: 1,
     justifyContent: 'center',
@@ -585,59 +548,10 @@ const styles = StyleSheet.create({
     paddingBottom: spacing['4xl'],
     gap: spacing.base,
   },
-  errorCard: {
-    alignItems: 'center',
-    width: '100%',
-  },
-  errorIcon: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: colors.rating.rouge.bg,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: spacing.base,
-  },
-  errorTitle: {
-    ...typography.h3,
-    color: colors.ink,
-    marginBottom: spacing.xs,
-  },
-  errorMsg: {
-    ...typography.body,
-    color: colors.inkMuted,
-    textAlign: 'center',
-    marginBottom: spacing.xl,
-  },
-  errorActions: {
-    flexDirection: 'row',
-    gap: spacing.md,
-  },
-  retryBtn: {
-    backgroundColor: colors.accent,
-    borderRadius: radius.full,
-    paddingVertical: 12,
-    paddingHorizontal: 24,
-  },
-  retryText: {
-    ...typography.button,
-    color: colors.surface,
-  },
-  homeBtn: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.full,
-    paddingVertical: 12,
-    paddingHorizontal: 24,
-  },
-  homeText: {
-    ...typography.button,
-    color: colors.ink,
-  },
-  btnPressed: {
-    opacity: 0.85,
-  },
+  errorCard: { alignItems: 'center', gap: spacing.sm },
+  errorTitle: { ...typography.h3, color: colors.ink },
+  errorMsg: { ...typography.body, color: colors.inkMuted, textAlign: 'center' },
+  errorActions: { alignSelf: 'stretch', gap: spacing.md, marginTop: spacing.base },
 })
 
 // Erreur de rendu : seule cette page est remplacée (pas toute l'app).

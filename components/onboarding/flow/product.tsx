@@ -4,13 +4,13 @@
  */
 import { useEffect, type FC } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
-import { Image } from 'expo-image'
 import { Ionicons } from '@expo/vector-icons'
 import Animated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated'
 
 import { colors } from '@/constants/colors'
 import { fontFamilies } from '@/constants/typography'
 import { Star3D } from '@/components/analysis/Star3D'
+import { FilledPhoto } from '@/components/design/FilledPhoto'
 import { STARS_BY_TONE, STAR_EMPTY_PALETTE, STAR_PALETTE_BY_TONE } from '@/lib/analysis/qualityStars'
 import { EASE_OUT, RM, fade, softScaleIn } from '@/components/onboarding/flow/motion'
 import { fitFont, fitSize, useFit } from '@/components/onboarding/flow/ui'
@@ -19,17 +19,11 @@ import type { ReadIngredient } from '@/lib/onboarding/productLookup'
 import { rank } from '@/lib/onboarding/promise'
 import { colorKey, type QuickVerdict, type VerdictTone } from '@/lib/onboarding/verdict'
 
-/** Photo d'un produit, sur un fond neutre ; un flacon dessiné quand elle manque. */
+/** Photo d'un produit, qui remplit son cadre ; un flacon dessiné quand elle manque. */
 export const ProductPhoto: FC<{ uri: string | null; size: number; dim?: boolean }> = ({ uri, size, dim = false }) => (
   <View style={[styles.photo, { width: size, height: size, borderRadius: Math.round(size * 0.22) }, dim && styles.dim]}>
     {uri ? (
-      <Image
-        source={{ uri }}
-        style={{ width: size * 0.88, height: size * 0.88 }}
-        contentFit="contain"
-        cachePolicy="memory-disk"
-        transition={150}
-      />
+      <FilledPhoto uri={uri} />
     ) : (
       <Ionicons name="flask-outline" size={Math.round(size * 0.4)} color={colors.inkLight} />
     )}
@@ -68,11 +62,12 @@ const WORD_TONE: Record<QuickVerdict['starTone'], VerdictTone | null> = {
   unknown: null,
 }
 
+/** Le mot se lit sur son fond clair : la version foncée de la couleur, pas celle des étoiles. */
 const TONE: Record<VerdictTone, { fg: string; bg: string }> = {
-  vert: { fg: colors.rating.vert.DEFAULT, bg: colors.rating.vert.bg },
-  jaune: { fg: colors.rating.jaune.DEFAULT, bg: colors.rating.jaune.bg },
-  orange: { fg: colors.rating.orange.DEFAULT, bg: colors.rating.orange.bg },
-  rouge: { fg: colors.rating.rouge.DEFAULT, bg: colors.rating.rouge.bg },
+  vert: { fg: colors.rating.vert.text, bg: colors.rating.vert.bg },
+  jaune: { fg: colors.rating.jaune.text, bg: colors.rating.jaune.bg },
+  orange: { fg: colors.rating.orange.text, bg: colors.rating.orange.bg },
+  rouge: { fg: colors.rating.rouge.text, bg: colors.rating.rouge.bg },
 }
 
 /** « Qualité de la formule » : les étoiles se posent une à une, puis le mot. */
@@ -192,7 +187,8 @@ const styles = StyleSheet.create({
   headTexts: { flex: 1, gap: 1 },
   brand: { fontFamily: fontFamilies.medium, color: colors.inkMuted },
   name: { fontFamily: fontFamilies.semiBold, color: colors.ink },
-  starsRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  // Petit écran et gros caractères : le mot passe sous les étoiles au lieu de sortir de la carte.
+  starsRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 10, rowGap: 4 },
   stars: { flexDirection: 'row', gap: 1 },
   pill: { borderRadius: 999, paddingHorizontal: 11, paddingVertical: 4 },
   pillText: { fontFamily: fontFamilies.bold },

@@ -9,8 +9,13 @@
  * divergeait du web et affichait les mauvaises familles).
  *
  * Matching ingrédient : par slug puis par nom INCI normalisé.
+ *
+ * Ce qu'elle refuse avec ses mots (`words`, « je déteste l'odeur de coco ») compte pareil
+ * quand la liste en contient vraiment, sans doubler ce qui est déjà coché.
  */
 import type { UserRestrictions } from '@/lib/supabase/types'
+
+import { motsTrouves } from '../../supabase/functions/_shared/motsEvites'
 
 /** Une famille du référentiel `cosme_check.ingredient_families`. */
 export interface IngredientFamily {
@@ -46,7 +51,8 @@ export function checkRestrictions(
   families: IngredientFamily[],
 ): RestrictionMatch[] {
   if (!items || items.length === 0) return []
-  if (restrictions.families.length === 0 && restrictions.ingredients.length === 0) {
+  const words = restrictions.words ?? []
+  if (restrictions.families.length === 0 && restrictions.ingredients.length === 0 && words.length === 0) {
     return []
   }
 
@@ -111,5 +117,5 @@ export function checkRestrictions(
     }
   }
 
-  return matches.sort((a, b) => a.position - b.position)
+  return [...matches, ...motsTrouves(items, words, matches)].sort((a, b) => a.position - b.position)
 }

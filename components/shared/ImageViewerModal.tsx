@@ -35,6 +35,7 @@ import Animated, {
 
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 import { radius } from '@/constants/spacing'
+import { PHOTO_TOP, photoZoom } from '@/lib/catalog/photo'
 
 export interface ViewerRect {
   x: number
@@ -93,8 +94,8 @@ export const ImageViewerModal: FC<ImageViewerModalProps> = ({
 
   // Cadre de départ : la vignette, sinon un léger zoom avant depuis le centre.
   const from: ViewerRect = originRect ?? { x: W * 0.08, y: H * 0.08, width: W * 0.84, height: H * 0.84 }
-  // Dans la vignette l'image est en « cover » : taille qui recouvre son cadre.
-  const coverW = Math.max(from.width, from.height * aspect)
+  // Dans la vignette l'image recouvre son cadre, comme `FilledPhoto` l'y pose.
+  const coverW = Math.max(from.width, from.height * aspect) * photoZoom(uri, aspect)
   const coverH = coverW / aspect
 
   const progress = useSharedValue(0)
@@ -308,7 +309,7 @@ export const ImageViewerModal: FC<ImageViewerModalProps> = ({
       width: w,
       height: h,
       left: (frameW - w) / 2,
-      top: (frameH - h) / 2,
+      top: (frameH - h) * interpolate(p, [0, 1], [PHOTO_TOP, 0.5]),
       transform: [{ translateX: tx.value }, { translateY: ty.value }, { scale: scale.value }],
     }
   })

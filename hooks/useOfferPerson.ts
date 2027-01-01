@@ -12,11 +12,17 @@ import { readCheckedProducts } from '@/lib/offer/checkedProducts'
 import { CHECKED_PRODUCTS_KEY } from '@/lib/offer/keys'
 import { readOfferPerson, type OfferPerson } from '@/lib/offer/person'
 
-export function useOfferPerson(): { person: OfferPerson; isLoading: boolean } {
+export function useOfferPerson(): {
+  person: OfferPerson
+  isLoading: boolean
+  /** Ses produits n'ont pas pu être lus : ne pas dire qu'elle n'en a aucun. */
+  failed: boolean
+  retry: () => void
+} {
   const { user } = useAuth()
   const { profile, firstName, isLoading: profileLoading } = useProfile()
   const userId = user?.id ?? null
-  const { data: checked, isLoading } = useQuery({
+  const { data: checked, isLoading, isError, refetch } = useQuery({
     queryKey: [CHECKED_PRODUCTS_KEY, userId],
     enabled: Boolean(userId),
     staleTime: 5 * 60 * 1000,
@@ -26,5 +32,5 @@ export function useOfferPerson(): { person: OfferPerson; isLoading: boolean } {
     () => readOfferPerson(profile?.preferences, { firstName, checked: checked ?? [] }),
     [profile?.preferences, firstName, checked],
   )
-  return { person, isLoading: isLoading || profileLoading }
+  return { person, isLoading: isLoading || profileLoading, failed: isError && !checked, retry: () => void refetch() }
 }

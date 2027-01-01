@@ -45,5 +45,5 @@ const styles = StyleSheet.create({
   info: { ...typography.smallSemiBold, color: colors.ink },
   text: { ...typography.small, color: colors.inkMuted },
   since: { ...typography.xs, color: colors.inkMuted },
-  retry: { ...typography.smallSemiBold, color: colors.rose },
+  retry: { ...typography.smallSemiBold, color: colors.roseDeep },
 })

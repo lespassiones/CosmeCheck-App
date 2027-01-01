@@ -97,7 +97,7 @@ describe('chemin rapide : note de la ligne insérée', () => {
   })
 })
 
-describe("évolution de l'exposition (moyenne)", () => {
+describe('évolution de la note de la routine (moyenne)', () => {
   const snap = (score: number, count: number, sig: string) => ({ score, count, sig })
 
   it('premier passage : aucun message', () => {
@@ -105,25 +105,25 @@ describe("évolution de l'exposition (moyenne)", () => {
     expect(exposureChange(h)).toEqual({ kind: 'none' })
   })
 
-  it('ajout proche de la moyenne : « inchangée » (le cas de la bêta)', () => {
+  it('ajout proche de la moyenne : la note ne bouge pas, et on dit pourquoi (le cas de la bêta)', () => {
     let h: ExposureHistory = nextExposureHistory({ baseline: null, current: null }, snap(16.3, 6, 'a'))
     h = nextExposureHistory(h, snap(16.31, 7, 'b'))
     const c = exposureChange(h)
     expect(c.kind).toBe('same')
-    expect(exposureChangeText(c)).toBe('Inchangée : tes ajouts ont une note proche de ta moyenne.')
+    expect(exposureChangeText(c)).toBe('Ta note ne bouge pas : tes nouveaux produits ont à peu près la même.')
   })
 
   it('ajout d’un produit mieux noté : « +0,4 »', () => {
     let h: ExposureHistory = nextExposureHistory({ baseline: null, current: null }, snap(15.2, 3, 'a'))
     h = nextExposureHistory(h, snap(15.6, 4, 'b'))
-    expect(exposureChangeText(exposureChange(h))).toBe('+0,4 depuis ta dernière modification')
+    expect(exposureChangeText(exposureChange(h))).toBe('+0,4 depuis ton dernier changement')
   })
 
   it('même routine revue : le message du dernier changement reste', () => {
     let h: ExposureHistory = nextExposureHistory({ baseline: null, current: null }, snap(15.2, 3, 'a'))
     h = nextExposureHistory(h, snap(14.1, 4, 'b'))
     h = nextExposureHistory(h, snap(14.1, 4, 'b'))
-    expect(exposureChangeText(exposureChange(h))).toBe('-1,1 depuis ta dernière modification')
+    expect(exposureChangeText(exposureChange(h))).toBe('-1,1 depuis ton dernier changement')
   })
 
   it("signature indépendante de l'ordre", () => {

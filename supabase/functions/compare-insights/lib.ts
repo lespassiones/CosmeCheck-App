@@ -395,7 +395,7 @@ export async function generateCompareInsights(
     });
 
     if (result) {
-      void setCached(cacheKey, result);
+      await setCached(cacheKey, result); // un double appel le lit juste après
     }
     return result;
   } catch {

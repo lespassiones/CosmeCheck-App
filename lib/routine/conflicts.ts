@@ -428,9 +428,12 @@ export function detectConflicts(
   // ── R12 ingrédient restreint (par produit) ───────────────────────────────
   // Pas de downgrade trace : une restriction reste une restriction.
   for (const p of products) {
-    const matches = checkRestrictions(p.items, restrictions, families)
+    const all = checkRestrictions(p.items, restrictions, families)
+    // « Coco » écrit par elle ne compte qu'une fois, même porté par deux ingrédients.
+    const matches = all.filter((m, i) => !m.slug.startsWith('mot:') || all.findIndex((o) => o.slug === m.slug) === i)
     if (matches.length === 0) continue
-    const first = matches[0].label
+    // « Contient de la coco. » : ses mots se disent avec leur article.
+    const first = restrictions.words?.find((w) => w.nom === matches[0].label)?.phrase ?? matches[0].label
     const label = matches.length > 1 ? `${first} + ${matches.length - 1} autres` : first
     push(
       'restricted-ingredient',

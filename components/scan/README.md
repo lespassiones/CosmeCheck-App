@@ -1,39 +1,17 @@
-# Scan Components
+# Trouver un produit
 
-Composants du module de scan de produits cosmétiques.
+L'onglet Scan (`app/(tabs)/scan.tsx`) ouvre la caméra tout de suite. Dessous, les deux autres façons.
 
-## Composants
+| Façon | `mode` | Composant |
+| --- | --- | --- |
+| Scanner le code-barres | `barcode`, et sans `mode` | `BarcodeScanner` (+ `OtherWays`, `ScanPreviewCard`, `ContributeProductSheet`) |
+| Rechercher par nom ou par catégorie | `search` | `ProductSearchMode` |
+| Coller la composition | `manual` | `ManualInciInput` dans `ScanFrame` |
+| Coller un lien (aucun bouton n'y mène) | `link` | `PasteLinkFlow` dans `ScanFrame` |
 
-### `ScanSheet.tsx`
-Bottom sheet principal avec 4 onglets de scan. Point d'entrée de toute analyse.
+`returnTo` : la page où « Retour » ramène. Le bouton Scan y met l'onglet d'où l'on vient.
 
-### `BarcodeScanner.tsx`
-Caméra temps réel avec détection de codes-barres EAN/QR.
-Feedback haptique + son au scan réussi.
+Un code n'est accepté que lu deux fois de suite (`lib/scan/stableBarcode`), et la caméra continue de lire
+pendant la recherche (`lib/scan/latestLookup`). Sans accès à la caméra, les deux autres façons restent là.
 
-### `PhotoOcrFlow.tsx`
-Flux en 2 étapes pour photographier recto et verso d'un emballage.
-Envoi vers l'API OCR et affichage du texte extrait.
-
-### `ManualInciInput.tsx`
-Zone de texte pour coller ou saisir manuellement la liste INCI.
-
-## Permissions requises
-
-- `CAMERA` (iOS: NSCameraUsageDescription, Android: CAMERA permission)
-- Demandée via `expo-camera` / `Camera.requestCameraPermissionsAsync()`
-- Si refusée: afficher un message explicatif + lien vers les réglages
-
-## Flux de scan
-
-```
-ScanSheet (bottom sheet)
-  ├── Onglet "Photo OCR" → PhotoOcrFlow → texte INCI extrait
-  ├── Onglet "Code-barres" → BarcodeScanner → EAN → lookup API → INCI
-  ├── Onglet "Recherche" → SearchBar → sélection produit → INCI
-  └── Onglet "Saisie manuelle" → ManualInciInput → texte INCI
-         ↓
-  Bouton "Analyser"
-         ↓
-  Appel /api/analyser → ProcessingOverlay → Navigation /analyse/[id]
-```
+Une fois le produit choisi : `useAnalysis` → `ProcessingOverlay` → la fiche `/analyse/[id]`.

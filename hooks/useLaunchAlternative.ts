@@ -10,6 +10,9 @@
  *
  * CHEMIN NORMAL (produit non caché) : analyse complète via l'Edge Function `analyser`
  * (`source: 'search'`), identique à un scan classique.
+ *
+ * « Voir mon score » (`at`) rouvre d'abord l'analyse qu'elle a déjà de ce produit : une
+ * deuxième, sans score, prendrait une deuxième réponse.
  */
 import { useCallback, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
@@ -25,11 +28,13 @@ import { ensureEanAnalysis } from '@/lib/analysis/eanAnalysisPrefetch'
 import { useCappedPush } from '@/lib/navigation/useCappedPush'
 import { alignCachedResult } from '@/lib/analysis/fastPathRow'
 import { invalidateAnalysisLists } from '@/lib/analysis/invalidateLists'
+import { myAnalysisOf } from '@/lib/analysis/myAnalysis'
 import { cacheProductImage } from '@/lib/storage/productImageCache'
 import { cacheAnalysisRow } from '@/lib/storage/session'
 
 export function useLaunchAlternative(): {
-  analyze: (product: AlternativeProduct) => Promise<void>
+  /** `at` : « Voir mon score ». La fiche s'ouvre sur lui, et la vérification part. */
+  analyze: (product: AlternativeProduct, at?: 'score') => Promise<void>
   isAnalyzing: boolean
 } {
   const { user } = useAuth()
@@ -43,7 +48,10 @@ export function useLaunchAlternative(): {
   const launching = useRef(false)
 
   const launch = useCallback(
-    async (product: AlternativeProduct, userId: string, inci: string) => {
+    async (product: AlternativeProduct, userId: string, inci: string, at?: 'score') => {
+      const mine = at && product.ean ? await myAnalysisOf(userId, product.ean).catch(() => null) : null
+      if (mine) return cappedPush(ROUTES.ANALYSE.DETAIL(mine, at))
+
       // ── CHEMIN RAPIDE : analyse déjà cachée → insert direct + nav instantanée ──
       try {
         const cached = product.ean ? await ensureEanAnalysis(qc, product.ean) : null
@@ -74,7 +82,7 @@ export function useLaunchAlternative(): {
             // Nouvelle analyse insérée ici sans passer par useAnalysis.
             invalidateAnalysisLists(qc)
             if (product.imageUrl) void cacheProductImage(row.id, product.imageUrl).catch(() => {})
-            cappedPush(ROUTES.ANALYSE.DETAIL(row.id))
+            cappedPush(ROUTES.ANALYSE.DETAIL(row.id, at))
             return
           }
         }
@@ -96,7 +104,7 @@ export function useLaunchAlternative(): {
         if (product.imageUrl) {
           void cacheProductImage(result.analysisId, product.imageUrl).catch(() => {})
         }
-        cappedPush(ROUTES.ANALYSE.DETAIL(result.analysisId))
+        cappedPush(ROUTES.ANALYSE.DETAIL(result.analysisId, at))
       }
     },
     [restrictions, runAnalysis, cappedPush, qc],
@@ -104,14 +112,14 @@ export function useLaunchAlternative(): {
 
 
   const analyze = useCallback(
-    async (product: AlternativeProduct) => {
+    async (product: AlternativeProduct, at?: 'score') => {
       const userId = user?.id
       const inci = product.ingredientsText?.trim()
       if (!userId || !inci || inci.length < 10) return
       if (launching.current) return
       launching.current = true
       try {
-        await launch(product, userId, inci)
+        await launch(product, userId, inci, at)
       } finally {
         launching.current = false
       }

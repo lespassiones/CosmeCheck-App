@@ -529,10 +529,12 @@ export function relevanceVerdict(
 export function relevanceVerdictForContext(
   ctx: Pick<ProductContext, "axis" | "zones" | "usage" | "makeup">,
   skin: SkinProfileLike,
+  /** Le profil avant le contrôle d'accord : une section remplie n'est jamais redemandée. */
+  rempli: SkinProfileLike = skin,
 ): RelevanceVerdict {
   const axes = profileAxesOf(ctx);
   if (axes.length === 0) return { kind: "product_only" };
-  const filled = axes.find((a) => axisFilled(a, skin));
+  const filled = axes.find((a) => axisFilled(a, rempli));
   if (!filled) return { kind: "profile_incomplete", missingSection: axes[0] };
   if (buildZoneProfileBlock(skin, ctx) === null) return { kind: "product_only" };
   return { kind: "personal", axis: filled };

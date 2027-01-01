@@ -2,7 +2,7 @@
  * Catalogue local du quiz (1000 questions embarquées, 100 jours de 10).
  */
 import { buildLocalCatalog, LOCAL_PACKS, shuffleOptions } from '@/lib/dailyPicks/local'
-import { pickTodaysItems } from '@/lib/dailyPicks/select'
+import { answerLabel, mythFirst, pickTodaysItems, revealText } from '@/lib/dailyPicks/select'
 
 const catalog = buildLocalCatalog()
 
@@ -54,6 +54,26 @@ describe('catalogue local du quiz', () => {
       pickTodaysItems(catalog, new Date(d * 86_400_000)).forEach((i) => seen.add(i.id))
     }
     expect(seen.size).toBe(1000)
+  })
+
+  it('chaque jour commence par une idée reçue, et jamais la même en 100 jours', () => {
+    const first = new Set<string>()
+    for (let d = 0; d < 100; d++) {
+      const day = pickTodaysItems(catalog, new Date(d * 86_400_000))
+      const [one, ...rest] = mythFirst(day)
+      expect(one.kind).toBe('myth')
+      expect(rest).toHaveLength(9)
+      expect(new Set([one, ...rest].map((i) => i.id)).size).toBe(10)
+      first.add(one.id)
+    }
+    expect(first.size).toBe(100)
+  })
+
+  it('« Nuancé » se dit « Ça dépend », dans la réponse comme dans son explication', () => {
+    const shown = catalog.filter((i) => i.kind === 'myth').flatMap((i) => [...i.options.map(answerLabel), revealText(i.reveal)])
+    expect(shown).toContain('Ça dépend')
+    expect(shown.filter((t) => /^Nuancé\b/.test(t))).toEqual([])
+    expect(answerLabel('Vrai')).toBe('Vrai')
   })
 
   it('deux jours consécutifs viennent de packs différents', () => {

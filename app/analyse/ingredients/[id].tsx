@@ -8,20 +8,20 @@
  *
  * Données : le résultat déposé par l'écran d'analyse dans le relais mémoire
  * (instantané), sinon relu dans le cache local puis en base.
- * Paramètre `focus` : position d'un ingrédient (tap sur le spectre) sur
+ * Paramètre `focus` : position d'un ingrédient (trait touché sur la bande) sur
  * laquelle la liste s'ouvre.
  */
 
 import { useEffect, useMemo, useState, type FC } from 'react'
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
-import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
-import { Ionicons } from '@expo/vector-icons'
 import { router, useLocalSearchParams } from 'expo-router'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { IngredientTable } from '@/components/analysis/IngredientTable'
+import { PaperGrain } from '@/components/design/PaperGrain'
+import { PageTop } from '@/components/shared/PageTop'
 import { colors } from '@/constants/colors'
-import { radius, spacing } from '@/constants/spacing'
+import { spacing } from '@/constants/spacing'
 import { typography } from '@/constants/typography'
 import { ROUTES } from '@/constants/routes'
 import { useIngredientFamilies } from '@/hooks/useIngredientFamilies'
@@ -73,26 +73,16 @@ const IngredientListScreen: FC = () => {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <View style={styles.topBar}>
-        <Pressable
-          onPress={() => (router.canGoBack() ? router.back() : id && router.replace(ROUTES.ANALYSE.DETAIL(id)))}
-          hitSlop={12}
-          style={styles.backBtn}
-          accessibilityRole="button"
-          accessibilityLabel="Retour"
-        >
-          <Ionicons name="chevron-back" size={22} color={colors.ink} />
-        </Pressable>
-        <Text style={styles.topTitle} numberOfLines={1}>
-          Liste des ingrédients
-        </Text>
-        <View style={styles.backBtn} />
-      </View>
+      <PaperGrain />
+      <PageTop
+        inline
+        title="Liste des ingrédients"
+        onBack={() => (router.canGoBack() ? router.back() : id && router.replace(ROUTES.ANALYSE.DETAIL(id)))}
+      />
 
       {result ? (
         <IngredientTable
           items={result.items}
-          counts={result.counts}
           restrictedPositions={restrictedPositions}
           onIngredientPress={(slug) => router.push(ROUTES.INGREDIENT.DETAIL(slug))}
           focusPosition={focusPosition}
@@ -115,22 +105,6 @@ export default IngredientListScreen
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
-  topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.base,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.sm,
-  },
-  backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: radius.full,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  topTitle: { ...typography.h4, color: colors.ink },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.xl },
   message: { ...typography.small, color: colors.inkMuted, textAlign: 'center' },
 })

@@ -32,6 +32,7 @@ import { resolveCatalogIdentity } from '@/lib/catalog/resolveCatalogIdentity'
 import { fetchProductByEan } from '@/lib/catalog/productByEan'
 import { resolveAlternativesQuery } from '@/lib/catalog/productTypeCategory'
 import { fetchFamilyIngredientNames } from '@/lib/catalog/familyIngredientNames'
+import { avoidFor } from '@/lib/analysis/refusedWords'
 import { applyColorCap } from '@/lib/analysis/scoreCap'
 import {
   buildExclusionSet,
@@ -200,7 +201,8 @@ export function useAlternatives({
   enabled = true,
 }: UseAlternativesParams): UseAlternativesResult {
   const queryClient = useQueryClient()
-  const { restrictions, skin } = useProfile()
+  const { restrictions, profile } = useProfile()
+  const avoided = useMemo(() => avoidFor(profile?.preferences), [profile?.preferences])
 
   // 1a. Résolution marque+nom → identité catalogue (EAN + catégorie + score).
   //     Utilisée sur l'écran d'analyse (pas d'EAN direct).
@@ -277,9 +279,9 @@ export function useAlternatives({
       buildExclusionSet({
         restrictions,
         familyIngredientNames: familyNames,
-        allergiesFreeform: skin.allergiesFreeform,
+        allergiesFreeform: avoided,
       }),
-    [restrictions, familyNames, skin.allergiesFreeform],
+    [restrictions, familyNames, avoided],
   )
 
   // 3. Accumulation + filtrage paginé.

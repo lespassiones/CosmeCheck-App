@@ -2,8 +2,8 @@
  * MySubscriptionView : page « Mon abonnement » d'un membre Premium.
  *
  * Rendue par /offre quand le profil est Premium (la ligne « Mon abonnement » du
- * profil y mène). Carte : pastille « Premium actif », puis Formule, Essai (si
- * essai en cours), Renouvellement et Crédits IA. Sous la carte : « Gérer dans
+ * profil y mène). Pastille « Premium actif » en or, puis Formule, Essai (si essai en
+ * cours), Renouvellement et réponses de Perle. Sous la carte : « Gérer dans
  * l'App Store / Google Play » (résiliation et changement de formule se font
  * chez le magasin) et « Restaurer mes achats ».
  *
@@ -26,12 +26,15 @@ import { Ionicons } from '@expo/vector-icons'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import type { CustomerInfo } from 'react-native-purchases'
 
-import { PressableScale } from '@/components/design/motion'
+import { PaperGrain } from '@/components/design/PaperGrain'
+import { QuietButton } from '@/components/design/QuietButton'
 import { Reveal } from '@/components/design/Reveal'
+import { SettingsGroup, SettingsRow } from '@/components/profile/SettingsList'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
+import { PageTop } from '@/components/shared/PageTop'
 import { colors } from '@/constants/colors'
 import { radius, spacing } from '@/constants/spacing'
-import { fontFamilies } from '@/constants/typography'
+import { typography } from '@/constants/typography'
 import { periodLabel, useCreditTiers } from '@/hooks/useCreditTiers'
 import { BALANCE } from '@/lib/offer/words'
 import { useRestorePurchases } from '@/hooks/useRestorePurchases'
@@ -93,58 +96,36 @@ export const MySubscriptionView: FC<Props> = ({ initialCustomerInfo, onClose }) 
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-      <View style={styles.header}>
-        <Pressable
-          onPress={onClose}
-          hitSlop={12}
-          style={styles.backBtn}
-          accessibilityRole="button"
-          accessibilityLabel="Retour"
-        >
-          <Ionicons name="chevron-back" size={28} color={colors.ink} />
-        </Pressable>
-      </View>
+      <PaperGrain />
+      <PageTop
+        onBack={onClose}
+        title="Mon abonnement"
+        right={
+          <View style={styles.pill}>
+            <Ionicons name="checkmark-circle" size={18} color={colors.gold} />
+            <Text style={styles.pillText}>Premium actif</Text>
+          </View>
+        }
+      />
 
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        <Reveal stagger={70}>
-          <Text style={styles.title} accessibilityRole="header">
-            Mon abonnement
-          </Text>
-
-          <View style={styles.card}>
-            <View style={styles.pillRow}>
-              <View style={styles.pill}>
-                <View style={styles.pillDot} />
-                <Text style={styles.pillText}>Premium actif</Text>
-              </View>
-            </View>
+        <Reveal stagger={70} style={styles.stack}>
+          <SettingsGroup>
             {rows.map((r) => (
-              <View key={r.label} style={styles.row}>
-                <Text style={styles.rowLabel}>{r.label}</Text>
-                <Text style={styles.rowValue} numberOfLines={1}>
-                  {r.value}
-                </Text>
-              </View>
+              <SettingsRow key={r.label} label={r.label} value={r.value} />
             ))}
             {loading && summary.rows.length === 0 ? (
-              <View style={[styles.row, styles.rowLoading]}>
+              <View style={styles.rowLoading}>
                 <ActivityIndicator size="small" color={colors.inkMuted} />
               </View>
             ) : null}
-          </View>
+          </SettingsGroup>
 
-          <PressableScale
-            style={styles.manageBtn}
+          <QuietButton
+            label={`Gérer dans ${summary.storeName === 'App Store' ? 'l’App Store' : 'Google Play'}`}
+            icon="open-outline"
             onPress={() => void handleManage()}
-            haptic="secondary"
-            accessibilityRole="button"
-            accessibilityLabel={`Gérer dans ${summary.storeName === 'App Store' ? 'l’App Store' : 'Google Play'}`}
-          >
-            <Ionicons name="open-outline" size={22} color={colors.ink} />
-            <Text style={styles.manageText}>
-              Gérer dans {summary.storeName === 'App Store' ? 'l’App Store' : 'Google Play'}
-            </Text>
-          </PressableScale>
+          />
 
           <Pressable
             onPress={() => void handleRestore()}
@@ -155,7 +136,7 @@ export const MySubscriptionView: FC<Props> = ({ initialCustomerInfo, onClose }) 
             accessibilityLabel="Restaurer mes achats"
           >
             {restoring ? (
-              <ActivityIndicator size="small" color={colors.ink} />
+              <ActivityIndicator size="small" color={colors.inkMuted} />
             ) : (
               <Text style={styles.restoreText}>Restaurer mes achats</Text>
             )}
@@ -168,85 +149,23 @@ export const MySubscriptionView: FC<Props> = ({ initialCustomerInfo, onClose }) 
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
-  header: {
-    paddingHorizontal: spacing.base,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.xs,
-  },
-  backBtn: {
-    width: 40,
-    height: 40,
-    alignItems: 'flex-start',
-    justifyContent: 'center',
-  },
   scroll: { paddingHorizontal: spacing.base, paddingBottom: spacing['2xl'] },
-  title: {
-    fontFamily: fontFamilies.bold,
-    fontSize: 32,
-    lineHeight: 38,
-    letterSpacing: -0.5,
-    color: colors.ink,
-    marginTop: spacing.sm,
-    marginBottom: spacing.lg,
-  },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    overflow: 'hidden',
-  },
-  pillRow: { paddingHorizontal: spacing.lg, paddingVertical: spacing.base },
+  stack: { gap: spacing.md },
+  // L'or veut dire Premium, partout dans l'appli.
   pill: {
-    alignSelf: 'flex-start',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
-    backgroundColor: colors.roseSoft,
-    borderRadius: radius.full,
-    paddingHorizontal: spacing.base,
-    paddingVertical: spacing.sm,
-  },
-  pillDot: { width: 12, height: 12, borderRadius: 6, backgroundColor: colors.rose },
-  pillText: { fontFamily: fontFamilies.semiBold, fontSize: 16, color: colors.roseDeep },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.base + 2,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
-  },
-  rowLoading: { justifyContent: 'center' },
-  rowLabel: { fontFamily: fontFamilies.regular, fontSize: 15.5, color: colors.inkMuted },
-  rowValue: {
-    flexShrink: 1,
-    fontFamily: fontFamilies.medium,
-    fontSize: 15.5,
-    color: colors.ink,
-    textAlign: 'right',
-  },
-  manageBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.md,
-    height: 60,
-    marginTop: spacing.xl,
-    borderRadius: radius.full,
-    backgroundColor: colors.surface,
+    gap: spacing.xs,
+    backgroundColor: colors.goldSoft,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.goldBorder,
+    borderRadius: radius.full,
+    paddingLeft: spacing.sm,
+    paddingRight: spacing.md,
+    paddingVertical: 6,
   },
-  manageText: { fontFamily: fontFamilies.semiBold, fontSize: 16, color: colors.ink },
-  restoreBtn: {
-    alignSelf: 'center',
-    minHeight: 44,
-    justifyContent: 'center',
-    marginTop: spacing.lg,
-    paddingHorizontal: spacing.base,
-  },
-  restoreText: { fontFamily: fontFamilies.semiBold, fontSize: 15, color: colors.ink },
+  pillText: { ...typography.smallSemiBold, color: colors.gold },
+  rowLoading: { minHeight: 56, alignItems: 'center', justifyContent: 'center' },
+  restoreBtn: { alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.base },
+  restoreText: { ...typography.smallSemiBold, color: colors.inkMuted },
 })

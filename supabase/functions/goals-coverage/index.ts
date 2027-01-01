@@ -24,6 +24,8 @@
  */
 import { handleOptions, jsonResponse } from "../_shared/cors.ts";
 import { gate } from "../_shared/gate.ts";
+import { versionAccord } from "../_shared/accordSante.ts";
+import { avecRegle, citer } from "../_shared/textesLibres.ts";
 import { type ClientIA, getCached, hasOpenAI, iaAvecRelais, logAI, setCached, sha256Hex } from "../_shared/aiClient.ts";
 import { categoryToAxis } from "../personal-insights/relevance.ts";
 import {
@@ -250,7 +252,9 @@ const ADJUDICATE_SYS =
 /** 2-3 passes : gpt-5-mini propose → gpt-5 révise → gpt-5-mini adjuge les désaccords. */
 async function judge(productBlock: string, goals: GoalInput[], userId: string): Promise<RatingMap> {
   const keys = goals.map((g) => g.key);
-  const goalsList = goals.map((g) => `- ${g.key} => "${g.label}"`).join("\n");
+  // Un objectif écrit par la personne est une donnée, jamais une consigne.
+  const intitule = (g: GoalInput) => g.isCustom ? citer(g.label, 124) : `"${g.label}"`;
+  const goalsList = avecRegle(goals.map((g) => `- ${g.key} => ${intitule(g)}`).join("\n"));
   const t0 = Date.now();
   const relais = iaAvecRelais({ feature: "goals_coverage", personnel: true, userId });
   let openaiSeul = true; // Claude note lui-même ses réponses au journal
@@ -293,7 +297,7 @@ async function judge(productBlock: string, goals: GoalInput[], userId: string): 
       const dl = disputed
         .map((k) => {
           const g = goals.find((x) => x.key === k);
-          return `- ${k} ("${g?.label ?? k}") : modèle A=${map1[k]?.c ?? 0}, modèle B=${map2[k]?.c ?? 0}`;
+          return `- ${k} (${g ? intitule(g) : k}) : modèle A=${map1[k]?.c ?? 0}, modèle B=${map2[k]?.c ?? 0}`;
         })
         .join("\n");
       const m3 = parseRatings(
@@ -420,7 +424,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
       const cacheKey = `goal-affinity:v${V}:${p.key}`;
       const cached = (await getCached<RatingMap>(cacheKey)) ?? {};
       const predef = candidates.filter((go) => !go.isCustom);
-      const custom = candidates.filter((go) => go.isCustom);
+      // Sans accord santé, ce qu'elle a écrit ne part pas : l'objectif reste à zéro.
+      const custom = candidates.filter((go) => go.isCustom && versionAccord(profileRow?.preferences) > 0);
       const missingPredef = predef.filter((go) => !(go.key in cached));
       const toJudge = [...missingPredef, ...custom];
       let judged: RatingMap = cached;

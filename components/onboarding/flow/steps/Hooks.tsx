@@ -31,6 +31,7 @@ import Svg, { Path } from 'react-native-svg'
 import { colors } from '@/constants/colors'
 import { fontFamilies } from '@/constants/typography'
 import { CATALOG_SIZE_LABEL } from '@/lib/onboarding/content'
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { FLOW_MAX_WIDTH, GUTTER, PrimaryButton } from '@/components/onboarding/flow/ui'
 import { Sparkle } from '@/components/onboarding/flow/icons'
 import { fade, fadeSide, fadeUp, softScaleIn } from '@/components/onboarding/flow/motion'
@@ -138,6 +139,7 @@ const Footer: FC<HookProps & { label: string }> = ({ onStart, onSignIn, label })
   const insets = useSafeAreaInsets()
   return (
     <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) + 4 }]}>
+      <PaperGrain bar />
       <View style={styles.column}>
         <PrimaryButton label={label} onPress={onStart} />
         <Text style={styles.signin}>
@@ -363,11 +365,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 2,
     transform: [{ rotate: '-3deg' }],
-    shadowColor: '#16A34A',
-    shadowOpacity: 0.16,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 2,
   },
   highlightText: {
     fontFamily: fontFamilies.bold,
@@ -411,11 +408,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 10,
     minWidth: 128,
-    shadowColor: '#0F172A',
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 3,
   },
   floatDot: { width: 10, height: 10, borderRadius: 5, marginBottom: 6 },
   floatTitle: { fontFamily: fontFamilies.bold, fontSize: 15, color: colors.ink },

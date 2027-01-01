@@ -11,6 +11,7 @@ import { Component, type ReactNode } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import * as SplashScreen from 'expo-splash-screen'
 
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 import { colors } from '@/constants/colors'
 import { radius, spacing } from '@/constants/spacing'
@@ -49,6 +50,7 @@ export class AppErrorBoundary extends Component<Props, State> {
     if (!this.state.hasError) return this.props.children
     return (
       <View style={styles.root}>
+        <PaperGrain />
         <Text style={styles.emoji}>🤍</Text>
         <Text style={styles.title}>Oups, une erreur est survenue</Text>
         <Text style={styles.body}>

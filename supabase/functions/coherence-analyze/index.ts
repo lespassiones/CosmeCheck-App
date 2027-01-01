@@ -9,7 +9,8 @@
  *   1. Auth Bearer + rate-limit IP (gate, costCredits:0 — pas de débit ici).
  *   2. Idempotence (hash {user, route, body}) → réponse cachée si rejouée
  *      (évite le double-débit sur double-clic).
- *   3. Débit de 1 crédit (consumeCredit "coherence") APRÈS le lookup idempotent.
+ *   3. Réponse réservée APRÈS le lookup idempotent, gardée une fois le résultat
+ *      enregistré, rendue sinon (_shared/reponse.ts).
  *   4. Pipeline :
  *        Step 0 : detectProductType        (IA, json_schema → Mistral)
  *        Step 1 : extractPromisesFromDescription (IA) + reclassify + dedup (déterministe)
@@ -19,12 +20,13 @@
  *        Step 5 : generateConclusion        (IA, ne voit que les verdicts) + profil/restrictions
  *   5. Insert dans cosme_check.coherence_analyses (client user → RLS).
  *
- * Dégrade sans clé IA : detectProductType → "autre", extraction → vide,
- * conclusion → fallback déterministe. La fonction renvoie toujours un résultat.
+ * IA en panne : 503, rien d'enregistré, rien de payé. Seule la conclusion a un
+ * repli déterministe.
  */
 import { handleOptions, jsonResponse } from "../_shared/cors.ts";
-import { gate } from "../_shared/gate.ts";
+import { gate, noCreditsResponse } from "../_shared/gate.ts";
 import { serviceClient } from "../_shared/auth.ts";
+import { avecReponse, type Ticket } from "../_shared/reponse.ts";
 import { sha256Hex } from "../_shared/aiClient.ts";
 import {
   analyzeCoherence,
@@ -124,7 +126,9 @@ async function idempotencyStore(key: string, body: unknown): Promise<void> {
   }
 }
 
-Deno.serve(async (req: Request) => {
+Deno.serve(avecReponse(coherenceAnalyze));
+
+async function coherenceAnalyze(req: Request, ticket: Ticket): Promise<Response> {
   const pre = handleOptions(req);
   if (pre) return pre;
 
@@ -208,23 +212,26 @@ Deno.serve(async (req: Request) => {
     // Si CE user a déjà une analyse de cohérence pour cette analyse INCI avec
     // la MÊME description → on renvoie l'existante telle quelle. 0 appel IA,
     // 0 crédit, 1 SELECT. C'est le contrat "réanalyser = juste une lecture".
-    const { data: existingRows } = await sb
-      .schema("cosme_check")
-      .from("coherence_analyses")
-      .select("id, result_json")
-      .eq("user_id", user.id)
-      .eq("analysis_id", analysisId)
-      .eq("description", description)
-      .order("created_at", { ascending: false })
-      .limit(1);
-    const existing = existingRows?.[0] ?? null;
-    const existingVer =
-      (existing?.result_json as { algoVersion?: string } | null)?.algoVersion ?? null;
+    const lireExistante = async () => {
+      const { data } = await sb
+        .schema("cosme_check")
+        .from("coherence_analyses")
+        .select("id, result_json")
+        .eq("user_id", user.id)
+        .eq("analysis_id", analysisId)
+        .eq("description", description)
+        .order("created_at", { ascending: false })
+        .limit(1);
+      const ligne = data?.[0] ?? null;
+      const version = (ligne?.result_json as { algoVersion?: string } | null)?.algoVersion ?? null;
+      return ligne?.result_json && version === ALGO_VERSION ? ligne : null;
+    };
+    const existing = await lireExistante();
     // Lecture-pure UNIQUEMENT si le résultat a été calculé par la version
     // courante. Un résultat d'une version antérieure (ou non versionné) N'EST
     // PAS re-servi : on régénère sous v-courante (servi gratis depuis le cache
     // cross-user si dispo). Évite le cache empoisonné par l'ancien moteur.
-    if (existing?.result_json && existingVer === ALGO_VERSION) {
+    if (existing) {
       const replayBody = { id: existing.id, result: existing.result_json, cache: "user" };
       return jsonResponse(replayBody, { headers: { "X-Coherence-Cache": "user" } });
     }
@@ -281,9 +288,14 @@ Deno.serve(async (req: Request) => {
       `${profileBlock ?? ""}|${restrictionsBlock ?? ""}`,
     )).slice(0, 16);
 
-    const cachedVal = (cacheRead.data as
+    // Un résultat entièrement vide ne se partage jamais, ni à l'écriture ni à la lecture :
+    // avant le 01/01/2027, une IA en panne en laissait, servis ensuite à tout le monde.
+    const rienTrouve = (v: { promises?: unknown[]; unverifiable?: unknown[]; outOfScope?: unknown[] } | null | undefined) =>
+      !v?.promises?.length && !v?.unverifiable?.length && !v?.outOfScope?.length;
+    const lueDuCache = (cacheRead.data as
       | { result_json: CacheVal; product_type: string | null }
       | null) ?? null;
+    const cachedVal = rienTrouve(lueDuCache?.result_json) ? null : lueDuCache;
 
     let cacheState: "full" | "partial" | "miss" = "miss";
     let cachedConclusion: string | null = null;
@@ -299,9 +311,22 @@ Deno.serve(async (req: Request) => {
       // Cache cross-user HIT → PAS de débit (même règle que `analyser` sur
       // cache EAN : on ne facture que le pipeline IA complet).
     } else {
-      // MISS → analyse IA en UNE passe. Débit AVANT le travail IA.
-      const charge = await g.consumeCredit("coherence");
-      if (!charge.ok) return charge.response;
+      // MISS → analyse IA en UNE passe. Réponse réservée AVANT le travail IA.
+      const prise = await ticket.prendre({
+        userId: user.id,
+        feature: "coherence",
+        ref: `${analysisId}:${(await sha256Hex(description)).slice(0, 40)}`,
+        dureeMaxSec: 240,
+        dejaLa: lireExistante,
+      });
+      if (prise.etat === "deja") {
+        return jsonResponse(
+          { id: prise.valeur.id, result: prise.valeur.result_json, cache: "user" },
+          { headers: { "X-Coherence-Cache": "user" } },
+        );
+      }
+      if (prise.etat === "vide") return noCreditsResponse(prise.credits);
+      if (prise.etat === "attendre") return indisponible();
 
       const itemsForLlm: FormulaItemForLlm[] = parent.items
         .filter((it): it is typeof it & { slug: string; name: string } =>
@@ -314,6 +339,7 @@ Deno.serve(async (req: Request) => {
         }));
 
       const analysis = await analyzeCoherence(description, itemsForLlm, user.id);
+      if (!analysis) return indisponible();
       productType = analysis.productType;
 
       // Le LLM ne cite que des slugs de la formule réelle : on les rattache aux
@@ -442,7 +468,7 @@ Deno.serve(async (req: Request) => {
 
     // Écriture/mise à jour du cache cross-user (sauf promesse collée) : steps
     // 0-3 + la conclusion de CE profil (map bornée aux 20 dernières signatures).
-    if (cacheable && cacheState !== "full") {
+    if (cacheable && cacheState !== "full" && !rienTrouve({ promises, unverifiable, outOfScope })) {
       const prevConclusions = cachedVal?.result_json?.conclusions ?? {};
       const conclusionEntries = [
         ...Object.entries(prevConclusions).filter(([k]) => k !== personalSig),
@@ -504,6 +530,7 @@ Deno.serve(async (req: Request) => {
       );
     }
 
+    await ticket.garder();
     const finalBody = { id: saved.id, result, cache: cacheState };
     await idempotencyStore(idemKey, finalBody);
     return jsonResponse(finalBody, { headers: { "X-Coherence-Cache": cacheState } });
@@ -513,4 +540,6 @@ Deno.serve(async (req: Request) => {
       { status: 500 },
     );
   }
-});
+}
+
+const indisponible = () => jsonResponse({ error: "Analyse indisponible pour le moment." }, { status: 503 });

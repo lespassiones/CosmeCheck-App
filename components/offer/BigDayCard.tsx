@@ -23,7 +23,7 @@ import { bigDayButton, bigDayTitle } from '@/lib/offer/words'
 export const BigDayCard: FC<{ day: BigDay }> = ({ day }) => {
   const premium = useIsPremium()
   const { person, isLoading } = useOfferPerson()
-  const checked = new Set(person.bilan.checked.map((c) => c.key))
+  const checked = new Set(person.scored.map((c) => c.key))
   const open = day.codes.filter((code) => !checked.has(code)).length
   const shown = !premium && !isLoading && open >= BIG_DAY
 

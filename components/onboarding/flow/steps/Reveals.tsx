@@ -23,6 +23,7 @@ import { Caveat_700Bold, useFonts } from '@expo-google-fonts/caveat'
 import Svg, { Circle, Defs, LinearGradient, Line, Path, Stop } from 'react-native-svg'
 
 import { colors } from '@/constants/colors'
+import { cardEdge } from '@/constants/shadows'
 import { fontFamilies } from '@/constants/typography'
 import { haptic } from '@/lib/haptics'
 import {
@@ -477,11 +478,7 @@ const styles = StyleSheet.create({
   card: {
     backgroundColor: colors.surface,
     borderRadius: 20,
-    shadowColor: '#0F172A',
-    shadowOpacity: 0.06,
-    shadowRadius: 20,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 2,
+    ...cardEdge,
   },
   cardLabel: {
     fontFamily: fontFamilies.semiBold,

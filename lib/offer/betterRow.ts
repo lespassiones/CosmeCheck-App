@@ -13,6 +13,8 @@ export interface RowProduct {
   score: number
   /** Sa note au catalogue, sur 20. */
   note?: number | null
+  /** Ce que c'est, quand ce n'est pas le même objet que le sien : se lit même flouté. */
+  instead?: string
 }
 
 /** La note qui donne ses étoiles : celle de sa fiche, telle quelle. */
@@ -40,7 +42,8 @@ export function blurFor(os: string, size: number, density: number): number {
 /** Le plus haut score d'une liste : le seul qu'on a le droit d'annoncer. */
 export const topScore = (products: readonly { score: number }[]): number => Math.max(...products.map((p) => p.score))
 
-export function rowTiles<T extends { score: number }>(products: readonly T[], max = ROW_MAX): { shown: T[]; more: number } {
+/** Un format à lire sous la photo demande de la place : trois cases au lieu de quatre. */
+export function rowTiles<T extends { score: number; instead?: string }>(products: readonly T[], max = products.some((p) => p.instead) ? ROW_MAX - 1 : ROW_MAX): { shown: T[]; more: number } {
   const room = products.length <= max ? max : max - 1
   const first = products.slice(0, room)
   const top = products.find((p) => p.score === topScore(products))

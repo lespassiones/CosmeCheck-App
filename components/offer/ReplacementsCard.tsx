@@ -23,7 +23,8 @@ import { QuietButton } from '@/components/design/QuietButton'
 import { WhiteCard } from '@/components/design/WhiteCard'
 import { starsLabel } from '@/components/history/HistoryStars'
 import { BetterRow, WaitingRow } from '@/components/offer/BetterRow'
-import { scoreColor } from '@/components/offer/ProductTile'
+import { WhatIsIt } from '@/components/offer/WhatIsIt'
+import { scoreColor, scoreFill } from '@/components/offer/ProductTile'
 import { fadeUp, softScaleIn } from '@/components/onboarding/flow/motion'
 import { ProductPhoto } from '@/components/onboarding/flow/product'
 import { PrimaryButton } from '@/components/onboarding/flow/ui'
@@ -36,6 +37,7 @@ import type { ProductForMe } from '@/hooks/useProductForMe'
 import type { Replacements } from '@/hooks/useReplacements'
 import { useSeen, type PageScroll } from '@/hooks/useSeen'
 import { phCapture } from '@/lib/analytics/posthog'
+import type { Kind } from '@/lib/catalog/kinds'
 import { haptic } from '@/lib/haptics'
 import { noteOf, rowTiles, topScore } from '@/lib/offer/betterRow'
 import { openOffer } from '@/lib/offer/openOffer'
@@ -43,8 +45,11 @@ import { helpedConcern } from '@/lib/offer/sheetAlternatives'
 import {
   BETTER,
   KEEP_WARNED,
+  SHADE,
   alternativesTitle,
+  formatLine,
   keepTitle,
+  lastLine,
   offeredTitle,
   othersLine,
   scoreText,
@@ -58,11 +63,16 @@ import { reasonsFor, type BetterProduct } from '@/lib/onboarding/alternative'
 /** Pour comparer les deux places, et les trois cas. */
 const CASE = { better: 'below', also: 'above', rated: 'unchecked' } as const
 
-const Title: FC<{ title: OfferTitle; good?: boolean; alone?: boolean }> = ({ title, good = false, alone = false }) => {
+/** `line` : une seule ligne, un peu plus petite quand l'écran est étroit. */
+const Title: FC<{ title: OfferTitle; good?: boolean; alone?: boolean; line?: boolean }> = ({ title, good = false, alone = false, line = false }) => {
   const [before, after] = title.text.split(title.strong)
   return (
     <View style={[styles.titleBlock, !alone && styles.titleSpace]}>
-      <Text style={styles.title} accessibilityRole="header">
+      <Text
+        style={styles.title}
+        accessibilityRole="header"
+        {...(line ? { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.6 } : null)}
+      >
         {before}
         <Text style={{ color: good ? colors.rating.vert.text : colors.roseDeep }}>{title.strong}</Text>
         {after}
@@ -90,19 +100,26 @@ export const KeepCard: FC<{
   </WhiteCard>
 )
 
+/** Ce n'est pas tout à fait le même objet : on dit ce que c'est, sous son nom. */
+const Format: FC<{ product: BetterProduct }> = ({ product }) => {
+  const line = formatLine(product)
+  return line ? <Text style={styles.format} numberOfLines={3}>{line}</Text> : null
+}
+
 /** Celui qui est offert, en entier : sa photo, son nom, son score, et pourquoi. */
-const Best: FC<{ product: BetterProduct; scored: boolean; onOpen: () => void }> = ({ product, scored, onOpen }) => (
+const Best: FC<{ product: BetterProduct; scored: boolean; shades: boolean; onOpen: () => void }> = ({ product, scored, shades, onOpen }) => (
   <Animated.View entering={softScaleIn(0, 0.96, 380)} style={styles.best}>
     <View style={styles.bestRow}>
       <ProductPhoto uri={product.imageUrl} size={96} />
       <View style={styles.texts}>
         {product.brand ? <Text style={styles.brand} numberOfLines={1}>{product.brand}</Text> : null}
         <Text style={styles.bestName} numberOfLines={3}>{product.name}</Text>
+        <Format product={product} />
         {scored ? (
           <>
             <Text style={[styles.bestScore, { color: scoreColor(product.score) }]}>{scoreText(product.score, true)}</Text>
             <View style={styles.gauge}>
-              <AnimatedGaugeFill percent={product.score} color={scoreColor(product.score)} delay={200} duration={700} />
+              <AnimatedGaugeFill percent={product.score} color={scoreFill(product.score)} delay={200} duration={700} />
             </View>
           </>
         ) : (
@@ -118,6 +135,7 @@ const Best: FC<{ product: BetterProduct; scored: boolean; onOpen: () => void }> 
         <InciLine text={reason} size={15} style={styles.whyText} />
       </Animated.View>
     ))}
+    {shades ? <Text style={[styles.sub, styles.centered]}>{SHADE}</Text> : null}
     <QuietButton label={BETTER.sheet} after="chevron-forward" onPress={onOpen} />
   </Animated.View>
 )
@@ -127,7 +145,7 @@ const Line: FC<{ product: BetterProduct; scored: boolean; onOpen: () => void }> 
     onPress={onOpen}
     style={styles.line}
     accessibilityRole="button"
-    accessibilityLabel={[product.brand, product.name, scored ? scoreText(product.score, true) : starsLabel(noteOf(product))]
+    accessibilityLabel={[product.brand, product.name, formatLine(product), scored ? scoreText(product.score, true) : starsLabel(noteOf(product))]
       .filter(Boolean)
       .join(', ')}
   >
@@ -135,6 +153,7 @@ const Line: FC<{ product: BetterProduct; scored: boolean; onOpen: () => void }> 
     <View style={styles.texts}>
       {product.brand ? <Text style={styles.brand} numberOfLines={1}>{product.brand}</Text> : null}
       <Text style={styles.lineName} numberOfLines={2}>{product.name}</Text>
+      <Format product={product} />
       {scored ? null : (
         <View style={styles.stars}>
           <NoteStars note={noteOf(product)} size={16} />
@@ -165,7 +184,10 @@ export const ReplacementsCard: FC<{
   onOpen: (product: BetterProduct) => void
   /** Tout le rayon, quand il lui est ouvert. */
   onSeeAisle?: () => void
-}> = ({ page, replacements: r, me, warned, quiet, onOpen, onSeeAisle }) => {
+  /** « C'est quoi ? » : les réponses, et ce qu'on en fait. */
+  kinds: readonly Kind[]
+  onSay: (shelf: string) => void
+}> = ({ page, replacements: r, me, warned, quiet, onOpen, onSeeAisle, kinds, onSay }) => {
   const [allShown, setAllShown] = useState(false)
   const block = useRef<View>(null)
   const { kind, list, access, plan } = r
@@ -174,11 +196,18 @@ export const ReplacementsCard: FC<{
   const closed = access === 'all' ? [] : access === 'one' ? list.slice(1) : list
 
   // Une fois par ouverture de la fiche : prendre l'offert ne compte pas le verrou deux fois.
-  const told = useRef({ shown: false, lock: false })
-  useSeen(block, page, kind === 'found' && access ? `${access} ${aim}` : null, () => {
+  const told = useRef({ shown: false, lock: false, last: false })
+  useSeen(block, page, kind === 'found' && access ? `${access} ${aim}` : kind === 'nothing' && r.last ? r.last : null, () => {
+    if (kind === 'nothing') {
+      if (r.last && !told.current.last) {
+        told.current.last = true
+        phCapture('alternative_shown', { count: 0, free: false, where: 'app', ...spot, last: r.last })
+      }
+      return
+    }
     if ((access === 'one' || access === 'all') && !told.current.shown) {
       told.current.shown = true
-      phCapture('alternative_shown', { count: list.length, free: access === 'one', where: 'app', ...spot })
+      phCapture('alternative_shown', { count: list.length, free: access === 'one', where: 'app', ...spot, via: r.via })
     }
     if (closed.length > 0 && !told.current.lock) {
       told.current.lock = true
@@ -198,9 +227,12 @@ export const ReplacementsCard: FC<{
     skin: me.skin,
     avoided: me.avoided,
     helped: helpedConcern(products, me.draft.concerns, me.skin),
+    title: r.title,
+    instead: r.instead,
   })
   const facts = factsOf(list)
   const scored = scoredForHer(facts)
+  const unchecked = aim === 'rated'
   /** En haut, aligné sur les deux cartes resserrées qui le précèdent. */
   const padding = plan?.place === 'top' ? spacing.base : spacing.lg
 
@@ -214,16 +246,26 @@ export const ReplacementsCard: FC<{
   }
   if (kind !== 'found') {
     return (
-      <WhiteCard padding={padding}>
-        <Text style={[styles.sub, styles.centered]}>{kind === 'unread' ? BETTER.unread : r.noShelf ? BETTER.noShelf : BETTER.nothing(aim, scored)}</Text>
-        {kind === 'unread' ? <Link label={BETTER.retry} onPress={r.retry} /> : null}
-      </WhiteCard>
+      <View ref={block} collapsable={false}>
+        <WhiteCard padding={padding}>
+          {kind === 'nothing' && r.last === 'what' ? (
+            <WhatIsIt kinds={kinds} onSay={onSay} />
+          ) : (
+            <Text style={[styles.sub, styles.centered]}>
+              {kind === 'unread' || !r.last
+                ? BETTER.unread
+                : lastLine({ word: r.last, aim, personal: scored, warned, avoided: me.avoided, category: r.shelf })}
+            </Text>
+          )}
+          {kind === 'unread' ? <Link label={BETTER.retry} onPress={r.retry} /> : null}
+        </WhiteCard>
+      </View>
     )
   }
 
   /** L'offre annonce ce qu'elle ouvrirait, compté comme à l'écran. */
   const sell = () => {
-    phCapture('lock_tapped', { source: 'replacement', ...spot })
+    phCapture('lock_tapped', { source: 'replacement', ...spot, title: unchecked ? r.title : undefined })
     openOffer('replacement', {
       count: closed.length,
       // Des étoiles ne deviennent pas un « % » en changeant d'écran.
@@ -245,10 +287,11 @@ export const ReplacementsCard: FC<{
     return (
       <View ref={block} collapsable={false}>
         <WhiteCard padding={padding}>
-          <Title title={alternativesTitle(facts)} />
+          <Title title={alternativesTitle(facts)} line={unchecked && !r.instead} />
           {[...shown, ...(allShown ? rest : [])].map((product) => (
             <Line key={product.ean} product={product} scored={scored} onOpen={() => onOpen(product)} />
           ))}
+          {r.shades ? <Text style={[styles.sub, styles.centered, styles.shade]}>{SHADE}</Text> : null}
           {rest.length > 0 && !allShown ? (
             <Link label={BETTER.all(rest.length)} onPress={() => setAllShown(true)} />
           ) : onSeeAisle ? (
@@ -265,8 +308,8 @@ export const ReplacementsCard: FC<{
     return (
       <View ref={block} collapsable={false}>
         <WhiteCard padding={padding}>
-          <Title title={offeredTitle(facts)} />
-          <Best product={list[0]} scored={scored} onOpen={() => onOpen(list[0])} />
+          <Title title={offeredTitle(facts)} line={unchecked && !r.instead} />
+          <Best product={list[0]} scored={scored} shades={r.shades} onOpen={() => onOpen(list[0])} />
           {closed.length > 0 ? (
             <View style={styles.others}>
               <View style={styles.titleBlock}>
@@ -288,7 +331,7 @@ export const ReplacementsCard: FC<{
   return (
     <View ref={block} collapsable={false}>
       <WhiteCard padding={padding}>
-        <Title title={title} />
+        <Title title={title} line={unchecked && !r.instead} />
         <BetterRow products={list} label={title.text} personal={scored} onPress={go} />
         <View style={styles.action}>
           {quiet ? (
@@ -309,6 +352,7 @@ const styles = StyleSheet.create({
   waiting: { color: colors.inkMuted },
   sub: { fontFamily: fontFamilies.regular, fontSize: 15, lineHeight: 21, color: colors.inkMuted },
   centered: { textAlign: 'center' },
+  shade: { marginTop: spacing.sm },
   keep: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   action: { marginTop: spacing.base },
   stars: { alignSelf: 'flex-start', marginTop: 3 },
@@ -334,6 +378,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: colors.borderMuted,
   },
+  format: { fontFamily: fontFamilies.medium, fontSize: 13, lineHeight: 18, color: colors.ink },
   lineName: { fontFamily: fontFamilies.semiBold, fontSize: 15, lineHeight: 20, color: colors.ink },
   lineScore: { fontFamily: fontFamilies.bold, fontSize: 18, lineHeight: 24 },
   link: { alignSelf: 'center', paddingTop: spacing.md },

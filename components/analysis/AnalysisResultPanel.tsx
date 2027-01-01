@@ -1,54 +1,29 @@
 /**
- * AnalysisResultPanel : orchestrateur du résultat d'analyse INCI, port mobile
- * du web AnalyseResultPanel.tsx (CosmetWiki).
+ * AnalysisResultPanel : la fiche d'un produit, sous sa carte (`ProductTopCard`).
  *
- * Ordre des sections (miroir mobile du web) :
- *   1. EssentielView      (3 cartes déterministes : engine.computeEssentiel ;
- *                          la ligne « restrictions » vit dans la carte L'ESSENTIEL)
- *   2. BigScore           (IngredientBlob + ratio reconnu)
- *   4. PenaltyStrip       (le verdict en chiffres)
- *   5. IngredientSpectrum (tap d'un carré → scroll jusqu'à l'ingrédient)
- *   6. Observations       (tags présents / absents, dépliables)
- *   7. Allergènes UE      (chips rouges, ou état « aucun »)
- *   8. Synthèse           (result_json.synthesis ; stub gracieux si null)
- *   9. Liste complète     (carte qui ouvre la page /analyse/ingredients/[id])
- *
- * Les primitives visuelles (IngredientBlob, VerdictGauge, IngredientSpectrum)
- * sont IMPORTÉES : non réimplémentées ici.
- *
- * L'en-tête produit (titre + catégorie + VerdictGauge) est rendu par l'écran
- * parent (app/analyse/[id].tsx) au-dessus du panel.
+ *   1. « Est-ce qu'il te va ? » (`CompatibilityCard`)
+ *   2. les alternatives, quand il ne lui va pas (`ReplacementsCard`)
+ *   3. le produit suivant (`PlanCard`)
+ *   4. « Voir l'analyse complète » : ses ingrédients (`IngredientsCard`), puis ce qu'on y
+ *      trouve et ce qui n'y est pas (`ContentsCard`). Chaque chose une seule fois.
+ *   5. les alternatives, quand il est bon
+ *   6. les outils (`ProductToolsSection`)
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FC } from 'react'
-import { Platform, StyleSheet, Text, View } from 'react-native'
-import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
-import { Ionicons } from '@expo/vector-icons'
-import { useRouter, type Href } from 'expo-router'
+import { Platform, StyleSheet, View, type LayoutChangeEvent } from 'react-native'
+
+import { useQueryClient } from '@tanstack/react-query'
 
 import { QuietButton } from '@/components/design/QuietButton'
-import { WhiteCard } from '@/components/design/WhiteCard'
-import { colors } from '@/constants/colors'
-import { fontFamilies, typography } from '@/constants/typography'
-import { radius, spacing } from '@/constants/spacing'
-import { getEuFragranceAllergen } from '@/lib/euAllergens'
-import {
-  getColorRatingFromScore,
-  normalizeColor,
-  toneToColorRating,
-  type AnalyseItem,
-  type AnalyseResponse,
-  type ColorRating,
-} from '@/lib/analysis/types'
+import { spacing } from '@/constants/spacing'
+import type { AnalyseResponse } from '@/lib/analysis/types'
 import { checkRestrictions } from '@/lib/restrictions/check'
-import { groupRestrictionMatches, restrictionNames } from '@/lib/restrictions/group'
-import { putIngredientList } from '@/lib/analysis/ingredientListHandoff'
-import { ROUTES } from '@/constants/routes'
+import { avoidsSomething } from '@/lib/analysis/refusedWords'
+import { avoidedSentence, groupRestrictionMatches } from '@/lib/restrictions/group'
 
-import { BigScoreCard } from './BigScoreCard'
-import { IngredientSpectrum } from './IngredientSpectrum'
-import { ObservationsCard } from './ObservationsCard'
-import { PenaltySummaryStrip } from './PenaltySummaryStrip'
+import { IngredientsCard } from './IngredientsCard'
+import { ContentsCard } from './ContentsCard'
 import { RestrictionsSheet } from './RestrictionsSheet'
 import { CompatibilityCard } from './CompatibilityCard'
 import { PlanCard } from '@/components/offer/PlanCard'
@@ -73,11 +48,14 @@ import { useProfile } from '@/hooks/useProfile'
 import { useIngredientFamilies } from '@/hooks/useIngredientFamilies'
 import { useReplacements } from '@/hooks/useReplacements'
 import type { PageScroll } from '@/hooks/useSeen'
+import { sayShelf, withSaid } from '@/lib/analysis/sayShelf'
+import { whyScore } from '@/lib/analysis/whyScore'
+import { kindsFor, shelfSaid } from '@/lib/catalog/shelfSaid'
 import { GOOD_FOR_YOU } from '@/lib/offer/goodForYou'
 import { offerOpened } from '@/lib/offer/openOffer'
 import { asCatalogProduct, type BetterProduct } from '@/lib/onboarding/alternative'
 import type { ScannedProduct } from '@/lib/onboarding/draft'
-import type { EssentielData } from '@/lib/essentiel/engine'
+import { sheetOf } from '@/lib/onboarding/sheet'
 import { useCappedPush } from '@/lib/navigation/useCappedPush'
 
 interface Props {
@@ -87,61 +65,60 @@ interface Props {
   createdAt?: string | null
   /** Les alternatives s'ouvrent en haut : ce qui est au-dessus d'elles se resserre (`opensTight`). */
   tight?: boolean
+  /** Elle a touché « Voir mon score » : la vérification part. La fiche, elle, ne change pas. */
+  asked?: boolean
   /** La page qui défile, pour savoir ce qui a vraiment été vu. */
   page: PageScroll
+  /** Où est ce panneau dans la page, et où est l'anneau du score dedans. */
+  onLayout?: (e: LayoutChangeEvent) => void
+  onRingLayout?: (e: LayoutChangeEvent) => void
   /** La liste d'ingrédients telle que lue. */
   inciText?: string
   result: AnalyseResponse
-  essentiel: EssentielData
   /** Navigue vers la fiche ingrédient (/ingredient/[slug]). */
   onIngredientPress: (slug: string) => void
   /** Navigue vers /profile/restrictions. */
   onViewRestrictionsPress: () => void
-  /** Le parent fournit un scroll vers une coordonnée Y (dans le panel) : utilisé
-   *  par le spectre pour amener l'ingrédient ciblé à l'écran. */
-  onRequestScrollTo?: (y: number) => void
-  reduceMotion?: boolean
-  /** URL de l'image produit (catalogue / OBF / web). Passée à BigScoreCard. */
+  /** La liste des ingrédients, ouverte sur l'un d'eux quand on l'a touché. */
+  onOpenIngredients: (position?: number) => void
+  /** URL de l'image produit (catalogue / OBF / web). */
   productImageUrl?: string | null
   /** Marque + nom du produit : servent à résoudre les alternatives (catalogue). */
   brand?: string | null
   productName?: string | null
-  /** Score global (notation propriétaire CosmeCheck) - pour que la pastille L'ESSENTIEL soit
-   *  identique à la jauge du verdict. */
+  /** Sa note sur 20, déjà plafonnée : la même que dans la carte du produit. */
   verdictScore?: number | null
-  /** Nombre d'ingrédients pénalisants (orange + rouge) : affiché dans la phrase. */
-  penalizingCount?: number
   /** EAN catalogue du produit (pour la section Outils : signalement / photo). */
   productEan?: string | null
   /** Slug de catégorie catalogue (pour rattacher une photo soumise). */
   category?: string | null
-  /** Type de produit détecté par l'analyseur (ex. « Nettoyant visage ») : signal
-   *  fonctionnel robuste pour cibler les alternatives de la bonne catégorie. */
-  productType?: string | null
+  /** Le rayon du catalogue seul, et celui que l'analyse a gardé : pour chercher, jamais pour noter. */
+  catalogCategory?: string | null
+  categoryPrecise?: string | null
 }
 
 export const AnalysisResultPanel: FC<Props> = ({
   analysisId,
   createdAt,
   tight = false,
+  asked = false,
   page,
+  onLayout,
+  onRingLayout,
   inciText,
   result,
-  essentiel,
   onIngredientPress,
   onViewRestrictionsPress,
-  onRequestScrollTo,
-  reduceMotion,
+  onOpenIngredients,
   productImageUrl,
   brand,
   productName,
   verdictScore,
-  penalizingCount,
   productEan,
   category,
-  productType,
+  catalogCategory,
+  categoryPrecise,
 }) => {
-  const router = useRouter()
   const { restrictions, profile } = useProfile()
   const [detailsExpanded, setDetailsExpanded] = useState(false)
   const [showReview, setShowReview] = useState(false)
@@ -247,25 +224,73 @@ export const AnalysisResultPanel: FC<Props> = ({
       score: verdictScore ?? null,
       scoreLabel: null,
       category: category ?? null,
+      sheet: sheetOf(result, result.score, category),
     }),
-    [productEan, brand, productName, productImageUrl, inciText, verdictScore, category],
+    [productEan, brand, productName, productImageUrl, inciText, verdictScore, category, result],
   )
   const premium = useIsPremium()
   const rules = useOfferRules()
   const me = useProductForMe(scanned, result.items)
-  const { state: checkState, check } = usePersonalCheck({ analysisId, result, hair: me.hair })
-  const replacements = useReplacements({ me, check: checkState, analysisId, createdAt: createdAt ?? null })
+  const { state: checkState, check } = usePersonalCheck({ analysisId, result, hair: me.hair, asked })
+  // Le rayon où chercher, à part : ni son score ni sa note ne le lisent.
+  const [saidNow, setSaidNow] = useState<string | null>(null)
+  const kept = useMemo(() => (saidNow ? withSaid(result, saidNow) : result), [result, saidNow])
+  const sought = useMemo(
+    () => ({
+      ...me,
+      draft: {
+        ...me.draft,
+        scanned: { ...scanned, ...shelfSaid({ catalog: catalogCategory, json: kept, precise: categoryPrecise, name: scanned.name }) },
+      },
+    }),
+    [me, scanned, catalogCategory, kept, categoryPrecise],
+  )
+  const replacements = useReplacements({ me: sought, check: checkState, analysisId, createdAt: createdAt ?? null })
+  const kinds = useMemo(() => kindsFor(result), [result])
+  const queries = useQueryClient()
+  /** « C'est quoi ? » : la recherche repart tout de suite, sa réponse est gardée dans son analyse. */
+  const sayWhat = useCallback(
+    (shelf: string) => {
+      setSaidNow(shelf)
+      if (!analysisId) return
+      void sayShelf(analysisId, shelf).then((saved) => {
+        if (saved) void queries.invalidateQueries({ queryKey: ['swap-mine'] })
+      })
+    },
+    [analysisId, queries],
+  )
 
   // Il ne lui va pas : par quoi le remplacer, tout de suite sous son score. Il est bon :
   // d'abord la bonne nouvelle, les autres en bas. Rien trouvé : une ligne, en bas.
   const { plan } = replacements
-  const onTop = plan?.place === 'top' && replacements.kind !== 'nothing'
+  const onTop = plan?.place === 'top' && (replacements.kind !== 'nothing' || replacements.last === 'what')
+  // L'anneau a déjà sa taille finale pendant qu'il tourne : il ne rétrécit pas quand le
+  // score arrive. Le calcul de l'appli suffit à savoir de quel côté il va tomber.
+  const waitsLow = checkState.status === 'loading' && me.score !== null && me.score < GOOD_FOR_YOU
 
   const checked = checkState.status === 'ready'
-  const checkedScore = checkState.status === 'ready' ? (checkState.compatibility?.score ?? null) : null
+  const compatibility = checkState.status === 'ready' ? checkState.compatibility : null
+  const checkedScore = compatibility?.score ?? null
   useEffect(() => {
     if (checked) handleBlocksReady(checkedScore)
   }, [checked, checkedScore, handleBlocksReady])
+
+  const why = useMemo(
+    () =>
+      compatibility?.breakdown
+        ? whyScore({
+            score: compatibility.score,
+            note: verdictScore ?? null,
+            relevance: compatibility.relevance,
+            breakdown: compatibility.breakdown,
+            hair: me.hair,
+            body: me.otherSkin,
+            items: result.items,
+            families,
+          })
+        : null,
+    [compatibility, verdictScore, me.hair, me.otherSkin, result.items, families],
+  )
 
   const { analyze, isAnalyzing } = useLaunchAlternative()
   // « Voir tout le rayon » fait partie de la chaîne fiche → rayon → fiche : plafonnée.
@@ -279,75 +304,6 @@ export const AnalysisResultPanel: FC<Props> = ({
     ? () => cappedPush({ pathname: '/alternatives/[ean]', params: { ean: productEan, from: analysisId ?? '' } })
     : undefined
 
-  // Couleur dérivée UNIQUEMENT du score (source unique ; jamais du scoreTone
-  // stocké) → la même pastille partout (analyse = reco = recherche = browse).
-  const rating: ColorRating = getColorRatingFromScore(result.score)
-
-  // Map nom-d'ingrédient → slug pour les liens dans les observations.
-  const slugByName = useMemo(() => {
-    const m = new Map<string, string>()
-    for (const it of result.items) {
-      if (!it.slug) continue
-      if (it.name) m.set(it.name.toLowerCase(), it.slug)
-      if (it.input) m.set(it.input.toLowerCase(), it.slug)
-    }
-    return m
-  }, [result.items])
-
-  // Allergènes UE détectés (depuis euFragranceAllergens si fourni, sinon
-  // re-scan local des items contre la liste des 26).
-  const euAllergens = useMemo(() => {
-    if (result.euFragranceAllergens?.detected?.length) {
-      return result.euFragranceAllergens.detected.map((d) => ({
-        label: d.label,
-        note: d.note,
-      }))
-    }
-    const found: { label: string; note?: string }[] = []
-    const seen = new Set<string>()
-    for (const it of result.items) {
-      const a = getEuFragranceAllergen(it.name ?? it.input ?? '')
-      if (a && !seen.has(a.inciName)) {
-        seen.add(a.inciName)
-        found.push({ label: a.label, note: a.note })
-      }
-    }
-    return found
-  }, [result.euFragranceAllergens, result.items])
-
-  // Couleur résolue d'un ingrédient : colorRating prioritaire, fallback sur
-  // dbColorRating (ingrédient trouvé en DB via un match "suggestion").
-  // Cohérent avec le fallback déjà utilisé dans ProductRow pour l'affichage.
-  const resolvedColor = useCallback(
-    (i: AnalyseItem): ColorRating | null =>
-      normalizeColor((i.colorRating ?? i.dbColorRating) as string | null),
-    [],
-  )
-
-  // Compteurs dérivés des items (source de vérité unique avec resolvedColor).
-  // Remplace result.counts pour les tabs et le filtre, ce qui évite
-  // l'incohérence entre la couleur affichée et la catégorie comptée.
-  const itemCounts = useMemo(() => {
-    const c = { vert: 0, jaune: 0, orange: 0, rouge: 0, unknown: 0 }
-    for (const item of result.items) {
-      const rc = resolvedColor(item)
-      if (!rc) c.unknown++
-      else c[rc]++
-    }
-    return c
-  }, [result.items, resolvedColor])
-
-  // Page « Liste des ingrédients » (une page de la pile, pas une modale) :
-  // toucher un ingrédient pousse sa fiche, « retour » revient au tableau.
-  // Le résultat est déposé dans le relais mémoire pour un affichage immédiat.
-  const openIngredientList = (focusPosition?: number) => {
-    if (!analysisId) return
-    putIngredientList(analysisId, result)
-    router.push(ROUTES.ANALYSE.INGREDIENTS(analysisId, focusPosition) as Href)
-  }
-
-  const counts = result.counts
-
   // Bloc « Outils » : tout en bas, replié ou déplié. hasImage masque l'outil photo si
   // le produit a déjà une image.
   const toolsSection = (
@@ -358,7 +314,7 @@ export const AnalysisResultPanel: FC<Props> = ({
       category={category ?? null}
       hasImage={!!productImageUrl}
       score={verdictScore ?? null}
-      counts={itemCounts}
+      items={result.items}
     />
   )
 
@@ -372,21 +328,25 @@ export const AnalysisResultPanel: FC<Props> = ({
       quiet={!onTop || !checked}
       onOpen={openReplacement}
       onSeeAisle={seeAisle}
+      kinds={kinds}
+      onSay={sayWhat}
     />
   )
 
   return (
-    <View style={styles.root}>
-      {/* Une réponse gratuite ne part que quand elle touche le bouton. */}
+    <View style={styles.root} onLayout={onLayout}>
+      {/* Une réponse gratuite ne part que d'un toucher : ce bouton, ou « Voir mon score ». */}
       <CompatibilityCard
         state={checkState}
-        compact={tight || plan?.place === 'top'}
+        why={why}
+        compact={tight || plan?.place === 'top' || waitsLow}
+        onRingLayout={onRingLayout}
         onCheck={check}
         me={me}
         premium={premium}
         rules={rules}
-        avoided={restrictionNames(restrictionGroups, restrictions.families)}
-        watching={restrictions.families.length + restrictions.ingredients.length > 0}
+        avoided={avoidedSentence(restrictionGroups, restrictions.families)}
+        watching={avoidsSomething(restrictions)}
         onManageRestrictions={onViewRestrictionsPress}
         onShowRestrictedFamilies={() => setRestrictionsSheetOpen(true)}
       />
@@ -417,67 +377,8 @@ export const AnalysisResultPanel: FC<Props> = ({
 
       {detailsExpanded ? (
         <View style={styles.details}>
-          {/* 2. BigScore */}
-          <BigScoreCard
-            counts={{
-              vert: counts.vert,
-              jaune: counts.jaune,
-              orange: counts.orange,
-              rouge: counts.rouge,
-            }}
-            matched={counts.matched}
-            total={counts.total}
-            score={result.score}
-            scoreLabel={result.scoreLabel}
-            rating={rating}
-            reduceMotion={reduceMotion}
-            // 4. Le verdict en chiffres, empilé à droite du demi-donut (28/09/2026).
-            aside={<PenaltySummaryStrip counts={counts} layout="column" bare />}
-          />
-
-          {/* 3. (Restrictions désormais affichées dans L'ESSENTIEL en haut) */}
-
-          {/* 5. (Synthèse supprimée : remplacée par les blocs IA en haut) */}
-
-          {/* 6. Spectre positionnel */}
-          {result.spectrum ? (
-            <IngredientSpectrum
-              spectrum={result.spectrum}
-              items={result.items}
-              onPositionClick={(position) => openIngredientList(position)}
-            />
-          ) : null}
-
-          {/* 7. Observations */}
-          <ObservationsCard
-            observations={result.observations}
-            slugByName={slugByName}
-            onIngredientPress={onIngredientPress}
-          />
-
-          {/* 8. Allergènes de contact UE */}
-          <EuAllergensCard allergens={euAllergens} />
-
-          {/* 9. Liste complète : carte qui ouvre la page dédiée */}
-          <Pressable
-            onPress={() => openIngredientList()}
-            style={({ pressed }) => pressed && styles.previewPressed}
-            accessibilityRole="button"
-            accessibilityLabel="Ouvrir la liste des ingrédients"
-          >
-            <WhiteCard padding={spacing.lg}>
-              <View style={styles.previewRow}>
-                <View style={styles.previewText}>
-                  <Text style={styles.listTitle}>Liste des ingrédients</Text>
-                  <Text style={styles.previewSubtitle}>
-                    Voir les <Text style={styles.previewStrong}>{counts.total}</Text> ingrédients
-                    avec couleur, fonction et fiche détaillée.
-                  </Text>
-                </View>
-                <Ionicons name="chevron-forward" size={18} color={colors.inkLight} />
-              </View>
-            </WhiteCard>
-          </Pressable>
+          <IngredientsCard items={result.items} onOpenList={onOpenIngredients} />
+          <ContentsCard result={result} onIngredientPress={onIngredientPress} />
         </View>
       ) : null}
 
@@ -497,32 +398,8 @@ export const AnalysisResultPanel: FC<Props> = ({
       ) : null}
 
       {/* Overlay pendant l'analyse d'une alternative choisie */}
-      <ProcessingOverlay visible={isAnalyzing} message="On décode la composition…" />
+      <ProcessingOverlay visible={isAnalyzing} />
     </View>
-  )
-}
-
-// ── EU allergens (inline) ────────────────────────────────────────────────────
-
-function EuAllergensCard({ allergens }: { allergens: { label: string; note?: string }[] }) {
-  const has = allergens.length > 0
-  return (
-    <WhiteCard padding={spacing.lg}>
-      <Text style={styles.listTitle}>Allergènes de contact UE</Text>
-      {has ? (
-        <View style={styles.allergenChips}>
-          {allergens.map((a, i) => (
-            <View key={i} style={styles.allergenChip}>
-              <Text style={styles.allergenText} numberOfLines={1}>
-                {a.label}
-              </Text>
-            </View>
-          ))}
-        </View>
-      ) : (
-        <Text style={styles.allergenNone}>Aucun allergène de contact UE détecté.</Text>
-      )}
-    </WhiteCard>
   )
 }
 
@@ -532,45 +409,5 @@ const styles = StyleSheet.create({
   },
   details: {
     gap: spacing.base,
-  },
-  // Preview "Liste des ingrédients" (carte qui ouvre la modale)
-  previewRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-  },
-  previewText: { flex: 1, minWidth: 0 },
-  previewSubtitle: {
-    fontFamily: fontFamilies.regular,
-    fontSize: 14,
-    lineHeight: 20,
-    color: colors.inkMuted,
-    marginTop: 4,
-  },
-  previewStrong: { fontFamily: fontFamilies.semiBold, color: colors.ink },
-  previewPressed: { opacity: 0.85 },
-  listTitle: { ...typography.cardTitle, color: colors.ink },
-  allergenChips: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-    marginTop: spacing.md,
-  },
-  allergenChip: {
-    backgroundColor: colors.rating.rouge.bg,
-    borderRadius: 9999,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-  },
-  allergenText: {
-    fontFamily: fontFamilies.medium,
-    fontSize: 12,
-    color: colors.rating.rouge.text,
-  },
-  allergenNone: {
-    fontFamily: fontFamilies.regular,
-    fontSize: 14,
-    color: colors.rating.vert.text,
-    marginTop: spacing.sm,
   },
 })

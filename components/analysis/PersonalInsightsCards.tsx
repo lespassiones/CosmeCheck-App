@@ -11,15 +11,15 @@ import { Image, type ImageSourcePropType, StyleSheet, Text, View } from 'react-n
 import { WhiteCard } from '@/components/design/WhiteCard'
 import { colors } from '@/constants/colors'
 import { spacing } from '@/constants/spacing'
-import { fontFamilies } from '@/constants/typography'
+import { typography } from '@/constants/typography'
 import type { PersonalBlock, PersonalBlocks } from '@/lib/analysis/personalBlocks'
 
-// Ton → couleurs pastel (halo + texte). Icône FIXE par bloc (clé).
-const TONE_VISUAL: Record<PersonalBlock['tone'], { bg: string; text: string }> = {
-  vert: { bg: colors.rating.vert.bg, text: colors.rating.vert.text },
-  ambre: { bg: colors.rating.jaune.bg, text: colors.rating.jaune.text },
-  rouge: { bg: colors.rating.rouge.bg, text: colors.rating.rouge.text },
-  neutre: { bg: colors.gray100, text: colors.inkMuted },
+// La couleur du bloc ne va qu'à son dessin : le titre et le texte restent en encre.
+const TONE_COLOR: Record<PersonalBlock['tone'], string> = {
+  vert: colors.rating.vert.text,
+  ambre: colors.rating.jaune.text,
+  rouge: colors.rating.rouge.text,
+  neutre: colors.inkMuted,
 }
 
 // Icônes illustrées line-art (assets), teintées par le ton du bloc (tintColor)
@@ -42,20 +42,14 @@ export const PersonalBlocksList: FC<{ blocks: PersonalBlocks; hideSkin?: boolean
   <View style={styles.list}>
     {BLOCK_ORDER.filter(({ key }) => !(hideSkin && key === 'skin')).map(({ key, icon }) => {
       const block = blocks[key]
-      const v = TONE_VISUAL[block.tone] ?? TONE_VISUAL.neutre
       return (
-        <WhiteCard key={key} padding={spacing.md}>
+        <WhiteCard key={key} padding={spacing.base}>
           <View style={styles.row}>
-            <View style={styles.haloWrap}>
-              <View style={[styles.haloRing, { backgroundColor: v.bg }]} />
-              <View style={[styles.haloInner, { backgroundColor: v.bg }]}>
-                <Image
-                  source={icon}
-                  style={[styles.blockIcon, { tintColor: v.text }]}
-                  resizeMode="contain"
-                />
-              </View>
-            </View>
+            <Image
+              source={icon}
+              style={[styles.icon, { tintColor: TONE_COLOR[block.tone] ?? TONE_COLOR.neutre }]}
+              resizeMode="contain"
+            />
             <View style={styles.body}>
               <Text style={styles.title}>{block.title}</Text>
               {block.description ? <Text style={styles.desc}>{block.description}</Text> : null}
@@ -69,25 +63,9 @@ export const PersonalBlocksList: FC<{ blocks: PersonalBlocks; hideSkin?: boolean
 
 const styles = StyleSheet.create({
   list: { gap: spacing.md },
-  // gap icône↔texte réduit (~37% vs base) + padding carte resserré (cf. cardPad)
-  // pour pousser l'icône et le texte vers la gauche.
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  haloWrap: { width: 46, height: 46, alignItems: 'center', justifyContent: 'center' },
-  haloRing: { position: 'absolute', width: 46, height: 46, borderRadius: 23, opacity: 0.4 },
-  haloInner: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.1,
-    shadowRadius: 6,
-    elevation: 2,
-  },
-  blockIcon: { width: 30, height: 30 },
+  row: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
+  icon: { width: 32, height: 32 },
   body: { flex: 1, minWidth: 0 },
-  title: { fontFamily: fontFamilies.bold, fontSize: 16, color: colors.ink, letterSpacing: -0.2 },
-  desc: { fontFamily: fontFamilies.regular, fontSize: 13, lineHeight: 19, color: colors.inkMuted, marginTop: 3 },
+  title: { ...typography.bodySemiBold, color: colors.ink },
+  desc: { ...typography.small, color: colors.inkMuted, marginTop: 2 },
 })

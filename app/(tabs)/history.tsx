@@ -1,28 +1,27 @@
 /**
- * HistoryScreen — onglet Historique.
+ * HistoryScreen (onglet Historique) : tout ce qu'elle a scanné ou analysé.
  *
- * - En-tête (28/09/2026) : titre + « Comparer » à droite (à la place des crédits
- *   et du bouton menu), puis sélecteur Analyses / Favoris / Promesses. L'onglet
- *   Promesses (ex-onglet de la barre du bas) rend PromessesList ; `?tab=` choisit
- *   l'onglet à l'ouverture (ROUTES.TABS.PROMESSES y mène).
- * - « Analyses » (31/12/2026) montre TOUT ce qui a été scanné ou analysé : une
- *   ligne par produit, rangée par jour ou par note. Les analyses viennent de
- *   `lib/history/loadAnalyses`, les produits scannés sans avoir été ouverts de
- *   `hooks/useScanHistory`. Fusion, journées, comptes et phrase de tête : fonctions
+ * - En-tête : titre et « Comparer » à droite, puis Analyses / Favoris / Promesses.
+ *   `?tab=` choisit l'onglet à l'ouverture (ROUTES.TABS.PROMESSES y mène).
+ * - « Analyses » : rangées par journée, une carte par produit (`HistoryLine`). Elle ouvre
+ *   la fiche, la promesse, ou son menu (promesse, favori, nom, suppression :
+ *   `HistoryItemActions`).
+ * - Chercher et trier n'arrivent qu'à partir de `MANY` produits : avant, tout est déjà à
+ *   l'écran (quatre produits en médiane, 01/01/2027).
+ * - Les analyses viennent de `lib/history/loadAnalyses`, les produits seulement scannés
+ *   de `hooks/useScanHistory`. Fusion, journées, comptes et phrase de tête : fonctions
  *   pures testées (`lib/history/timeline`, `lib/history/historyView`).
- * - Recherche par nom, marque OU ingrédient (ingrédients des 50 dernières analyses).
- * - « Comparer » et « Favoris » ne montrent que des analyses. Comparer : sélection
- *   de max 2 (remplace la plus ancienne), CTA → /compare?ids=a,b.
- * - Feuille d'actions par analyse : renommer (update analyses.name) / supprimer
- *   (delete analyses), via une Modal bottom-sheet.
- * - CTA par analyse "Analyser la promesse" → /promesses/{coherenceId} si une
- *   analyse de cohérence existe déjà, sinon PromesseFlowModal.
+ * - « Comparer » et « Favoris » ne montrent que des analyses. Comparer : deux produits au
+ *   plus (le plus ancien choix s'efface), puis /compare?ids=a,b.
+ * - `?pick=promesse` (feuille « Vérifier une promesse ») : on vient choisir un produit,
+ *   un toucher lance la vérification.
  */
 
 import { type FC, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   FlatList,
+  Platform,
   StyleSheet,
   Text,
   View,
@@ -44,14 +43,14 @@ import type { HistoryItem } from '@/lib/history/analysisItem'
 import { deviceOffsetAt } from '@/lib/history/days'
 import { historyView, type HistoryScope, type HistorySort } from '@/lib/history/historyView'
 import { loadAnalyses, readAnalysisInci } from '@/lib/history/loadAnalyses'
-import { mergeHistory, type HistoryRow, type MergedHistory } from '@/lib/history/timeline'
+import { mergeHistory, type HistoryEntry, type HistoryRow, type MergedHistory } from '@/lib/history/timeline'
 import { invalidateCachedAnalysisRow } from '@/lib/storage/session'
 import { useAuth } from '@/hooks/useAuth'
+import { useMyScores } from '@/hooks/useMyScores'
 import { useOpenScanned } from '@/hooks/useOpenScanned'
 import { useScanHistory } from '@/hooks/useScanHistory'
 import { useScreenActive } from '@/hooks/useScreenActive'
-import { BackgroundGlow } from '@/components/design/BackgroundGlow'
-import { StaggerItem } from '@/components/design/motion'
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 import { ProcessingOverlay } from '@/components/shared/ProcessingOverlay'
 import { ScreenHeader } from '@/components/shared/ScreenHeader'
@@ -62,9 +61,8 @@ import { HistoryDayHeader } from '@/components/history/HistoryDayHeader'
 import { HistoryEmptyState } from '@/components/history/HistoryEmptyState'
 import { HistoryItemActions } from '@/components/history/HistoryItemActions'
 import { HistoryNoticeLine } from '@/components/history/HistoryNoticeLine'
-import { HistoryRowCard } from '@/components/history/HistoryRowCard'
+import { HistoryLine } from '@/components/history/HistoryLine'
 import { HistorySortToggle } from '@/components/history/HistorySortToggle'
-import { ScannedRowCard } from '@/components/history/ScannedRowCard'
 import { UnknownCodesRow } from '@/components/history/UnknownCodesRow'
 import { BigDayCard } from '@/components/offer/BigDayCard'
 import { PromesseFlowModal } from '@/components/promesses/PromesseFlowModal'
@@ -84,12 +82,17 @@ const parseTab = (raw: unknown): HistoryTab =>
   raw === 'favoris' || raw === 'promesses' ? raw : 'analyses'
 
 const NOTHING: MergedHistory<HistoryItem> = { entries: [], unknown: [] }
+const NO_SCORES: ReadonlyMap<string, number> = new Map()
 
 /** Sous ce nombre de lignes, l'écran n'est pas plein : on lit la suite sans attendre. */
 const FULL_SCREEN_ROWS = 12
+/** À partir de là, on ne voit plus tout d'un coup d'œil : chercher et trier servent. */
+const MANY = 8
+/** iOS n'ouvre pas une fenêtre pendant que l'autre se ferme. */
+const MENU_CLOSES = Platform.OS === 'ios' ? 450 : 0
 
-const openAnalysis = (item: HistoryItem) => router.push(ROUTES.ANALYSE.DETAIL(item.id))
-const openScanner = () => router.push({ pathname: ROUTES.TABS.SCAN, params: { mode: 'barcode' } })
+const openScanner = () =>
+  router.push({ pathname: ROUTES.TABS.SCAN, params: { mode: 'barcode', returnTo: ROUTES.TABS.HISTORY } })
 
 const HistoryScreen: FC = () => {
   const { user } = useAuth()
@@ -100,9 +103,10 @@ const HistoryScreen: FC = () => {
   // Écran d'origine à retrouver si l'onglet a été ouvert depuis une autre page
   // (ex. la feuille « Vérifier une promesse »). Affiche alors un chevron retour
   // dans l'en-tête.
-  const { returnTo: returnToParam, tab: tabParam } = useLocalSearchParams<{
+  const { returnTo: returnToParam, tab: tabParam, pick: pickParam } = useLocalSearchParams<{
     returnTo?: string
     tab?: string
+    pick?: string
   }>()
   const returnTo = typeof returnToParam === 'string' && returnToParam ? returnToParam : null
 
@@ -110,6 +114,8 @@ const HistoryScreen: FC = () => {
   const [sort, setSort] = useState<HistorySort>('date')
   const [tab, setTab] = useState<HistoryTab>(() => parseTab(tabParam))
   const [selectMode, setSelectMode] = useState(false)
+  /** Venue choisir le produit dont on vérifie la promesse. */
+  const [picking, setPicking] = useState(false)
   const [selected, setSelected] = useState<string[]>([])
   const [promesseModalFor, setPromesseModalFor] = useState<HistoryItem | null>(null)
   const [actionsFor, setActionsFor] = useState<HistoryItem | null>(null)
@@ -125,7 +131,11 @@ const HistoryScreen: FC = () => {
   // chaque focus renvoyait sur « Analyses » après chaque fiche consultée).
   const navigation = useNavigation<BottomTabNavigationProp<ParamListBase>>()
   useEffect(
-    () => navigation.addListener('tabPress', () => setTab('analyses')),
+    () =>
+      navigation.addListener('tabPress', () => {
+        setTab('analyses')
+        setPicking(false)
+      }),
     [navigation],
   )
 
@@ -135,8 +145,9 @@ const HistoryScreen: FC = () => {
   useEffect(() => {
     if (!tabParam) return
     setTab(parseTab(tabParam))
-    router.setParams({ tab: undefined })
-  }, [tabParam])
+    setPicking(pickParam === 'promesse')
+    router.setParams({ tab: undefined, pick: undefined })
+  }, [tabParam, pickParam])
 
   // ── Lecture ────────────────────────────────────────────────────────────────
   // Périmées par `invalidateAnalysisLists` ou un scan, les deux listes sont relues
@@ -182,7 +193,7 @@ const HistoryScreen: FC = () => {
 
   // ── Ce que la liste montre ─────────────────────────────────────────────────
   const favorisOnly = tab === 'favoris'
-  const scope: HistoryScope = favorisOnly ? 'favoris' : selectMode ? 'analyses' : 'tout'
+  const scope: HistoryScope = favorisOnly ? 'favoris' : selectMode || picking ? 'analyses' : 'tout'
   const merged = useMemo(
     // Sans les analyses, un produit déjà étudié passerait pour « seulement scanné ».
     () => (items ? mergeHistory(items, lines) : NOTHING),
@@ -201,6 +212,10 @@ const HistoryScreen: FC = () => {
     [merged, scope, sort, search, selectMode, scanStatus, frontier, moreFailed, scansFetching, now],
   )
   const hasHistory = merged.entries.length > 0 || merged.unknown.length > 0
+  // Le score « pour toi » de chaque produit déjà vérifié. Rangée par note, la liste suit
+  // la note de composition : elle montre alors les étoiles, et rien d'autre.
+  const mine = useMyScores()
+  const scores = sort === 'date' ? mine : NO_SCORES
   const comparableCount = useMemo(
     () => merged.entries.filter((e) => e.kind === 'analysis' && (!favorisOnly || e.favori)).length,
     [merged, favorisOnly],
@@ -342,11 +357,23 @@ const HistoryScreen: FC = () => {
 
   const { openScanned, openingEan, isAnalyzing } = useOpenScanned()
 
+  const press = useCallback(
+    (entry: HistoryEntry<HistoryItem>) => {
+      if (entry.kind === 'scan') return void openScanned(entry.product)
+      if (selectMode) return toggleSelect(entry.item)
+      if (!picking) return router.push(ROUTES.ANALYSE.DETAIL(entry.item.id))
+      setPicking(false)
+      void goToPromesse(entry.item)
+    },
+    [openScanned, selectMode, toggleSelect, picking, goToPromesse],
+  )
+
   const toggleDay = useCallback((day: number) => {
     setOpenDays((prev) => (prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day]))
   }, [])
 
   // ── Rendu ──────────────────────────────────────────────────────────────────
+  const { rows } = view
   const renderItem = useCallback(
     ({ item: row, index }: ListRenderItemInfo<HistoryRow<HistoryItem>>) => {
       if (row.type === 'day') return <HistoryDayHeader label={row.label} count={row.count} />
@@ -363,44 +390,24 @@ const HistoryScreen: FC = () => {
       }
       const { entry } = row
       return (
-        <StaggerItem index={index} style={styles.card}>
-          {entry.kind === 'analysis' ? (
-            <HistoryRowCard
-              item={entry.item}
-              selectMode={selectMode}
-              selected={selected.includes(entry.item.id)}
-              onOpen={openAnalysis}
-              onToggleSelect={toggleSelect}
-              onOpenActions={setActionsFor}
-              onAnalysePromesse={goToPromesse}
-              onToggleFavori={toggleFavori}
-            />
-          ) : (
-            <ScannedRowCard
-              product={entry.product}
-              opening={openingEan === entry.product.ean}
-              onOpen={openScanned}
-            />
-          )}
-        </StaggerItem>
+        <HistoryLine
+          entry={entry}
+          score={scores.get(entry.code ?? entry.key) ?? null}
+          first={rows[index - 1]?.type !== 'entry'}
+          selected={selectMode && entry.kind === 'analysis' ? selected.includes(entry.item.id) : undefined}
+          opening={entry.kind === 'scan' && openingEan === entry.product.ean}
+          onPress={press}
+          onMore={selectMode || picking ? undefined : setActionsFor}
+          onPromise={selectMode || picking ? undefined : goToPromesse}
+        />
       )
     },
-    [
-      openDays,
-      toggleDay,
-      selectMode,
-      selected,
-      toggleSelect,
-      goToPromesse,
-      toggleFavori,
-      openingEan,
-      openScanned,
-    ],
+    [rows, scores, openDays, toggleDay, selectMode, picking, selected, press, openingEan, goToPromesse],
   )
 
   const hint = useMemo(() => {
-    if (selected.length === 0) return 'Sélectionne 2 analyses'
-    if (selected.length === 1) return 'Sélectionne la 2ᵉ'
+    if (selected.length === 0) return 'Choisis deux produits'
+    if (selected.length === 1) return 'Encore un'
     return 'Prêt à comparer'
   }, [selected.length])
 
@@ -433,7 +440,7 @@ const HistoryScreen: FC = () => {
         <HistoryEmptyState
           icon="bookmark-outline"
           title="Aucun favori"
-          text="Mets des produits en favori (icône signet) pour les retrouver ici."
+          text="Ouvre le menu d'un produit, puis « Ajouter aux favoris »."
           action="Voir tout l'historique"
           onAction={() => changeTab('analyses')}
         />
@@ -465,7 +472,11 @@ const HistoryScreen: FC = () => {
   }
 
   const canCompare = selected.length === 2
-  const canSort = scope === 'tout' && merged.entries.length > 1
+  const many = merged.entries.length > MANY
+  const canSort = scope === 'tout' && many
+  // La phrase de tête compte les produits : utile quand on ne les voit pas tous. Ce qui
+  // charge, ou n'a pas pu l'être, se dit toujours.
+  const head = view.head && (many || view.head.kind !== 'info') ? view.head : null
 
   // En-tête de la LISTE (scrolle avec le contenu ; l'en-tête d'écran, lui,
   // reste fixe) : recherche, phrase et tri, ou consigne en mode « Comparer ».
@@ -478,30 +489,29 @@ const HistoryScreen: FC = () => {
         disabled={!canCompare}
         style={[styles.compareBtn, !canCompare && styles.compareBtnDisabled]}
       >
-        <Text style={styles.compareText}>Comparer ({selected.length}/2)</Text>
+        <Text style={styles.compareText}>Comparer</Text>
       </Pressable>
     </View>
   ) : (
     <View style={styles.headerWrap}>
-      <SearchBar
-        value={search}
-        onChangeText={setSearch}
-        placeholder="Produit, marque ou ingrédient…"
-      />
-      {view.head || canSort ? (
+      {picking ? <Text style={styles.pick}>Touche le produit dont tu veux vérifier la promesse.</Text> : null}
+      {many ? (
+        <SearchBar value={search} onChangeText={setSearch} placeholder="Produit, marque ou ingrédient…" />
+      ) : null}
+      {head || canSort ? (
         <View style={styles.headRow}>
-          {view.head ? <HistoryNoticeLine notice={view.head} onRetry={retryScans} /> : <View />}
+          {head ? <HistoryNoticeLine notice={head} onRetry={retryScans} /> : <View />}
           {canSort ? <HistorySortToggle value={sort} onChange={setSort} /> : null}
         </View>
       ) : null}
-      {view.bigDay ? <BigDayCard day={view.bigDay} /> : null}
+      {view.bigDay && !picking ? <BigDayCard day={view.bigDay} /> : null}
     </View>
   )
 
   // « Comparer » à droite du titre : entre en sélection, puis devient « Annuler ».
   // Rien sur l'onglet Promesses (on n'y compare pas d'analyses).
   const headerAction =
-    tab !== 'promesses' && comparableCount >= 2 ? (
+    tab !== 'promesses' && !picking && comparableCount >= 2 ? (
       <Pressable
         onPress={selectMode ? cancelSelect : startSelect}
         hitSlop={10}
@@ -517,24 +527,26 @@ const HistoryScreen: FC = () => {
 
   return (
     <View style={styles.root}>
-      <BackgroundGlow />
+      <PaperGrain />
       <ScreenHeader
-        title="Historique"
+        title={picking ? 'Quel produit ?' : 'Historique'}
         onBack={
           returnTo
-            ? () => router.navigate(returnTo as Parameters<typeof router.navigate>[0])
+            ? () => {
+                setPicking(false)
+                router.navigate(returnTo as Parameters<typeof router.navigate>[0])
+              }
             : undefined
         }
         right={headerAction}
-        below={<SegmentedControl segments={TABS} value={tab} onChange={changeTab} />}
-        menuSpace={false}
+        below={picking ? undefined : <SegmentedControl segments={TABS} value={tab} onChange={changeTab} />}
       />
       <SafeAreaView style={styles.safe} edges={[]}>
         {tab === 'promesses' ? (
           <PromessesList />
         ) : (
           <FlatList
-            data={view.rows}
+            data={rows}
             keyExtractor={(row) => row.key}
             renderItem={renderItem}
             ListHeaderComponent={listHeader}
@@ -567,7 +579,12 @@ const HistoryScreen: FC = () => {
         visible={actionsFor !== null}
         currentName={actionsFor?.title ?? ''}
         favori={actionsFor?.favori ?? false}
+        promised={Boolean(actionsFor?.latestCoherenceId)}
         onClose={() => setActionsFor(null)}
+        onPromise={() => {
+          const item = actionsFor
+          if (item) setTimeout(() => void goToPromesse(item), MENU_CLOSES)
+        }}
         onRename={async (newName) => {
           if (actionsFor) await renameMutation.mutateAsync({ id: actionsFor.id, name: newName })
         }}
@@ -595,7 +612,7 @@ const HistoryScreen: FC = () => {
         onClose={() => setPhotosFor(null)}
       />
 
-      <ProcessingOverlay visible={isAnalyzing} message="On décode la composition…" />
+      <ProcessingOverlay visible={isAnalyzing} />
     </View>
   )
 }
@@ -603,11 +620,8 @@ const HistoryScreen: FC = () => {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   safe: { flex: 1 },
-  headerWrap: {
-    paddingHorizontal: spacing.sm,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.md,
-  },
+  headerWrap: { paddingTop: spacing.xs },
+  pick: { ...typography.small, color: colors.inkMuted, paddingHorizontal: spacing.xs, paddingBottom: spacing.md },
   // Phrase à gauche, tri à droite ; le tri passe dessous si la phrase est longue.
   headRow: {
     flexDirection: 'row',
@@ -617,30 +631,28 @@ const styles = StyleSheet.create({
     columnGap: spacing.sm,
     rowGap: spacing.xs,
     marginTop: spacing.md,
+    paddingLeft: spacing.xs,
   },
   toolbar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    minHeight: 36,
+    minHeight: 48,
   },
-  hint: { ...typography.xs, color: colors.inkMuted },
-  headerAction: { fontFamily: fontFamilies.semiBold, fontSize: 16, color: colors.ink },
+  hint: { ...typography.smallMedium, color: colors.ink, flexShrink: 1 },
+  headerAction: { fontFamily: fontFamilies.semiBold, fontSize: 15, lineHeight: 20, color: colors.roseDeep },
   headerActionPressed: { opacity: 0.6 },
   compareBtn: {
     backgroundColor: colors.rose,
-    paddingHorizontal: spacing.base,
-    paddingVertical: 8,
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.lg,
     borderRadius: radius.full,
   },
   compareBtnDisabled: { opacity: 0.4 },
-  compareText: { ...typography.xsSemiBold, color: colors.surface },
-  card: { marginBottom: spacing.md },
+  compareText: { ...typography.buttonSmall, color: colors.surface },
   foot: { justifyContent: 'center', paddingVertical: spacing.md },
-  listContent: {
-    paddingHorizontal: spacing.sm,
-    paddingTop: spacing.xs,
-  },
+  listContent: { paddingHorizontal: spacing.base },
   listContentEmpty: { flexGrow: 1 },
   center: { paddingTop: spacing['3xl'], alignItems: 'center' },
 })

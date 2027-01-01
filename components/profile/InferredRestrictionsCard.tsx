@@ -15,6 +15,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 import { colors } from '@/constants/colors'
 import { radius, spacing } from '@/constants/spacing'
+import { cardEdge } from '@/constants/shadows'
 import { typography } from '@/constants/typography'
 import { db } from '@/lib/supabase/client'
 
@@ -71,11 +72,7 @@ export const InferredRestrictionsCard: FC<{ userId: string | null }> = ({ userId
       </Pressable>
       {open ? (
       <View style={styles.body}>
-      <Text style={styles.hint}>
-        Déduites automatiquement de ton profil (peau, préoccupations, objectifs).
-        Simple récapitulatif : rien n&apos;est activé, tes restrictions restent
-        celles que tu coches ci-dessous.
-      </Text>
+      <Text style={styles.hint}>D'après tes réponses. Rien n'est coché à ta place : c'est toi qui choisis.</Text>
       <View style={styles.list}>
         {items.map((it) => (
           <View key={it.label} style={styles.row}>
@@ -95,37 +92,27 @@ export const InferredRestrictionsCard: FC<{ userId: string | null }> = ({ userId
 
 const styles = StyleSheet.create({
   // Même cadre que le champ de recherche et la liste : fond blanc, filet, sans ombre.
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-  },
+  card: { backgroundColor: colors.surface, borderRadius: radius.card, ...cardEdge },
   titleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
+    minHeight: 56,
     paddingHorizontal: spacing.base,
-    paddingVertical: spacing.base,
   },
-  title: { ...typography.bodyMedium, fontWeight: '700', color: colors.ink, flex: 1 },
+  title: { ...typography.bodySemiBold, color: colors.ink, flex: 1 },
   body: { paddingHorizontal: spacing.base, paddingBottom: spacing.base },
-  hint: {
-    ...typography.xs,
-    color: colors.inkMuted,
-    lineHeight: 16,
-    marginBottom: spacing.sm,
-  },
+  hint: { ...typography.small, color: colors.inkMuted, marginBottom: spacing.sm },
   list: { gap: 6 },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   dot: {
     width: 6,
     height: 6,
     borderRadius: radius.full,
-    backgroundColor: colors.accent,
+    backgroundColor: colors.gray400,
     flexShrink: 0,
   },
-  rowText: { flex: 1, ...typography.xs, color: colors.inkMuted, lineHeight: 17 },
-  rowLabel: { ...typography.xsSemiBold, color: colors.ink },
+  rowText: { flex: 1, ...typography.small, color: colors.inkMuted },
+  rowLabel: { ...typography.smallSemiBold, color: colors.ink },
   rowReason: { color: colors.inkMuted },
 })

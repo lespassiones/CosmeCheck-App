@@ -8,46 +8,35 @@
  *      puis charge le profil LIMITÉ à cette zone + restrictions : signature.
  *   3. COURT-CIRCUIT GRATUIT : si result_json.personalBlocks existe ET que sa clé
  *      == signature courante : renvoie sans débiter (relecture).
- *   4. CRÉDIT D'ABORD (première génération seulement) : consume_credit
- *      ('personal_insights'). Épuisé : 429 + payload `credits` (AUCUN appel IA,
- *      aucun coût), le client verrouille.
+ *   4. RÉPONSE RÉSERVÉE D'ABORD (première génération seulement, _shared/reponse.ts).
+ *      Épuisé : 429 + payload `credits` (AUCUN appel IA, aucun coût), le client
+ *      verrouille.
  *   5. Génère les 3 blocs (1 appel LLM JSON), persiste dans result_json, renvoie.
+ *      Échec ou coupure : la réponse est rendue.
  *
  * Entrée : { analysisId: string }
  * Sortie : { blocks: { goals, skin, watch } }  (ou { error } + status)
- * Crédit : 1 débité À LA GÉNÉRATION (gratuit en relecture ET en régénération
+ * Crédit : 1 par analyse, gardé si la génération RÉUSSIT (gratuit en relecture ET en régénération
  * d'un contenu déjà payé : nouvelle version de prompt, profil ou zone modifiés).
  */
 import { handleOptions, jsonResponse } from "../_shared/cors.ts";
 import { getBearerToken, unauthorizedResponse, userClient } from "../_shared/auth.ts";
-import {
-  type CheckableItem,
-  checkRestrictions,
-  type ColorRating,
-  loadIngredientFamilies,
-  loadUserContext,
-} from "../synthesis/lib.ts";
+import { loadIngredientFamilies, loadUserContext } from "../synthesis/lib.ts";
 import {
   type Compatibility,
   generatePersonalBlocks,
   type PersonalBlocks,
   profileSignature,
 } from "./lib.ts";
+import { avecReponse, type Ticket } from "../_shared/reponse.ts";
 import { isCatalogSlug, pickCatalogSlug, resolveProductContext } from "./productContext.ts";
-import { detectForcedAgainst, inferredSensitivityApplies, relevanceVerdictForContext } from "./relevance.ts";
+import { detectForcedAgainst, relevanceVerdictForContext } from "./relevance.ts";
+import { calculer, type Deduite, deduitesPour, type ScoreItem, trouver } from "./score.ts";
 import { buildZoneProfileBlock } from "./zoneProfile.ts";
 
 type Body = { analysisId?: string; compat?: boolean };
 
-type StoredItem = {
-  position: number;
-  input: string;
-  slug: string | null;
-  name: string | null;
-  colorRating: ColorRating | null;
-  primaryFunction: string | null;
-  tags: string[] | null;
-};
+type StoredItem = ScoreItem & { primaryFunction: string | null };
 
 type StoredResultJson = {
   items?: StoredItem[];
@@ -62,9 +51,9 @@ type StoredResultJson = {
   compatibility?: Compatibility | null;
 };
 
-type InferredItem = { label?: string; reason?: string; slug?: string | null };
+Deno.serve(avecReponse(personalInsights));
 
-Deno.serve(async (req: Request): Promise<Response> => {
+async function personalInsights(req: Request, ticket: Ticket): Promise<Response> {
   const pre = handleOptions(req);
   if (pre) return pre;
   if (req.method !== "POST") {
@@ -129,17 +118,17 @@ Deno.serve(async (req: Request): Promise<Response> => {
     || (productContext.source === "category" ? guessedCategory : null) || null;
 
   // ── Profil (LIMITÉ à la zone) + restrictions : signature ─────────────────────
-  const { profileBlock: rawProfileBlock, skin, restrictions } = await loadUserContext(supabase, user.id);
+  const { profileBlock: rawProfileBlock, skin, rempli, restrictions, mots } = await loadUserContext(supabase, user.id);
   let profileBlock = buildZoneProfileBlock(skin, productContext);
 
   // Récap IA « sensibilités probables » (worker profile-restriction-inference,
   // back-end invisible) : injecté dans le BLOC PROFIL comme INDICES pour les
   // contre-indications, et détecté dans le produit : -8 (comme une restriction
-  // cochée, dédoublonné vs les cochées côté enforceCompatibility). FILTRÉ PAR
+  // cochée, dédoublonné vs les cochées dans `score.ts`). FILTRÉ PAR
   // ZONE : une sensibilité « peau acnéique » ne pénalise pas un shampooing.
   // Inclus AVANT la signature : un récap mis à jour régénère les blocs
   // gratuitement (self-heal), une simple lecture d'une ligne indexée par PK.
-  const inferredFamilySlugs: string[] = [];
+  let deduites: Deduite[] = [];
   if (rawProfileBlock) {
     const { data: inferredRow } = await supabase
       .schema("cosme_check")
@@ -147,26 +136,24 @@ Deno.serve(async (req: Request): Promise<Response> => {
       .select("items")
       .eq("user_id", user.id)
       .maybeSingle();
-    const inferredItems = Array.isArray(inferredRow?.items)
-      ? (inferredRow.items as InferredItem[])
-        .filter((i) => typeof i?.label === "string" && i.label.trim())
-        .filter((i) => inferredSensitivityApplies(i, productContext))
-      : [];
-    if (inferredItems.length > 0) {
-      const line = inferredItems
+    deduites = Array.isArray(inferredRow?.items) ? deduitesPour(inferredRow.items as Deduite[], productContext) : [];
+    if (deduites.length > 0) {
+      const line = deduites
         .slice(0, 8)
         .map((i) => (i.reason ? `${i.label} (${i.reason})` : (i.label as string)))
         .join(" ; ");
       if (profileBlock) {
         profileBlock = `${profileBlock}\n- Sensibilités probables (déduites automatiquement du profil, NON confirmées par l'utilisateur) : ${line}`;
       }
-      for (const it of inferredItems) {
-        const s = (it.slug ?? "").trim();
-        if (s && !inferredFamilySlugs.includes(s)) inferredFamilySlugs.push(s);
-      }
     }
   }
-  const sig = await profileSignature(profileBlock, restrictions.block, productContext);
+  // Ce qu'elle refuse avec ses mots (« je déteste l'odeur de coco ») vaut une case cochée.
+  // Seuls les noms du lexique partent, jamais son texte.
+  const restrictionsBlock = [
+    restrictions.block,
+    mots.length ? `- Refusés avec ses mots : ${mots.map((m) => m.nom).join(", ")}` : null,
+  ].filter(Boolean).join("\n") || null;
+  const sig = await profileSignature(profileBlock, restrictionsBlock, productContext);
 
   const wantCompat = body.compat === true;
 
@@ -195,7 +182,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   // (compat:true). RÉTRO-COMPATIBILITÉ : les anciens clients (sans le flag)
   // reçoivent toujours leurs 3 blocs comme avant + le score (qu'ils ignorent) ;
   // ils ne sont jamais bloqués : déploiement edge sûr avant rebuild des apps.
-  const verdict = relevanceVerdictForContext(productContext, skin);
+  const verdict = relevanceVerdictForContext(productContext, skin, rempli);
   if (wantCompat && verdict.kind === "profile_incomplete") {
     return jsonResponse({ profileIncomplete: true, missingSection: verdict.missingSection });
   }
@@ -207,45 +194,43 @@ Deno.serve(async (req: Request): Promise<Response> => {
   // coûterait au user, et un user à 0 crédit resterait bloqué sur d'anciens blocs).
   const alreadyHasBlocks = Boolean(resultJson.personalBlocks);
   if (!alreadyHasBlocks) {
-    const { data: creditData } = await supabase.rpc("cosme_check_consume_credit", {
-      p_feature: "personal_insights",
+    const prise = await ticket.prendre({
+      userId: user.id,
+      feature: "personal_insights",
+      ref: analysisId,
+      dureeMaxSec: 120,
+      // Deux appels en même temps : le second attend et rend la même chose.
+      dejaLa: async () => {
+        const { data } = await supabase.schema("cosme_check").from("analyses")
+          .select("result_json").eq("id", analysisId).maybeSingle();
+        const r = (data?.result_json ?? null) as StoredResultJson | null;
+        return r?.personalBlocks && r.personalBlocksKey === sig && (!wantCompat || r.compatibility) ? r : null;
+      },
     });
-    const consume = (creditData ?? { ok: false }) as {
-      ok: boolean;
-      used?: number;
-      limit?: number;
-    };
-    if (!consume.ok) {
-      return jsonResponse(
-        {
-          error: "Crédits épuisés.",
-          credits: { used: consume.used ?? 0, limit: consume.limit ?? 100, remaining: 0 },
-        },
-        { status: 429 },
-      );
+    if (prise.etat === "deja") {
+      return jsonResponse({
+        blocks: prise.valeur.personalBlocks,
+        compatibility: prise.valeur.compatibility ?? null,
+      });
+    }
+    if (prise.etat === "vide") {
+      return jsonResponse({ error: "Crédits épuisés.", credits: prise.credits }, { status: 429 });
+    }
+    if (prise.etat === "attendre") {
+      return jsonResponse({ error: "Génération indisponible pour le moment." }, { status: 503 });
     }
   }
 
   // ── Prépare les données + matching restrictions ─────────────────────────────
-  const checkItems: CheckableItem[] = items.map((it) => ({
-    position: it.position,
-    input: it.input,
-    slug: it.slug,
-    name: it.name,
-    tags: it.tags ?? null,
-  }));
-  const matches = checkRestrictions(checkItems, restrictions.restrictions, restrictions.families);
-  // Détection des familles DÉDUITES du profil présentes dans le produit (mêmes
-  // -8 que les restrictions cochées). loadUserContext ne charge le catalogue de
-  // familles QUE si l'utilisateur a des restrictions cochées : on le charge ici
-  // si besoin (cas « aucune restriction cochée mais sensibilités déduites »).
+  // loadUserContext ne charge le catalogue de familles QUE si l'utilisateur a des
+  // restrictions cochées : on le charge ici si besoin (cas « aucune restriction
+  // cochée mais sensibilités déduites »).
   let familyCatalogue = restrictions.families;
-  if (inferredFamilySlugs.length > 0 && familyCatalogue.length === 0) {
+  if (familyCatalogue.length === 0 && deduites.some((d) => (d.slug ?? "").trim())) {
     familyCatalogue = await loadIngredientFamilies(supabase);
   }
-  const inferredMatches = inferredFamilySlugs.length > 0
-    ? checkRestrictions(checkItems, { families: inferredFamilySlugs, ingredients: [] }, familyCatalogue)
-    : [];
+  const trouvees = trouver({ items, restrictions: restrictions.restrictions, mots, deduites, families: familyCatalogue });
+  const { evitees: matches, deduites: inferredMatches } = trouvees;
   const reasonByPosition = new Map<number, string>();
   for (const m of matches) if (!reasonByPosition.has(m.position)) reasonByPosition.set(m.position, m.label);
 
@@ -258,6 +243,14 @@ Deno.serve(async (req: Request): Promise<Response> => {
     position_idx: it.position - 1,
     restriction_reason: reasonByPosition.get(it.position) ?? null,
   }));
+
+  // Filets déterministes : alcool asséchant, parfum, comédogènes, sulfates, allergie
+  // déclarée, SELON LA ZONE ET L'USAGE du produit (plus de comédogènes « peau grasse »
+  // sur un soin capillaire). Hors sujet pour un produit hors profil.
+  const forcedAgainst = verdict.kind === "personal" ? detectForcedAgainst(items, skin, productContext) : [];
+  const productOnly = verdict.kind !== "personal";
+  // Le score se calcule ici, sans l'IA : le même que celui annoncé par l'appli.
+  const calcul = calculer({ items, note: Number(row.score ?? 0), trouvees, contre: forcedAgainst, productOnly });
 
   const result = await generatePersonalBlocks({
     enriched,
@@ -275,21 +268,16 @@ Deno.serve(async (req: Request): Promise<Response> => {
     productContext,
     userId: user.id,
     profileBlock,
-    restrictionsBlock: restrictions.block,
+    restrictionsBlock,
     restrictionMatches: matches,
     inferredRestrictionMatches: inferredMatches,
     // product_only = produit HORS PROFIL (dentifrice, déo…), profil/axe non
     // renseigné, ou zone non couverte par le profil (v29, demande user 16 juil
-    // 2026) : le score suit la QUALITÉ de la formule, mais l'IA liste quand même
-    // les bons actifs (utiles de manière globale) et les points à surveiller,
-    // affichés à 0 point dans le détail du calcul. Seul verdict "personal" (axe
+    // 2026) : le score suit la QUALITÉ de la formule. Seul verdict "personal" (axe
     // peau/cheveux rattaché ET renseigné pour cette zone) donne les bonus/malus.
-    productOnly: verdict.kind !== "personal",
-    // Filets déterministes (le LLM les rate parfois) : alcool asséchant, parfum,
-    // comédogènes, sulfates, allergie déclarée, SELON LA ZONE ET L'USAGE du
-    // produit (plus de comédogènes « peau grasse » sur un soin capillaire).
-    // Uniquement en mode personal : hors sujet pour un produit hors profil.
-    forcedAgainst: verdict.kind === "personal" ? detectForcedAgainst(items, skin, productContext) : [],
+    productOnly,
+    forcedAgainst,
+    calcul,
   });
 
   if (!result) {
@@ -319,6 +307,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     .from("analyses")
     .update({ result_json: updatedJson })
     .eq("id", analysisId);
+  await ticket.garder();
 
   return jsonResponse({ blocks, compatibility });
-});
+}

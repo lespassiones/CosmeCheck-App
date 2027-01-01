@@ -17,7 +17,9 @@
  * null sans jamais throw. Profil / restrictions absents = synthèse non
  * personnalisée (mêmes templates que la variante analyser).
  */
-import { profilPourIA } from "../_shared/accordSante.ts";
+import { motsDuProfil, profilPourIA } from "../_shared/accordSante.ts";
+import type { MotEvite } from "../_shared/motsEvites.ts";
+import { avecRegle, MAX_PRECISIONS } from "../_shared/textesLibres.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   AI_MODEL,
@@ -221,7 +223,7 @@ export function readSkinProfile(prefs: Record<string, unknown> | null | undefine
     otherConcerns: readShort("otherConcerns", 300),
     otherHair: readShort("otherHair", 200),
     otherHairConcerns: readShort("otherHairConcerns", 200),
-    otherNotes: readShort("otherNotes", 500),
+    otherNotes: readShort("otherNotes", MAX_PRECISIONS),
     goals: goals.length > 0 ? goals : undefined,
     otherGoals: readShort("otherGoals", 300),
     otherGoalsFace: readShort("otherGoalsFace", 200),
@@ -284,25 +286,19 @@ export function formatSkinProfileForPrompt(skin: SkinProfile): string | null {
 
 // ─── Restrictions (port de lib/restrictions/*) ───────────────────────────────
 
-export type RestrictedIngredient = { slug: string; name: string };
-export type UserRestrictions = { families: string[]; ingredients: RestrictedIngredient[] };
-export const EMPTY_RESTRICTIONS: UserRestrictions = { families: [], ingredients: [] };
-
-export type IngredientFamily = {
-  slug: string;
-  tagSlug: string | null;
-  name: string;
-  descriptionSimple: string;
-  sortOrder: number;
-};
-
-export type RestrictionMatch = {
-  kind: "family" | "ingredient";
-  slug: string;
-  label: string;
-  position: number;
-  inciName: string;
-};
+import {
+  EMPTY_RESTRICTIONS,
+  type IngredientFamily,
+  type RestrictedIngredient,
+  type UserRestrictions,
+} from "../_shared/restrictions.ts";
+export {
+  EMPTY_RESTRICTIONS,
+  type IngredientFamily,
+  type RestrictedIngredient,
+  type RestrictionMatch,
+  type UserRestrictions,
+} from "../_shared/restrictions.ts";
 
 export function readUserRestrictions(
   prefs: Record<string, unknown> | null | undefined,
@@ -408,7 +404,14 @@ export type RestrictionsContext = {
 export async function loadUserContext(
   sb: SupabaseClient,
   userId: string,
-): Promise<{ profileBlock: string | null; skin: SkinProfile; restrictions: RestrictionsContext }> {
+): Promise<{
+  profileBlock: string | null;
+  skin: SkinProfile;
+  rempli: SkinProfile;
+  restrictions: RestrictionsContext;
+  /** Ce qu'elle refuse avec ses mots, relié à des ingrédients. */
+  mots: MotEvite[];
+}> {
   try {
     const { data } = await sb
       .schema("cosme_check")
@@ -420,7 +423,10 @@ export async function loadUserContext(
 
     // Profil peau
     const skin = readSkinProfile(profilPourIA(prefs));
-    const profileBlock = formatSkinProfileForPrompt(skin);
+    // Ce qu'elle a rempli, pour savoir s'il manque une section. Ne va jamais à une IA.
+    const rempli = readSkinProfile(prefs);
+    const profileBlock = avecRegle(formatSkinProfileForPrompt(skin));
+    const mots = motsDuProfil(prefs);
 
     // Restrictions
     const restrictions = readUserRestrictions(prefs);
@@ -428,6 +434,8 @@ export async function loadUserContext(
       return {
         profileBlock,
         skin,
+        rempli,
+        mots,
         restrictions: { block: null, restrictions: EMPTY_RESTRICTIONS, families: [] },
       };
     }
@@ -436,6 +444,8 @@ export async function loadUserContext(
     return {
       profileBlock,
       skin,
+      rempli,
+      mots,
       restrictions: {
         block: formatRestrictionsForPrompt(restrictions, labels),
         restrictions,
@@ -446,86 +456,15 @@ export async function loadUserContext(
     return {
       profileBlock: null,
       skin: {},
+      rempli: {},
+      mots: [],
       restrictions: { block: null, restrictions: EMPTY_RESTRICTIONS, families: [] },
     };
   }
 }
 
-// ─── checkRestrictions (port byte-for-byte de lib/restrictions/check.ts) ─────
-
-export type CheckableItem = {
-  position: number;
-  input: string;
-  slug: string | null;
-  name: string | null;
-  tags: string[] | null;
-};
-
-function normaliseInci(s: string): string {
-  return s.toLowerCase().replace(/\s+/g, " ").trim();
-}
-
-export function checkRestrictions(
-  items: CheckableItem[],
-  restrictions: UserRestrictions,
-  families: IngredientFamily[],
-): RestrictionMatch[] {
-  if (!items || items.length === 0) return [];
-  if (restrictions.families.length === 0 && restrictions.ingredients.length === 0) return [];
-
-  const restrictedFamilySet = new Set(restrictions.families);
-  const tagToFamily = new Map<string, IngredientFamily>();
-  for (const fam of families) {
-    if (!fam.tagSlug) continue;
-    if (!restrictedFamilySet.has(fam.slug)) continue;
-    tagToFamily.set(fam.tagSlug, fam);
-  }
-
-  const ingredientBySlug = new Map<string, string>();
-  const ingredientByName = new Map<string, string>();
-  for (const ing of restrictions.ingredients) {
-    if (ing.slug) ingredientBySlug.set(ing.slug, ing.name);
-    if (ing.name) ingredientByName.set(normaliseInci(ing.name), ing.name);
-  }
-
-  const matches: RestrictionMatch[] = [];
-  const seen = new Set<string>();
-
-  for (const item of items) {
-    const inciName = (item.name ?? item.input ?? "").trim();
-    const normalised = normaliseInci(inciName);
-
-    if (item.tags && item.tags.length > 0) {
-      for (const tag of item.tags) {
-        const fam = tagToFamily.get(tag);
-        if (!fam) continue;
-        const key = `f:${fam.slug}:${item.position}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        matches.push({ kind: "family", slug: fam.slug, label: fam.name, position: item.position, inciName });
-      }
-    }
-
-    const slugHit = item.slug ? ingredientBySlug.get(item.slug) : undefined;
-    const nameHit = normalised ? ingredientByName.get(normalised) : undefined;
-    const ingredientLabel = slugHit ?? nameHit;
-    if (ingredientLabel) {
-      const key = `i:${item.slug ?? normalised}:${item.position}`;
-      if (!seen.has(key)) {
-        seen.add(key);
-        matches.push({
-          kind: "ingredient",
-          slug: item.slug ?? normalised,
-          label: ingredientLabel,
-          position: item.position,
-          inciName,
-        });
-      }
-    }
-  }
-
-  return matches.sort((a, b) => a.position - b.position);
-}
+// ─── checkRestrictions : `_shared/restrictions.ts`, sans dépendance Deno, lu aussi par l'appli ───
+export { type CheckableItem, checkRestrictions } from "../_shared/restrictions.ts";
 
 // ─── generateSynthesis (prompt PERSONNALISÉ) ─────────────────────────────────
 // Le type SynthesisInput, la constante SYNTH_PROMPT_VERSION et buildPrompt sont

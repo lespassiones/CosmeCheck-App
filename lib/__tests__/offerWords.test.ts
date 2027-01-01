@@ -2,6 +2,7 @@
 import { buildBilan, type CheckedProduct } from '@/lib/offer/bilan'
 import { DEFAULT_RULES } from '@/lib/offer/rules'
 import { reminderDate } from '@/lib/notifications/freeAnswerReminder'
+import { hasShades, isOtherFormat, shortFormat } from '@/lib/catalog/nextShelf'
 import * as W from '@/lib/offer/words'
 
 const NB = String.fromCharCode(0xa0)
@@ -37,9 +38,16 @@ describe('vérifier', () => {
 /** « pour toi », « te va », « ta peau » : seulement quand c'est calculé avec ses réponses. */
 const PERSONAL = /pour toi|te va|te vont|ta peau|tes (boutons|rougeurs)/
 
+describe('ses derniers produits, sur l accueil', () => {
+  it('sans score : on pose la question ; tous notés : la liste, simplement', () => {
+    expect(W.HOME_LIST.title(true)).toBe('Vérifie ta compatibilité')
+    expect(W.HOME_LIST.title(false)).toBe('Tes derniers produits')
+  })
+})
+
 describe('remplacer', () => {
   const facts = (over: Partial<W.AlternativesFacts> = {}): W.AlternativesFacts => ({
-    aim: 'better', count: 4, higher: true, personal: true, warned: false, skin: 'ta peau sèche', avoided: ['parfum'], helped: null, ...over,
+    aim: 'better', count: 4, higher: true, personal: true, warned: false, skin: 'ta peau sèche', avoided: ['parfum'], helped: null, title: 1, ...over,
   })
   const title = (over: Partial<W.AlternativesFacts> = {}) => {
     const t = W.alternativesTitle(facts(over))
@@ -59,9 +67,24 @@ describe('remplacer', () => {
     // Il contient ce qu'elle évite : les autres ne lui vont pas « aussi ».
     expect(title({ aim: 'also', warned: true })[0]).toBe('4 autres produits te vont')
   })
-  it('rien de vérifié : les notes, et rien sur elle', () => {
-    expect(title({ aim: 'rated' })).toEqual(['Mieux notés dans le même rayon', "Sans parfum, comme tu l'as demandé."])
-    expect(title({ aim: 'rated', higher: false, count: 1, avoided: ['parfum', 'alcool'] })).toEqual(['Bien noté dans le même rayon', 'Sans parfum ni alcool.'])
+  it('rien de vérifié : cinq titres, le vrai nombre, et le singulier', () => {
+    const all = (count: number) => ([1, 2, 3, 4, 5] as const).map((no) => title({ aim: 'rated', title: no, count })[0])
+    expect(all(11)).toEqual([
+      'Les alternatives faites pour toi',
+      '11 alternatives pour toi',
+      'Tes meilleures alternatives',
+      'Mieux pour toi : 11 alternatives',
+      'Des alternatives choisies pour toi',
+    ])
+    expect(all(1)).toEqual([
+      'Une alternative faite pour toi',
+      'Une alternative pour toi',
+      'Ta meilleure alternative',
+      'Mieux pour toi : une alternative',
+      'Une alternative choisie pour toi',
+    ])
+    expect(title({ aim: 'rated' })[1]).toBe("Sans parfum, comme tu l'as demandé.")
+    expect(W.offeredTitle(facts({ aim: 'rated', title: 5 })).text).toBe('Une alternative choisie pour toi')
     expect(W.alternativesTitle(facts({ aim: 'rated', avoided: null })).sub).toBeNull()
   })
   it('sans son accord : mieux notés, même sous 70', () => {
@@ -73,11 +96,13 @@ describe('remplacer', () => {
         for (const higher of [true, false]) {
           const f = facts({ ...over, count, higher, helped: { count: 1, concern: 'tes boutons' } })
           const t = W.alternativesTitle(f)
-          for (const text of [t.text, t.sub ?? '', W.offeredTitle(f).text, W.othersLine(f)]) expect(text).not.toMatch(PERSONAL)
+          // Le titre d'un produit pas vérifié, lui, est choisi par Brian (`titleTurn.test.ts`).
+          const titles = f.aim === 'rated' ? [] : [t.text, W.offeredTitle(f).text]
+          for (const text of [...titles, t.sub ?? '', W.othersLine(f)]) expect(text).not.toMatch(PERSONAL)
         }
       }
     }
-    for (const t of [W.BETTER.nothing('better', false), W.BETTER.nothing('rated', false), W.keepTitle(false, false).text, W.ROUTINE_SWAPS.allGood(false)]) {
+    for (const t of [W.keepTitle(false, false).text, W.ROUTINE_SWAPS.allGood(false)]) {
       expect(t).not.toMatch(PERSONAL)
     }
   })
@@ -120,15 +145,44 @@ describe('remplacer', () => {
   })
   it('le bouton : on ne remplace pas un bon produit', () => {
     expect(W.BETTER.open('better', 4)).toBe('Voir par quoi le remplacer')
-    expect([W.BETTER.open('also', 4), W.BETTER.open('rated', 1)]).toEqual(['Voir lesquels', 'Voir lequel'])
+    expect([W.BETTER.open('also', 4), W.BETTER.open('also', 1)]).toEqual(['Voir lesquels', 'Voir lequel'])
+    expect([W.BETTER.open('rated', 4), W.BETTER.open('rated', 1)]).toEqual(['Voir mes alternatives', 'Voir mon alternative'])
   })
   it('rien trouvé : une phrase, jamais un trou', () => {
-    expect(W.BETTER.nothing('better', true)).toBe("Je n'ai pas trouvé mieux pour toi dans ce rayon.")
-    expect(W.BETTER.nothing('also', true)).toBe("Rien d'autre à te proposer dans ce rayon.")
+    const last = (word: Parameters<typeof W.lastLine>[0]['word'], over: Partial<Parameters<typeof W.lastLine>[0]> = {}) =>
+      plain(W.lastLine({ word, aim: 'better', personal: true, warned: false, avoided: ['parfum', 'alcool'], category: null, ...over }))
+    expect(last('treatment')).toBe("C'est un traitement : demande à ton pharmacien.")
+    expect(last('best')).toBe('Il fait déjà partie des mieux notés de son rayon.')
+    expect(last('good')).toBe("Il est déjà bien noté, et je n'ai pas trouvé mieux pour toi.")
+    expect(last('good', { personal: false })).not.toMatch(PERSONAL)
+    expect(last('seek')).toBe('En magasin, cherche 4 étoiles et plus, sans parfum ni alcool.')
+    expect(last('seek', { avoided: null })).toBe('En magasin, cherche 4 étoiles et plus.')
+    expect(last('seek', { aim: 'also' })).toBe("Il te va déjà, et je n'ai pas trouvé mieux.")
+    expect(last('best', { warned: true })).toMatch(/^En magasin/)
+    expect(last('perfume', { category: 'parfum/parfum-mixte/eau-de-cologne-mixte' })).toBe("Une eau de Cologne contient toujours du parfum, et tu l'évites.")
+    expect(last('perfume', { category: 'parfum/parfum-pour-cheveux' })).toBe("C'est un parfum, et tu évites le parfum.")
+    expect(last('tool', { category: 'rasage-et-epilation/rasoir-corps' })).toMatch(/^Un rasoir/)
+  })
+  it('un rayon voisin se dit d abord, un autre format sous le nom seulement', () => {
+    const instead = 'une brume parfumée'
+    for (const aim of ['better', 'rated'] as const) {
+      expect(W.alternativesTitle(facts({ aim, instead })).text).toBe('Essaie plutôt une brume parfumée')
+      expect(W.offeredTitle(facts({ aim, instead })).text).toBe('Essaie plutôt une brume parfumée')
+    }
+    expect(W.alternativesTitle(facts({ aim: 'also', instead })).text).toBe('Essaie aussi une brume parfumée')
+    expect([isOtherFormat('un déodorant en stick'), isOtherFormat('une cire à épiler'), isOtherFormat(instead), isOtherFormat('un solaire')]).toEqual([true, true, false, false])
+    expect([shortFormat('un déodorant en stick'), shortFormat('un déodorant à bille'), shortFormat(instead)]).toEqual(['En stick', 'À bille', 'Brume parfumée'])
+    expect(W.formatLine({ instead: 'un déodorant en stick' })).toBe('Un déodorant en stick')
+    expect(plain(W.formatLine({ less: 'sans exfoliant' })!)).toBe('Plus simple : sans exfoliant')
+    expect(W.formatLine({})).toBeNull()
+  })
+  it('on choisit sa teinte là où il y en a', () => {
+    for (const s of ['maquillage/fond-de-teint-et-poudre/fond-de-teint', 'maquillage/maquillage-a-levres/rouge-a-levres', 'manucure-et-pedicure/vernis-et-base-ongles/vernis-a-ongles', 'coiffure/coloration-capillaire/coloration-capillaire-vegetale']) expect([s, hasShades(s)]).toEqual([s, true])
+    for (const s of ['maquillage/demaquillant/eau-micellaire', 'maquillage/maquillage-a-levres/base-levres', 'maquillage/fond-de-teint-et-poudre/papiers-matifiants', 'parfum/parfum-mixte/eau-fraiche-mixte', null]) expect([s, hasShades(s)]).toEqual([s, false])
   })
   it('sa routine : un seul produit, « le remplacer »', () => {
-    expect([W.ROUTINE_SWAPS.button(1), W.ROUTINE_SWAPS.title(1)]).toEqual(['Voir par quoi le remplacer', 'Par quoi le remplacer'])
-    expect([W.ROUTINE_SWAPS.button(4), W.ROUTINE_SWAPS.title(4)]).toEqual(['Voir par quoi les remplacer', 'Par quoi les remplacer'])
+    expect(W.ROUTINE_SWAPS.button(1)).toBe('Voir par quoi le remplacer')
+    expect(W.ROUTINE_SWAPS.button(4)).toBe('Voir par quoi les remplacer')
   })
   it('celui qui lui va : on ne vend rien', () => {
     expect(W.keepTitle(true, false).text).toBe('Celui-là te va. Garde-le.')
@@ -194,5 +248,33 @@ describe('le solde, dit en réponses de Perle', () => {
     expect(W.ANSWERS_PAGE.before({ ...DEFAULT_RULES, welcome: 0, replacements: -1 })).toBe(
       'Tu étais déjà là : tout ce que tu as analysé reste ouvert, remplaçants compris.',
     )
+  })
+})
+
+describe('les produits trouvés pour ses objectifs', () => {
+  const facts = (over: Partial<W.OfferFacts> = {}): W.OfferFacts => ({
+    firstName: 'Léa', personal: true, mine: 'ta peau mixte', concerns: null, avoids: true, goals: 5, bilan: buildBilan([], null), nextAnswer: null, count: 12, ...over,
+  })
+  const title = (over: Partial<W.OfferFacts> = {}) => {
+    const t = W.offerTitle('goal_products', facts(over))
+    expect(t.text).toContain(t.strong)
+    return [plain(t.text), plain(t.strong), t.sub]
+  }
+  const THEY = 'Ils te vont, sans ce que tu évites. Premium te montre lesquels.'
+  const IT = 'Il te va, sans ce que tu évites. Premium te montre lequel.'
+  it('plusieurs, un seul, et « les autres » quand elle en voit déjà un', () => {
+    expect(title()).toEqual(['On a trouvé 12 produits pour toi', '12 produits', THEY])
+    expect(title({ count: 11, others: true })).toEqual(['On a trouvé 11 autres produits pour toi', '11 autres produits', THEY])
+    expect(title({ count: 1 })).toEqual(['On a trouvé un produit pour toi', 'un produit', IT])
+    expect(title({ count: 1, others: true })).toEqual(['On a trouvé un autre produit pour toi', 'un autre produit', IT])
+  })
+  it('elle n évite rien : on ne le dit pas', () => {
+    expect(title({ avoids: false })[2]).toBe('Ils te vont. Premium te montre lesquels.')
+    expect(title({ avoids: false, count: 1 })[2]).toBe('Il te va. Premium te montre lequel.')
+  })
+  it('sans nombre ou sans son accord : le titre général', () => {
+    for (const over of [{ count: undefined }, { count: 0 }, { personal: false }]) {
+      expect(W.offerTitle('goal_products', facts(over))).toEqual(W.offerTitle('profile', facts(over)))
+    }
   })
 })

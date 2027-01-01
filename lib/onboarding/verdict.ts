@@ -24,6 +24,8 @@ import {
   type SkinTestAnswer,
 } from '@/lib/onboarding/content'
 
+import { actifsParmi } from '../../supabase/functions/personal-insights/score'
+
 /** Ligne renvoyée par `cosme_check_match_inci_batch` (champs utiles). */
 export interface MatchedIngredient {
   input_token: string
@@ -110,23 +112,6 @@ export function toneForScore(score: number): VerdictTone {
   return 'rouge'
 }
 
-
-/** Actifs appréciés, avec ce qu'ils font, pour la ligne verte. */
-const POSITIVES: { match: RegExp; fr: string; does: string }[] = [
-  { match: /^glycerin$/, fr: 'Glycérine', does: 'hydrater' },
-  { match: /^panthenol$/, fr: 'Panthénol', does: 'apaiser' },
-  { match: /^niacinamide$/, fr: 'Niacinamide', does: 'resserrer les pores de' },
-  { match: /^(sodium hyaluronate|hyaluronic acid)$/, fr: 'Acide hyaluronique', does: 'hydrater' },
-  { match: /^ceramide/, fr: 'Céramides', does: 'renforcer' },
-  { match: /^allantoin$/, fr: 'Allantoïne', does: 'apaiser' },
-  { match: /^squalane$/, fr: 'Squalane', does: 'nourrir' },
-  { match: /^zinc pca$/, fr: 'Zinc PCA', does: 'réguler la brillance de' },
-  { match: /^(butyrospermum parkii butter|shea butter)$/, fr: 'Beurre de karité', does: 'nourrir' },
-  { match: /^aloe barbadensis leaf (juice|extract)$/, fr: 'Aloe vera', does: 'apaiser' },
-  { match: /^madecassoside$|^centella asiatica/, fr: 'Centella', does: 'apaiser' },
-  { match: /^tocopherol$/, fr: 'Vitamine E', does: 'protéger' },
-]
-
 /** Promesses de devant de flacon reconnues dans le nom du produit. */
 const CLAIMS: { match: RegExp; label: string }[] = [
   { match: /peaux? sensibles?|sensitive/i, label: 'Peaux sensibles' },
@@ -170,15 +155,9 @@ export function colorKey(rating: string | null): VerdictTone | null {
 /** Nom d'un ingrédient reconnu, en minuscules, pour les comparaisons. */
 export const matchedName = (m: MatchedIngredient): string => (m.name ?? m.input_token).toLowerCase().trim()
 
-/** Actifs appréciés réellement présents, dans l'ordre de `POSITIVES`. */
-export function findPositives(matches: readonly MatchedIngredient[], max = 2): { fr: string; does: string }[] {
-  const found: { fr: string; does: string }[] = []
-  for (const p of POSITIVES) {
-    if (matches.some((m) => p.match.test(matchedName(m)))) found.push(p)
-    if (found.length >= max) break
-  }
-  return found
-}
+/** Actifs appréciés réellement présents : la liste du score, et elle seule. */
+export const findPositives = (matches: readonly MatchedIngredient[], max = 2): { fr: string; does: string }[] =>
+  actifsParmi(matches.map(matchedName)).slice(0, max)
 
 export function buildQuickVerdict(input: VerdictInput): QuickVerdict {
   const counts = { vert: 0, jaune: 0, orange: 0, rouge: 0, total: Math.max(input.ingredientCount, input.matches.length) }

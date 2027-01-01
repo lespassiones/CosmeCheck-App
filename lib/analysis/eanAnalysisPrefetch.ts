@@ -12,26 +12,12 @@
  * jamais re-fetché tant qu'il est frais.
  */
 import type { QueryClient } from '@tanstack/react-query'
-import { supabase } from '@/lib/supabase/client'
-
-/** result_json d'une analyse (forme souple : on ne lit que items/score/category). */
-export type CachedAnalysisJson = Record<string, unknown> & {
-  items?: unknown[]
-  score?: number
-  category?: string | null
-}
+import { readEanAnalysis, type CachedAnalysisJson } from '@/lib/analysis/eanAnalysis'
 
 const STALE_MS = 30 * 60 * 1000
 const eanKey = (ean: string) => ['eanAnalysis', ean] as const
 
-async function fetchEanAnalysis(ean: string): Promise<CachedAnalysisJson | null> {
-  const { data, error } = await supabase.rpc(
-    'cosme_check_get_product_analysis' as never,
-    { p_ean: ean } as never,
-  )
-  if (error || !data) return null
-  return data as CachedAnalysisJson
-}
+const fetchEanAnalysis = (ean: string): Promise<CachedAnalysisJson | null> => readEanAnalysis(ean).catch(() => null)
 
 /** Précharge (en lecture) l'analyse cachée d'un EAN. Best-effort, ne throw jamais. */
 export async function prefetchEanAnalysis(qc: QueryClient, ean?: string | null): Promise<void> {

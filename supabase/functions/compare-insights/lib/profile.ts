@@ -8,6 +8,7 @@
  */
 
 import { profilPourIA } from "../../_shared/accordSante.ts";
+import { avecRegle, MAX_PRECISIONS } from "../../_shared/textesLibres.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { IngredientFamily, UserRestrictions } from "./checkRestrictions.ts";
 
@@ -130,7 +131,7 @@ function formatSkinProfile(prefs: Prefs): string | null {
   const allergies = readShort(r, "allergiesFreeform", 500);
   if (allergies) lines.push(`- Allergies / intolérances : ${allergies}`);
 
-  const notes = readShort(r, "otherNotes", 500);
+  const notes = readShort(r, "otherNotes", MAX_PRECISIONS);
   if (notes) lines.push(`- Autres précisions : ${notes}`);
 
   if (lines.length === 0) return null;
@@ -197,7 +198,7 @@ export async function loadProfileAndRestrictions(
     const prefs = (data?.preferences ?? null) as Prefs;
     if (!prefs) return { profileBlock: null, restrictionsBlock: null };
 
-    const profileBlock = formatSkinProfile(profilPourIA(prefs));
+    const profileBlock = avecRegle(formatSkinProfile(profilPourIA(prefs)));
 
     let restrictionsBlock: string | null = null;
     const rawRestr = (prefs as { restrictions?: unknown }).restrictions;

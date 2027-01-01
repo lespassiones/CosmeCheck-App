@@ -29,6 +29,7 @@ import {
   Text,
   View,
 } from 'react-native'
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
@@ -39,7 +40,6 @@ import { colors } from '@/constants/colors'
 import { radius, spacing } from '@/constants/spacing'
 import { typography } from '@/constants/typography'
 import { ROUTES } from '@/constants/routes'
-import { BackgroundGlow } from '@/components/design/BackgroundGlow'
 import { SearchBar } from '@/components/shared/SearchBar'
 import { db, supabase } from '@/lib/supabase/client'
 import { prettyInci } from '@/lib/inciCommonNames'
@@ -257,7 +257,7 @@ const IngredientsIndexScreen: FC = () => {
 
   return (
     <View style={styles.root}>
-      <BackgroundGlow />
+      <PaperGrain />
       <SafeAreaView style={styles.safe} edges={['top']}>
         <View style={styles.header}>
           <Pressable

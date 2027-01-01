@@ -50,7 +50,7 @@ export function withoutConsent(current: Record<string, unknown>, nowIso: string)
     // Un ancien compte sans ce repère, au profil vidé, repartirait au questionnaire.
     onboardingShown: true,
     ...(isObject(current.onboarding)
-      ? { onboarding: { ...current.onboarding, since: null, tried: [], consent: 'withdrawn' } }
+      ? { onboarding: { ...current.onboarding, since: null, tried: [], otherPains: null, otherTried: null, consent: 'withdrawn' } }
       : {}),
   }
 }

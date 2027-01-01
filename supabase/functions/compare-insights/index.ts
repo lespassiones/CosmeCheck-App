@@ -4,12 +4,12 @@
  *
  * Renvoie les portraits IA + "comment choisir ?" pour une paire d'analyses.
  *
- * Ordre des crédits IDENTIQUE au web : `apiGate({ feature: "compare.insights" })`
- * débite 1 crédit dans le gate (auth + rate-limit + crédit), AVANT le lookup
- * des analyses et le cache de paire. Ici : gate({ feature, costCredits: 1 }).
+ * Crédit : 1 par paire de produits, réservé juste avant la génération, gardé si
+ * elle réussit, rendu sinon (_shared/reponse.ts). Avant le 01/01/2027, il partait
+ * dans le gate : perdu sur un 400, un 404 ou une IA en panne.
  *
  * Pipeline :
- *   1. gate (auth Bearer + rate-limit IP + débit 1 crédit).
+ *   1. gate (auth Bearer + rate-limit IP).
  *   2. Validation { aId, bId } (présents, distincts).
  *   3. Lookup des 2 analyses via le client lié au token → RLS = ownership
  *      check (l'utilisateur ne voit que ses propres analyses). 404 si ≠ 2.
@@ -21,7 +21,8 @@
  * howToChoose }. Crédit 1.
  */
 import { handleOptions, jsonResponse } from "../_shared/cors.ts";
-import { gate } from "../_shared/gate.ts";
+import { avecReponse, type Ticket } from "../_shared/reponse.ts";
+import { gate, noCreditsResponse } from "../_shared/gate.ts";
 import {
   type AnalyseResultLike,
   generateCompareInsights,
@@ -30,12 +31,14 @@ import {
 import { loadProfileAndRestrictions, loadRestrictionsForDetection } from "./lib/profile.ts";
 import { checkRestrictions, detectedLabels, type CheckableItem } from "./lib/checkRestrictions.ts";
 
-Deno.serve(async (req) => {
+Deno.serve(avecReponse(compareInsights));
+
+async function compareInsights(req: Request, ticket: Ticket): Promise<Response> {
   const pre = handleOptions(req);
   if (pre) return pre;
 
-  // 1. Auth + rate-limit + débit 1 crédit (ordre identique au web apiGate).
-  const g = await gate(req, { feature: "compare.insights", costCredits: 1 });
+  // 1. Auth + rate-limit.
+  const g = await gate(req, { feature: "compare.insights", costCredits: 0 });
   if (!g.ok) return g.response;
   const { user, supabase: sb } = g;
 
@@ -96,6 +99,16 @@ Deno.serve(async (req) => {
     const detectedA = detectedLabels(checkRestrictions(itemsA, restrictions, families));
     const detectedB = detectedLabels(checkRestrictions(itemsB, restrictions, families));
 
+    // Un double appel attend le premier, puis lit le cache de paire sans rien payer.
+    const prise = await ticket.prendre({
+      userId: user.id,
+      feature: "compare.insights",
+      ref: [aId, bId].sort().join(":"),
+      dureeMaxSec: 120,
+    });
+    if (prise.etat === "vide") return noCreditsResponse(prise.credits);
+    if (prise.etat !== "go") return jsonResponse({ error: "Unavailable" }, { status: 503 });
+
     const insights = await generateCompareInsights(
       { name: shortA, result: a.result_json },
       { name: shortB, result: b.result_json },
@@ -106,8 +119,9 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: "Unavailable" }, { status: 503 });
     }
 
+    await ticket.garder();
     return jsonResponse(insights, { headers: { "Cache-Control": "private, max-age=3600" } });
   } catch {
     return jsonResponse({ error: "Erreur lors de la comparaison." }, { status: 500 });
   }
-});
+}

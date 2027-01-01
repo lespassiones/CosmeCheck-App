@@ -1,57 +1,50 @@
 /**
- * ProductSearchMode — navigation catalogue + recherche.
+ * Rechercher un produit : par son nom, ou de catégorie en catégorie.
  *
- * Arbre de catégories HARDCODÉ dans constants/categories.ts → navigation
- * instantanée, AUCUN fetch Supabase pour parcourir les niveaux.
- * Supabase est appelé UNIQUEMENT quand l'utilisateur atteint une feuille
- * (nœud sans enfants) via la RPC `cosme_check_browse_category_slug`.
+ * L'arbre des catégories est dans l'appli (`constants/categories`) : on y descend sans
+ * attendre. Supabase n'est appelé que pour les produits d'une catégorie finale
+ * (`cosme_check_browse_category_slug`) ou pour un nom (`cosme_check_search_catalog`).
  *
- * Flux :
- *  1. Grille des 12 catégories racine (instantanée).
- *  2. Tap → affiche ses enfants (sous-catégories, instantané).
- *  3. Tap sur un enfant à son tour → s'il a des enfants, idem ; sinon c'est
- *     une feuille → appel Supabase pour charger les produits.
- *  4. Barre de recherche (≥2 chars) → RPC `cosme_check_search_catalog` + fallback internet.
+ * L'écran (01/01/2027) : un champ, et sous lui une seule liste à la fois. « Retour »
+ * remonte d'une catégorie, comme le retour du téléphone ; une fois en haut, il ferme la
+ * page. Les produits ont la même ligne que partout, avec les mêmes étoiles.
  *
- * Emit onInciReady(inci, productName?, brand?, ean?, imageUrl?) au choix d'un produit.
+ * Émet onInciReady(inci, productName?, brand?, ean?, imageUrl?) au choix d'un produit.
  */
 
-import { type FC, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { type FC, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import {
-  ActivityIndicator,
-  Animated,
-  FlatList,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native'
-import { Image } from 'expo-image'
+import { ActivityIndicator, FlatList, StyleSheet, Text, type TextInput, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
-import { colors } from '@/constants/colors'
-import { radius, spacing } from '@/constants/spacing'
-import { typography, fontFamilies } from '@/constants/typography'
-import { supabase } from '@/lib/supabase/client'
-import { applyColorCap } from '@/lib/analysis/scoreCap'
-import { catalogSearchKey, CATALOG_SEARCH_STALE_MS } from '@/lib/catalog/searchCache'
-import { useAndroidBack } from '@/hooks/useAndroidBack'
-import { useAppConfig } from '@/hooks/useAppConfig'
-import { CatalogPastille } from '@/components/shared/CatalogPastille'
+import { ListCell } from '@/components/design/ListCell'
+import { PaperGrain } from '@/components/design/PaperGrain'
+import { ProductLine } from '@/components/design/ProductLine'
+import { QuietButton } from '@/components/design/QuietButton'
+import { SectionHead } from '@/components/design/SectionHead'
+import { TAB_BAR_HEIGHT } from '@/components/navigation/BottomTabBar'
+import { PrimaryButton } from '@/components/onboarding/flow/ui'
+import { CategoryIcon } from '@/components/scan/CategoryIcon'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
-import { PressableScale, StaggerItem } from '@/components/design/motion'
+import { PageTop } from '@/components/shared/PageTop'
+import { SearchBar } from '@/components/shared/SearchBar'
 import {
   CATEGORIES,
   getChildrenAtPath,
   isLeafPath,
-  leafLabelFromCategorySlug,
   pathToSlug,
   type CategoryNode,
 } from '@/constants/categories'
-import { CategoryIcon } from '@/components/scan/CategoryIcon'
+import { colors } from '@/constants/colors'
+import { spacing } from '@/constants/spacing'
+import { typography } from '@/constants/typography'
+import { useAndroidBack } from '@/hooks/useAndroidBack'
+import { useAppConfig } from '@/hooks/useAppConfig'
+import { keyboardPadding, useKeyboardHeight } from '@/hooks/useKeyboardHeight'
+import { applyColorCap } from '@/lib/analysis/scoreCap'
+import { catalogSearchKey, CATALOG_SEARCH_STALE_MS } from '@/lib/catalog/searchCache'
+import { supabase } from '@/lib/supabase/client'
 
 // ─── Types des RPC catalogue ─────────────────────────────────────────────────
 
@@ -115,6 +108,10 @@ interface Props {
     imageUrl?: string,
   ) => void
   onFallbackToManual: () => void
+  /** « Retour », une fois revenu en haut des catégories. */
+  onClose: () => void
+  /** Un message de l'écran, sous le champ : une analyse qui a échoué. */
+  notice?: ReactNode
   disabled?: boolean
 }
 
@@ -123,29 +120,27 @@ const DEBOUNCE_MS  = 350
 const BROWSE_PAGE  = 24
 const SEARCH_PAGE  = 10   // résultats par page (chargés 10 par 10 au scroll)
 
-// ─── Persistance de la position de navigation entre montages ─────────────────
-// Sauvegarde le chemin + les produits fetchés en mémoire module (survive au
-// démontage du composant lors d'un router.replace vers /analyse/[id]).
-// Restauré au prochain montage pour que "retour" ramène exactement ici.
-const _nav = {
-  path:     [] as string[],
-  products: [] as BrowseRow[],
-  offset:   0,
-  hasMore:  false,
-}
+/** La barre d'onglets, et le bouton Scan qui dépasse au-dessus d'elle. */
+const UNDER_TABS = TAB_BAR_HEIGHT + 36
 
-// Hauteur approximative de la tab bar (hors safe area).
-const TAB_BAR_HEIGHT = 68
+const NO_COMPOSITION = "Je n'ai pas sa composition. Tu peux la coller toi-même."
+const NO_ANSWER = "Je n'arrive pas à lire ce produit. Vérifie ta connexion, ou colle sa composition."
 
 export const ProductSearchMode: FC<Props> = ({
   onInciReady,
   onFallbackToManual,
+  onClose,
+  notice = null,
   disabled = false,
 }) => {
   const insets = useSafeAreaInsets()
   const queryClient = useQueryClient()
-  // Padding bas = tab bar + safe area bottom (home indicator Android/iOS).
-  const listBottomPad = TAB_BAR_HEIGHT + insets.bottom
+  // La fin de la liste remonte au-dessus des onglets, ou du clavier quand il est ouvert.
+  const keyboard = useKeyboardHeight()
+  const listEnd = {
+    paddingBottom:
+      keyboard > 0 ? keyboardPadding(keyboard, insets.bottom, false) + spacing.base : insets.bottom + UNDER_TABS,
+  }
 
   // Recherche catalogue avec cache React Query : une recherche équivalente
   // (même mots, casse/accents/ordre indifférents) retapée dans les 60 s ne
@@ -205,8 +200,6 @@ export const ProductSearchMode: FC<Props> = ({
   const [browseLoading, setBrowseLoading]     = useState(false)
   const [browseLoadingMore, setBrowseLoadingMore] = useState(false)
 
-  const skipInitialFetchRef = useRef(false)
-
   // Résolution INCI lazy
   const [resolvingEan, setResolvingEan]       = useState<string | null>(null)
 
@@ -254,7 +247,7 @@ export const ProductSearchMode: FC<Props> = ({
         setSearchOffset(SEARCH_PAGE)
       } catch {
         if (reqId !== reqIdRef.current) return
-        setSearchError('Recherche indisponible pour le moment.')
+        setSearchError('La recherche ne répond pas. Vérifie ta connexion.')
         setSearchResults([])
       } finally {
         if (reqId === reqIdRef.current) {
@@ -399,10 +392,10 @@ export const ProductSearchMode: FC<Props> = ({
         if (inci && inci.length >= 10) {
           onInciReady(inci, hit?.productName ?? label, hit?.brand ?? brand, undefined, hit?.imageUrl ?? imageUrl)
         } else {
-          setSearchError('Composition introuvable pour ce produit. Tu peux coller la liste INCI manuellement.')
+          setSearchError(NO_COMPOSITION)
         }
       } catch {
-        setSearchError('Recherche produit indisponible. Colle la liste INCI manuellement.')
+        setSearchError(NO_ANSWER)
       } finally {
         setResolvingWebId(null)
       }
@@ -435,10 +428,10 @@ export const ProductSearchMode: FC<Props> = ({
         if (inci && inci.length >= 10) {
           onInciReady(inci, hit?.productName ?? label, hit?.brand ?? brand, ean, hit?.imageUrl ?? imageUrl)
         } else {
-          setSearchError('Composition introuvable. Tu peux coller la liste INCI manuellement.')
+          setSearchError(NO_COMPOSITION)
         }
       } catch {
-        setSearchError('Recherche produit indisponible. Colle la liste INCI manuellement.')
+        setSearchError(NO_ANSWER)
       } finally {
         setResolvingEan(null)
       }
@@ -446,760 +439,274 @@ export const ProductSearchMode: FC<Props> = ({
     [disabled, onInciReady],
   )
 
-  // ── Navigation helpers ────────────────────────────────────────────────
+  // ── D'une catégorie à l'autre ─────────────────────────────────────────
+  const showSearch = debouncedQuery.trim().length >= MIN_QUERY
 
-  /** Tape un nœud : s'il a des enfants → drill-down ; sinon → feuille (fetch). */
-  const tapNode = useCallback(
-    (node: CategoryNode) => {
-      setPath((prev) => [...prev, node.name])
-    },
-    [],
-  )
+  const back = useCallback(() => {
+    if (!showSearch && path.length > 0) setPath((p) => p.slice(0, -1))
+    else onClose()
+  }, [showSearch, path.length, onClose])
 
-  /** Remonte à un niveau précis (0 = racine, 1 = L1, etc.). */
-  const goToLevel = useCallback((level: number) => {
-    setPath((prev) => prev.slice(0, level))
-  }, [])
-
-  // Bouton retour Android
+  // Le retour du téléphone défait une chose à la fois : le texte, la catégorie, la page.
   useAndroidBack(
     useCallback(() => {
-      if (query.length > 0) { setQuery(''); return true }
-      if (path.length > 0)  { setPath((p) => p.slice(0, -1)); return true }
-      return false
-    }, [query, path]),
+      if (query.length > 0) setQuery('')
+      else back()
+      return true
+    }, [query.length, back]),
   )
 
-  // ── Barre de recherche (toujours visible) ─────────────────────────────
-  // Focus auto à l'ouverture → le clavier apparaît directement (l'utilisateur
-  // arrive ici pour TAPER). Petit délai : laisse la transition de navigation se
-  // terminer, sinon le clavier ne monte pas de façon fiable (surtout Android).
+  // Le clavier s'ouvre en arrivant : on vient ici pour taper un nom. Petit délai : laisse
+  // la transition se terminer, sinon il ne monte pas à coup sûr (surtout sur Android).
   const searchInputRef = useRef<TextInput>(null)
   useEffect(() => {
     const t = setTimeout(() => searchInputRef.current?.focus(), 350)
     return () => clearTimeout(t)
   }, [])
 
-  const searchBar = (
-    <View style={[styles.searchBar, styles.searchBarFocused]}>
-      <Ionicons name="search" size={18} color={colors.accent} />
-      <TextInput
-        ref={searchInputRef}
-        style={styles.searchInput}
-        value={query}
-        onChangeText={setQuery}
-        placeholder="Rechercher un produit…"
-        placeholderTextColor={colors.inkLight}
-        selectionColor={colors.textSelection}
-        autoCapitalize="none"
-        autoCorrect={false}
-        returnKeyType="search"
-      />
-      {searchLoading && <ActivityIndicator size="small" color={colors.rose} />}
-      {!searchLoading && query.length > 0 && (
-        <Pressable onPress={() => setQuery('')} hitSlop={8} haptic="selection">
-          <Ionicons name="close-circle" size={18} color={colors.inkLight} />
-        </Pressable>
-      )}
-    </View>
-  )
-
-  const showSearch = debouncedQuery.trim().length >= MIN_QUERY
-
-  // ─── MODE RECHERCHE ────────────────────────────────────────────────────
-  if (showSearch) {
-    // Catalog vide pour cette requête → on propose la recherche approfondie.
-    const catalogEmpty =
-      searched && !searchLoading && !searchError && searchResults.length === 0
-    const showWebSection = deepState === 'done' && webResults.length > 0
-    const canDeepSearch =
-      debouncedQuery.trim().length >= 3 && appConfig.flag_deep_search
-
-    // Footer FlatList : spinner pagination + section internet + bloc approfondi
-    const searchFooter = (
-      <>
-        {searchLoadingMore && (
-          <View style={styles.loadingFooter}>
-            <ActivityIndicator size="small" color={colors.rose} />
-          </View>
-        )}
-        {showWebSection && (
-          <View style={[styles.sectionGroup, { marginTop: spacing.lg }]}>
-            <View style={styles.sectionKickerRow}>
-              <Ionicons name="globe-outline" size={12} color={colors.accent} />
-              <Text style={[styles.sectionKicker, styles.sectionKickerAccent]}>
-                TROUVÉ SUR INTERNET
-              </Text>
-            </View>
-            <Text style={styles.sectionSubtitle}>Résultats les plus pertinents</Text>
-            {webResults.map((c, i) => (
-              <WebCandidateRow
-                key={c.id || `web-${i}`}
-                candidate={c}
-                rank={i + 1}
-                busy={resolvingWebId === c.id}
-                disabled={disabled || resolvingWebId != null}
-                onPress={() => void pickWebCandidate(c)}
-              />
-            ))}
-          </View>
-        )}
-        {catalogEmpty && (
-          <View style={styles.empty}>
-            {/* idle : aucun produit dans notre base → proposer la recherche approfondie */}
-            {deepState === 'idle' && (
-              <>
-                <Text style={styles.emptyText}>
-                  Aucun produit trouvé pour « {debouncedQuery.trim()} » dans notre base.
-                </Text>
-                {canDeepSearch && (
-                  <>
-                    <Pressable
-                      style={[styles.deepBtn, disabled && styles.deepBtnDisabled]}
-                      onPress={() => void runDeepSearch()}
-                      disabled={disabled}
-                      haptic="primary"
-                    >
-                      <Ionicons name="globe-outline" size={16} color="#fff" />
-                      <Text style={styles.deepBtnText}>Chercher sur internet</Text>
-                    </Pressable>
-                    <Text style={styles.deepHint}>On cherche sa liste d'ingrédients en ligne. C'est gratuit.</Text>
-                  </>
-                )}
-                <Pressable onPress={onFallbackToManual} hitSlop={6}>
-                  <Text style={styles.emptyCta}>Ou coller sa liste d'ingrédients</Text>
-                </Pressable>
-              </>
-            )}
-
-            {/* running : cascade internet en cours */}
-            {deepState === 'running' && <SearchingThinker />}
-
-            {/* tomorrow : sa recherche du jour est prise. Rien à vendre : une autre voie. */}
-            {deepState === 'tomorrow' && (
-              <>
-                <Text style={styles.emptyText}>
-                  Tu as déjà cherché sur internet aujourd'hui. Reviens demain, ou donne-nous sa liste d'ingrédients.
-                </Text>
-                <Pressable style={styles.deepBtn} onPress={onFallbackToManual} haptic="primary">
-                  <Text style={styles.deepBtnText}>Coller sa liste d'ingrédients</Text>
-                </Pressable>
-              </>
-            )}
-
-            {/* error : échec → retry */}
-            {deepState === 'error' && (
-              <>
-                <Text style={styles.emptyText}>La recherche sur internet ne répond pas.</Text>
-                <Pressable style={styles.deepBtn} onPress={() => void runDeepSearch()} haptic="primary">
-                  <Ionicons name="refresh" size={16} color="#fff" />
-                  <Text style={styles.deepBtnText}>Réessayer</Text>
-                </Pressable>
-                <Pressable onPress={onFallbackToManual} hitSlop={6}>
-                  <Text style={styles.emptyCta}>Ou coller sa liste d'ingrédients</Text>
-                </Pressable>
-              </>
-            )}
-
-            {/* done sans résultat : rien trouvé sur internet non plus */}
-            {deepState === 'done' && webResults.length === 0 && (
-              <>
-                <Text style={styles.emptyText}>Rien trouvé sur internet non plus.</Text>
-                <Pressable onPress={onFallbackToManual} hitSlop={6}>
-                  <Text style={styles.emptyCta}>Coller sa liste d'ingrédients</Text>
-                </Pressable>
-              </>
-            )}
-          </View>
-        )}
-      </>
-    )
-
+  const productRow = (item: CatalogRow | BrowseRow, index: number, count: number) => {
+    const readable = Boolean(item.ingredients_text)
     return (
-      <View style={styles.root}>
-        {searchBar}
-        {searchError && (
-          <View style={styles.errorBox}>
-            <Text style={styles.errorText}>{searchError}</Text>
-            <Pressable onPress={onFallbackToManual}>
-              <Text style={styles.errorCta}>Coller la liste INCI</Text>
-            </Pressable>
-          </View>
-        )}
-        <FlatList
-          data={searchResults}
-          keyExtractor={(item, i) => item.ean ?? `${item.name ?? 'row'}-${i}`}
-          contentContainerStyle={[styles.list, { paddingBottom: listBottomPad }]}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-          ListHeaderComponent={
-            searchResults.length > 0 ? (
-              <View style={styles.searchHeader}>
-                <Text style={styles.sectionKicker}>DANS NOTRE BASE</Text>
-                <Text style={styles.sectionSubtitle}>
-                  {searchHasMore
-                    ? `${searchResults.length}+ résultats`
-                    : `${searchResults.length} résultat${searchResults.length > 1 ? 's' : ''}`}
-                </Text>
-              </View>
-            ) : null
+      <ListCell first={index === 0} last={index === count - 1}>
+        <ProductLine
+          brand={item.brand}
+          name={item.name ?? 'Produit'}
+          imageUrl={item.image_url}
+          // MÊME plafond couleur que la fiche : un produit porte la même note partout.
+          rating={
+            !readable
+              ? undefined
+              : item.score == null
+                ? null
+                : applyColorCap(item.score, item.count_orange ?? 0, item.count_rouge ?? 0)
           }
-          renderItem={({ item, index }) => {
-            const busy = resolvingEan != null && resolvingEan === (item.ean ?? item.name ?? '')
-            return (
-              <StaggerItem index={index}>
-                <ProductRow
-                  item={item}
-                  busy={busy}
-                  disabled={disabled || resolvingEan != null}
-                  onPress={() => void pickCatalog(item)}
-                />
-              </StaggerItem>
-            )
-          }}
-          onEndReachedThreshold={0.6}
-          onEndReached={() => void loadMoreSearch()}
-          ListFooterComponent={searchFooter}
+          detail={readable ? null : 'Composition pas encore connue'}
+          busy={resolvingEan != null && resolvingEan === (item.ean ?? item.name ?? '')}
+          disabled={disabled || resolvingEan != null}
+          divided={index > 0}
+          onPress={() => void pickCatalog(item)}
         />
-      </View>
+      </ListCell>
     )
   }
 
-  // ─── MODE BROWSE : produits d'une feuille ─────────────────────────────
-  if (leafSlug !== null) {
-    const leafName = path[path.length - 1] ?? ''
+  const loadingMore = (on: boolean) =>
+    on ? <ActivityIndicator size="small" color={colors.rose} style={styles.more} /> : null
+
+  // ── Un nom tapé : les produits trouvés, sinon internet ────────────────
+  const results = () => {
+    const nothing = searched && !searchLoading && !searchError && searchResults.length === 0
     return (
-      <View style={styles.root}>
-        {searchBar}
-        <Breadcrumb path={path} onGoToLevel={goToLevel} />
-        <View style={styles.catHeaderRow}>
-          <Text style={styles.catHeaderTitle}>{leafName}</Text>
-        </View>
-        {browseLoading ? (
-          <View style={styles.loadingWrap}>
-            <ActivityIndicator color={colors.rose} />
-          </View>
-        ) : browseProducts.length === 0 ? (
-          <View style={styles.empty}>
-            <Text style={styles.emptyText}>Aucun produit trouvé dans cette catégorie.</Text>
-          </View>
-        ) : (
-          <FlatList
-            data={browseProducts}
-            keyExtractor={(item) => item.ean}
-            contentContainerStyle={[styles.list, { paddingBottom: listBottomPad }]}
-            keyboardShouldPersistTaps="handled"
-            renderItem={({ item, index }) => {
-              const busy = resolvingEan === item.ean
-              return (
-                <StaggerItem index={index}>
-                  <ProductRow
-                    item={item}
-                    busy={busy}
-                    disabled={disabled || resolvingEan != null}
-                    onPress={() => void pickCatalog(item)}
-                  />
-                </StaggerItem>
-              )
-            }}
-            onEndReachedThreshold={0.6}
-            onEndReached={() => void loadMoreBrowse()}
-            ListFooterComponent={
-              browseLoadingMore ? (
-                <View style={styles.loadingFooter}>
-                  <ActivityIndicator size="small" color={colors.rose} />
-                </View>
-              ) : null
-            }
-          />
-        )}
-      </View>
-    )
-  }
-
-  // ─── MODE NAVIGATION : sous-nœuds du chemin courant ───────────────────
-  if (path.length > 0) {
-    const currentName = path[path.length - 1] ?? ''
-    return (
-      <View style={styles.root}>
-        {searchBar}
-        <Breadcrumb path={path} onGoToLevel={goToLevel} />
-        <View style={styles.catHeaderRow}>
-          <CategoryIcon name={path[0]} size={24} color={colors.accent} />
-          <Text style={styles.catHeaderTitle}>{currentName}</Text>
-        </View>
-        <FlatList
-          data={currentChildren as CategoryNode[]}
-          keyExtractor={(item) => item.name}
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={[styles.list, { paddingBottom: listBottomPad }]}
-          renderItem={({ item, index }) => {
-            const isLeaf = !item.children || item.children.length === 0
-            return (
-              <StaggerItem index={index}>
-                <PressableScale
-                  style={styles.subRow}
-                  onPress={() => tapNode(item)}
-                  disabled={disabled}
-                  haptic="selection"
-                >
-                  <Text style={styles.subName} numberOfLines={1}>{item.name}</Text>
-                  <View style={styles.subRight}>
-                    {isLeaf ? (
-                      <Ionicons name="layers-outline" size={14} color={colors.inkLight} />
-                    ) : (
-                      <Ionicons name="folder-outline" size={14} color={colors.inkLight} />
-                    )}
-                    <Ionicons name="chevron-forward" size={18} color={colors.inkLight} />
-                  </View>
-                </PressableScale>
-              </StaggerItem>
-            )
-          }}
-        />
-      </View>
-    )
-  }
-
-  // ─── MODE RACINE : grille des 12 catégories ───────────────────────────
-  return (
-    <View style={styles.root}>
-      {searchBar}
-      <Text style={styles.kicker}>CATÉGORIES</Text>
       <FlatList
-        data={CATEGORIES as unknown as CategoryNode[]}
-        keyExtractor={(c) => c.name}
+        data={searchResults}
+        keyExtractor={(item, i) => item.ean ?? `${item.name ?? 'produit'}-${i}`}
+        contentContainerStyle={[styles.list, listEnd]}
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={[styles.list, { paddingBottom: listBottomPad }]}
-        renderItem={({ item: cat, index }) => (
-          <StaggerItem index={index}>
-            <PressableScale
-              style={styles.catRow}
-              onPress={() => tapNode(cat)}
-              disabled={disabled}
-              haptic="selection"
-              accessibilityRole="button"
-            >
-              <View style={styles.catIcon}>
-                <CategoryIcon name={cat.name} size={22} color={colors.accent} />
-              </View>
-              <Text style={styles.catName}>{cat.name}</Text>
-              <Ionicons name="chevron-forward" size={18} color={colors.inkLight} />
-            </PressableScale>
-          </StaggerItem>
-        )}
+        keyboardDismissMode="on-drag"
+        showsVerticalScrollIndicator={false}
+        renderItem={({ item, index }) => productRow(item, index, searchResults.length)}
+        onEndReachedThreshold={0.6}
+        onEndReached={() => void loadMoreSearch()}
+        ListFooterComponent={
+          <>
+            {loadingMore(searchLoadingMore)}
+            {deepState === 'done' && webResults.length > 0 ? (
+              <>
+                <SectionHead title="Trouvé sur internet" />
+                {webResults.map((c, i) => (
+                  <ListCell key={c.id || `web-${i}`} first={i === 0} last={i === webResults.length - 1}>
+                    <ProductLine
+                      brand={c.brand}
+                      name={c.productName ?? c.title ?? 'Produit sans nom'}
+                      imageUrl={c.imageUrl ?? null}
+                      detail={c.source ? `Source : ${c.source}` : null}
+                      busy={resolvingWebId === c.id}
+                      disabled={disabled || resolvingWebId != null}
+                      divided={i > 0}
+                      onPress={() => void pickWebCandidate(c)}
+                    />
+                  </ListCell>
+                ))}
+              </>
+            ) : nothing ? (
+              <NotFound
+                name={debouncedQuery.trim()}
+                state={deepState}
+                canSearchWeb={debouncedQuery.trim().length >= 3 && appConfig.flag_deep_search}
+                onSearchWeb={() => void runDeepSearch()}
+                onPaste={onFallbackToManual}
+              />
+            ) : null}
+          </>
+        }
       />
-    </View>
-  )
-}
+    )
+  }
 
-// ─── Fil d'Ariane ────────────────────────────────────────────────────────────
-
-const Breadcrumb: FC<{
-  path: string[]
-  onGoToLevel: (level: number) => void
-}> = ({ path, onGoToLevel }) => (
-  <View style={styles.breadcrumb}>
-    <Pressable onPress={() => onGoToLevel(0)} hitSlop={6}>
-      <Text style={styles.crumbLink}>Catégories</Text>
-    </Pressable>
-    {path.map((segment, idx) => {
-      const isLast = idx === path.length - 1
+  // ── Les produits d'une catégorie ──────────────────────────────────────
+  const shelf = () => {
+    if (browseLoading) return <ActivityIndicator color={colors.rose} style={styles.wait} />
+    if (browseProducts.length === 0) {
       return (
-        <View key={segment} style={styles.crumbSegment}>
-          <Ionicons name="chevron-forward" size={12} color={colors.inkLight} />
-          <Pressable
-            onPress={() => !isLast && onGoToLevel(idx + 1)}
-            hitSlop={6}
-            disabled={isLast}
-          >
-            <Text
-              style={isLast ? styles.crumbActive : styles.crumbLink}
-              numberOfLines={1}
-            >
-              {segment}
-            </Text>
-          </Pressable>
+        <View style={styles.message}>
+          <Text style={styles.messageTitle}>Pas encore de produit ici</Text>
+          <Text style={styles.messageText}>Cherche-le plutôt par son nom.</Text>
         </View>
       )
-    })}
-  </View>
-)
-
-// ─── SearchingThinker ────────────────────────────────────────────────────────
-
-const THINKING_PHRASES = [
-  'On épluche les compositions…',
-  'On déchiffre les étiquettes…',
-  'On traque les ingrédients…',
-  'On interroge le web…',
-  'On compare les compositions…',
-  'On lit les listes INCI…',
-  'On décode les promesses…',
-  'On fouille les rayons…',
-]
-
-const SearchingThinker: FC = () => {
-  const [idx, setIdx] = useState(0)
-  const pulse = useRef(new Animated.Value(1)).current
-
-  useEffect(() => {
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulse, { toValue: 0.45, duration: 700, useNativeDriver: true }),
-        Animated.timing(pulse, { toValue: 1,    duration: 700, useNativeDriver: true }),
-      ]),
+    }
+    return (
+      <FlatList
+        data={browseProducts}
+        keyExtractor={(item) => item.ean}
+        contentContainerStyle={[styles.list, listEnd]}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        showsVerticalScrollIndicator={false}
+        renderItem={({ item, index }) => productRow(item, index, browseProducts.length)}
+        onEndReachedThreshold={0.6}
+        onEndReached={() => void loadMoreBrowse()}
+        ListFooterComponent={loadingMore(browseLoadingMore)}
+      />
     )
-    loop.start()
-    return () => loop.stop()
-  }, [pulse])
+  }
 
-  useEffect(() => {
-    const t = setInterval(() => setIdx((i) => (i + 1) % THINKING_PHRASES.length), 2200)
-    return () => clearInterval(t)
-  }, [])
+  // ── Les catégories ────────────────────────────────────────────────────
+  const shelves = () => {
+    const root = path.length === 0
+    const nodes = root ? CATEGORIES : currentChildren
+    return (
+      <FlatList
+        // Une catégorie ouverte repart du haut de sa liste.
+        key={path.join('/')}
+        data={nodes as CategoryNode[]}
+        keyExtractor={(node) => node.name}
+        contentContainerStyle={[styles.list, listEnd]}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        showsVerticalScrollIndicator={false}
+        ListHeaderComponent={root ? <SectionHead title="Catégories" /> : null}
+        renderItem={({ item, index }) => (
+          <ListCell first={index === 0} last={index === nodes.length - 1}>
+            <Pressable
+              onPress={() => setPath((p) => [...p, item.name])}
+              disabled={disabled}
+              haptic="selection"
+              style={[styles.shelf, index > 0 && styles.divided]}
+              accessibilityRole="button"
+            >
+              {root ? <CategoryIcon name={item.name} size={24} color={colors.ink} /> : null}
+              <Text style={styles.shelfName} numberOfLines={2}>
+                {item.name}
+              </Text>
+              <Ionicons name="chevron-forward" size={18} color={colors.inkLight} />
+            </Pressable>
+          </ListCell>
+        )}
+      />
+    )
+  }
 
   return (
-    <View style={styles.thinkerRow}>
-      <Ionicons name="globe-outline" size={14} color={colors.accent} />
-      <Animated.Text style={[styles.thinkerText, { opacity: pulse }]} numberOfLines={1}>
-        {THINKING_PHRASES[idx]}
-      </Animated.Text>
+    <SafeAreaView style={styles.root} edges={['top']}>
+      <PaperGrain />
+      <PageTop
+        inline
+        title={showSearch ? 'Rechercher un produit' : (path[path.length - 1] ?? 'Rechercher un produit')}
+        onBack={back}
+      />
+      <View style={styles.field}>
+        <SearchBar
+          value={query}
+          onChangeText={setQuery}
+          placeholder="Une marque, un produit…"
+          inputRef={searchInputRef}
+          busy={searchLoading}
+        />
+        {notice ? <View style={styles.notice}>{notice}</View> : null}
+        {searchError ? (
+          <View style={styles.trouble} accessibilityLiveRegion="polite">
+            <Text style={styles.troubleText}>{searchError}</Text>
+            <QuietButton label="Coller la composition" icon="document-text-outline" onPress={onFallbackToManual} />
+          </View>
+        ) : null}
+      </View>
+      {showSearch ? results() : leafSlug !== null ? shelf() : shelves()}
+    </SafeAreaView>
+  )
+}
+
+/** Rien chez nous : on propose internet, puis de coller sa composition. Une chose à faire à la fois. */
+const NotFound: FC<{
+  name: string
+  state: DeepState
+  canSearchWeb: boolean
+  onSearchWeb: () => void
+  onPaste: () => void
+}> = ({ name, state, canSearchWeb, onSearchWeb, onPaste }) => {
+  if (state === 'running') {
+    return (
+      <View style={styles.message} accessibilityLiveRegion="polite">
+        <ActivityIndicator color={colors.rose} />
+        <Text style={styles.messageText}>Je cherche sur internet…</Text>
+      </View>
+    )
+  }
+  const web = (state === 'idle' && canSearchWeb) || state === 'error'
+  const [title, text] =
+    state === 'tomorrow'
+      ? ["Tu as déjà cherché sur internet aujourd'hui", 'Reviens demain, ou colle sa composition.']
+      : state === 'error'
+        ? ['Internet ne répond pas', 'Vérifie ta connexion, puis réessaie.']
+        : state === 'done'
+          ? ['Rien trouvé sur internet non plus', 'Tu peux coller sa composition : elle est au dos du produit.']
+          : canSearchWeb
+            ? [`Je ne trouve pas « ${name} »`, "On peut chercher sa composition sur internet. C'est gratuit."]
+            : [`Je ne trouve pas « ${name} »`, "Vérifie l'orthographe, ou colle sa composition."]
+  return (
+    <View style={styles.message}>
+      <Text style={styles.messageTitle} accessibilityRole="header">
+        {title}
+      </Text>
+      <Text style={styles.messageText}>{text}</Text>
+      <View style={styles.messageActions}>
+        {web ? (
+          <>
+            <PrimaryButton
+              icon={state === 'error' ? 'refresh' : 'globe-outline'}
+              label={state === 'error' ? 'Réessayer' : 'Chercher sur internet'}
+              onPress={onSearchWeb}
+            />
+            <QuietButton label="Coller la composition" icon="document-text-outline" onPress={onPaste} />
+          </>
+        ) : (
+          <PrimaryButton icon="document-text-outline" label="Coller la composition" onPress={onPaste} />
+        )}
+      </View>
     </View>
   )
 }
 
-// ─── RankBadge ───────────────────────────────────────────────────────────────
-
-const RankBadge: FC<{ rank: number }> = ({ rank }) => (
-  <View style={[styles.rankBadge, rank === 1 && styles.rankBadgeTop]}>
-    {rank === 1 && (
-      <Ionicons name="sparkles" size={9} color="#fff" style={styles.rankIcon} />
-    )}
-    <Text style={styles.rankText}>{rank}</Text>
-  </View>
-)
-
-// ─── WebCandidateRow ─────────────────────────────────────────────────────────
-
-const WebCandidateRow: FC<{
-  candidate: WebCandidate
-  rank?: number
-  busy: boolean
-  disabled: boolean
-  onPress: () => void
-}> = ({ candidate, rank, busy, disabled, onPress }) => {
-  const label = candidate.productName ?? candidate.title ?? 'Produit trouvé sur internet'
-  return (
-    <Pressable style={styles.webRow} onPress={onPress} disabled={disabled || busy}>
-      {rank != null && <RankBadge rank={rank} />}
-      {candidate.imageUrl ? (
-        <Image
-          source={{ uri: candidate.imageUrl }}
-          style={styles.thumb}
-          contentFit="contain"
-          cachePolicy="memory-disk"
-          transition={150}
-        />
-      ) : (
-        <View style={[styles.thumb, styles.thumbPlaceholder]}>
-          <Ionicons name="globe-outline" size={18} color={colors.accent} />
-        </View>
-      )}
-      <View style={styles.resultMain}>
-        {candidate.brand ? <Text style={styles.resultBrand}>{candidate.brand}</Text> : null}
-        <Text style={styles.resultName} numberOfLines={2}>{label}</Text>
-        <Text style={styles.webSourceHint}>Source : {candidate.source ?? 'web'}</Text>
-      </View>
-      {busy ? (
-        <ActivityIndicator size="small" color={colors.accent} />
-      ) : (
-        <Ionicons name="chevron-forward" size={18} color={colors.inkLight} />
-      )}
-    </Pressable>
-  )
-}
-
-// ─── ProductRow ──────────────────────────────────────────────────────────────
-
-// Pastille catalogue → composant partagé `components/shared/CatalogPastille`
-// (source de vérité unique, réutilisée par les alternatives).
-
-const ProductRow: FC<{
-  item: CatalogRow | BrowseRow
-  busy: boolean
-  disabled: boolean
-  onPress: () => void
-}> = ({ item, busy, disabled, onPress }) => {
-  const hasInci  = Boolean(item.ingredients_text)
-  // Seule la dernière sous-catégorie, en texte simple (plus de pastille colorée).
-  const subCategory = 'category' in item ? leafLabelFromCategorySlug(item.category) : null
-  return (
-    <PressableScale
-      style={[styles.resultRow, !hasInci && styles.resultRowDim]}
-      onPress={onPress}
-      disabled={disabled || (!hasInci && busy)}
-      haptic="secondary"
-    >
-      {/* Photo bord à bord : toute la hauteur du bloc, collée à gauche. */}
-      {item.image_url ? (
-        <Image
-          source={{ uri: item.image_url }}
-          style={styles.rowThumb}
-          contentFit="cover"
-          cachePolicy="memory-disk"
-          transition={150}
-        />
-      ) : (
-        <View style={[styles.rowThumb, styles.thumbPlaceholder]}>
-          <Ionicons name="image-outline" size={18} color={colors.inkLight} />
-        </View>
-      )}
-      <View style={[styles.resultMain, styles.resultMainFlush]}>
-        {item.brand ? <Text style={styles.resultBrand} numberOfLines={1}>{item.brand}</Text> : null}
-        <Text style={styles.resultName} numberOfLines={3}>{item.name ?? 'Produit'}</Text>
-        {subCategory ? (
-          <Text style={styles.resultCategory} numberOfLines={1}>
-            {subCategory}
-          </Text>
-        ) : null}
-        {!hasInci ? (
-          <Text style={styles.resultNoInci}>Composition indisponible</Text>
-        ) : null}
-      </View>
-      {/* Pastille VerdictGauge — 5 niveaux basés sur le score PLAFONNÉ (mêmes
-          plafonds orange/rouge que l'écran d'analyse → badge ↔ détail cohérents). */}
-      <CatalogPastille
-        score={
-          item.score != null
-            ? applyColorCap(item.score, item.count_orange ?? 0, item.count_rouge ?? 0)
-            : null
-        }
-        tone={item.score_tone ?? null}
-      />
-      {busy ? (
-        <ActivityIndicator size="small" color={colors.rose} />
-      ) : (
-        <Ionicons name="chevron-forward" size={16} color={colors.inkLight} />
-      )}
-    </PressableScale>
-  )
-}
-
-// ─── Styles ──────────────────────────────────────────────────────────────────
-
 const styles = StyleSheet.create({
-  root: { flex: 1 },
-  searchBar: {
+  root: { flex: 1, backgroundColor: colors.bg },
+  field: { paddingHorizontal: spacing.base },
+  notice: { marginTop: spacing.md },
+  trouble: { gap: spacing.md, paddingTop: spacing.md },
+  troubleText: { ...typography.small, color: colors.ink },
+  list: { paddingHorizontal: spacing.base, paddingTop: spacing.md },
+  more: { paddingVertical: spacing.lg },
+  wait: { marginTop: spacing['3xl'] },
+  shelf: {
+    minHeight: 56,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.full,
+    gap: 14,
     paddingHorizontal: spacing.base,
-    paddingVertical: 10,
-  },
-  searchBarFocused: {
-    borderColor: colors.accent,
-    shadowColor: colors.accent,
-    shadowOpacity: 0.28,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 0 },
-    elevation: 6,
-  },
-  searchInput: {
-    ...typography.body,
-    color: colors.ink,
-    flex: 1,
-    padding: 0,
-  },
-  errorBox: {
-    marginTop: spacing.md,
-    backgroundColor: colors.roseSoft,
-    borderRadius: radius.md,
-    padding: spacing.base,
-    gap: spacing.sm,
-  },
-  errorText: { ...typography.xs, color: colors.roseDeep },
-  errorCta:  { ...typography.xsSemiBold, color: colors.roseDeep },
-  list: { paddingTop: spacing.md, gap: spacing.sm },
-  loadingWrap:   { paddingVertical: spacing.xl, alignItems: 'center' },
-  loadingFooter: { paddingVertical: spacing.base, alignItems: 'center' },
-  empty: { alignItems: 'center', paddingVertical: spacing.xl, gap: spacing.sm },
-  emptyText: {
-    ...typography.small,
-    color: colors.inkMuted,
-    textAlign: 'center',
-    paddingHorizontal: spacing.base,
-  },
-  emptyCta: { ...typography.smallSemiBold, color: colors.rose },
-  deepBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.sm,
-    backgroundColor: colors.rose,
-    borderRadius: radius.full,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: 12,
-    marginTop: spacing.sm,
-  },
-  deepBtnDisabled: { opacity: 0.5 },
-  deepBtnText: { fontFamily: fontFamilies.semiBold, fontSize: 14, color: '#fff' },
-  deepHint: { ...typography.caption, color: colors.inkMuted, textAlign: 'center' },
-  kicker: {
-    fontFamily: fontFamilies.semiBold,
-    fontSize: 11,
-    letterSpacing: 1.1,
-    color: colors.inkLight,
-    marginTop: spacing.lg,
-    marginBottom: spacing.sm,
-  },
-  catRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.lg,
-    paddingHorizontal: spacing.base,
-    paddingVertical: 12,
-  },
-  // Icône seule, sans pastille : la hauteur 36 garde celle des lignes.
-  catIcon: {
-    width: 24,
-    height: 36,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  catName: { ...typography.bodyMedium, color: colors.ink, flex: 1 },
-  catHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    marginTop: spacing.md,
-    marginBottom: spacing.sm,
-  },
-  catHeaderTitle: { ...typography.h4, color: colors.ink },
-  subRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.base,
-    paddingVertical: 12,
-  },
-  subName:  { ...typography.smallSemiBold, color: colors.ink, flex: 1 },
-  subRight: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  breadcrumb: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 4,
-    marginTop: spacing.md,
-    marginBottom: spacing.xs,
-  },
-  crumbSegment: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  crumbLink:   { ...typography.xs, color: colors.inkMuted },
-  crumbActive: { ...typography.xsSemiBold, color: colors.ink, maxWidth: 160 },
-  // Pas de padding à gauche ni en haut/bas : la photo occupe tout le bord
-  // gauche du bloc (overflow hidden → elle épouse les coins arrondis).
-  resultRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    paddingRight: spacing.base,
-    minHeight: 88,
-    overflow: 'hidden',
-  },
-  rowThumb: {
-    width: 68,
-    alignSelf: 'stretch',
-    backgroundColor: colors.gray100,
-  },
-  resultMainFlush: { paddingVertical: spacing.md },
-  resultCategory: { ...typography.caption, color: colors.inkMuted, marginTop: 4 },
-  resultRowDim: { opacity: 0.65 },
-  sectionGroup:       { gap: spacing.sm, marginBottom: spacing.lg },
-  sectionKicker: {
-    fontFamily: fontFamilies.semiBold,
-    fontSize: 11,
-    letterSpacing: 1.1,
-    color: colors.inkLight,
-    marginBottom: spacing.xs,
-  },
-  sectionKickerAccent: { color: colors.accentDeep },
-  sectionSubtitle: {
-    ...typography.caption,
-    color: colors.inkMuted,
-    marginBottom: spacing.sm,
-  },
-  rankBadge: {
-    minWidth: 24,
-    height: 24,
-    borderRadius: 8,
-    backgroundColor: colors.accent,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 4,
-    flexDirection: 'row',
-    gap: 2,
-  },
-  rankBadgeTop: { backgroundColor: colors.roseDeep },
-  rankText: { fontFamily: fontFamilies.bold, fontSize: 12, color: '#fff' },
-  rankIcon: { marginTop: -1 },
-  sectionKickerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: spacing.xs,
-  },
-  thinkerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
     paddingVertical: spacing.sm,
   },
-  thinkerText: { ...typography.smallSemiBold, color: colors.accentDeep, flex: 1 },
-  webRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    backgroundColor: colors.accentSoft,
-    borderWidth: 1,
-    borderColor: 'rgba(167,139,250,0.25)',
-    borderRadius: radius.md,
-    padding: spacing.base,
-  },
-  webSourceHint: {
-    ...typography.caption,
-    color: colors.accentDeep,
-    marginTop: 2,
-    textTransform: 'capitalize',
-  },
-  thumb: {
-    width: 44,
-    height: 44,
-    borderRadius: radius.sm,
-    backgroundColor: colors.gray100,
-  },
-  thumbPlaceholder: { alignItems: 'center', justifyContent: 'center' },
-  resultMain:  { flex: 1, minWidth: 0 },
-  resultBrand: { ...typography.caption, color: colors.inkMuted, marginBottom: 2 },
-  resultName:  { ...typography.smallSemiBold, color: colors.ink },
-  resultNoInci: { ...typography.caption, color: colors.inkLight, marginTop: 2 },
-  // Header section recherche
-  searchHeader: {
-    marginBottom: spacing.sm,
-  },
+  divided: { borderTopWidth: 1, borderTopColor: colors.borderMuted },
+  shelfName: { ...typography.bodyMedium, color: colors.ink, flex: 1 },
+  message: { alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.base, paddingTop: spacing.xl },
+  messageTitle: { ...typography.h4, color: colors.ink, textAlign: 'center' },
+  messageText: { ...typography.small, color: colors.inkMuted, textAlign: 'center' },
+  messageActions: { alignSelf: 'stretch', gap: spacing.md, marginTop: spacing.md },
 })

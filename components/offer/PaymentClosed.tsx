@@ -9,6 +9,7 @@ import Animated from 'react-native-reanimated'
 
 import { colors } from '@/constants/colors'
 import { fontFamilies } from '@/constants/typography'
+import { SOFT_ON_NIGHT } from '@/components/offer/theme'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 import { fadeUp } from '@/components/onboarding/flow/motion'
 import { PrimaryButton } from '@/components/onboarding/flow/ui'
@@ -38,7 +39,7 @@ const styles = StyleSheet.create({
     fontFamily: fontFamilies.regular,
     fontSize: 15.5,
     lineHeight: 22,
-    color: 'rgba(255,255,255,0.82)',
+    color: SOFT_ON_NIGHT,
     textAlign: 'center',
     marginTop: 4,
   },

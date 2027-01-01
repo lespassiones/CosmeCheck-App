@@ -3,8 +3,8 @@
  *
  * - Lit le solde via useCredits().
  * - Se masque tant que l'utilisateur n'est pas authentifié (ou pas de données).
- * - Style unique partout (28/09/2026, demande user) : pilule blanche bordée de
- *   gris, une bulle de conversation et le nombre en encre. Seule exception : sous
+ * - Style unique partout (28/09/2026, demande user) : pilule blanche, un filet,
+ *   une bulle de conversation et le nombre en encre. Seule exception : sous
  *   10 % du quota, icône et texte passent en rose, pour que l'alerte reste visible.
  * - Toute la pastille mène à l'offre (`openOffer('pill')`). Plus de réponse : elle ouvre
  *   « Ton bilan », le même que celui d'une question refusée.
@@ -38,7 +38,7 @@ export const CreditsPill: FC = () => {
   if (!credits.ok) return null
 
   const isLow = limit > 0 ? remaining / limit < LOW_RATIO : remaining <= 0
-  const tint = isLow ? colors.rose : colors.ink
+  const tint = isLow ? colors.roseDeep : colors.ink
 
   const empty = remaining <= 0
   const open = () => {
@@ -69,8 +69,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    height: 30,
-    paddingHorizontal: 12,
+    height: 36,
+    paddingHorizontal: 13,
     borderRadius: radius.full,
     backgroundColor: colors.surface,
     borderWidth: 1,

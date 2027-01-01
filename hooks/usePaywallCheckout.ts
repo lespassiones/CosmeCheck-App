@@ -191,7 +191,7 @@ export function usePaywallCheckout(options: {
       .finally(() => void queryClient.invalidateQueries({ queryKey: ['profile'] }))
     void queryClient.invalidateQueries({ queryKey: ['credits'] })
     options.onPurchased?.()
-    router.replace(ROUTES.PREMIUM.WELCOME as never)
+    router.replace({ pathname: ROUTES.PREMIUM.WELCOME, params: { from: source } } as never)
     return true
   }
 

@@ -1,34 +1,21 @@
 /**
- * ScanFAB — bouton d'action flottant central « Scan ».
+ * ScanFAB : le bouton central « Scan », posé à cheval sur la barre d'onglets.
  *
- * Cercle de 64px en dégradé rose (gradients.fab : rose-400 → pink-500), anneau
- * blanc (ring-4 white/70 → border blanche translucide), halo rose intense
- * (surfaceShadows.fab). À l'intérieur : icône SCAN (viseur) + le label « Scan »
- * en tout petit dessous. Surélevé au-dessus de la barre (marginTop négatif côté
- * parent).
+ * Un rond rose plein, cerclé de blanc, le viseur et son mot dessous. C'est le seul rose
+ * plein de la barre : on le trouve sans lire. Ni dégradé, ni halo (01/01/2027).
  *
- * Au press : feedback haptique + spring (scale 1 → 0.9 → 1), désactivé si
- * reduce-motion est actif.
- *
- * Props :
- *   - onPress : callback déclenché au tap (ouvre le scan / navigue vers /scan)
- *   - focused?: si l'onglet scan est actif
+ * Au toucher : une vibration, et un enfoncement court, sans rebond.
  */
 
-import { type FC, useEffect, useState } from 'react'
-import { AccessibilityInfo, Pressable, StyleSheet, Text, View } from 'react-native'
-import Animated, {
-  useAnimatedStyle,
-  useSharedValue,
-  withSpring,
-} from 'react-native-reanimated'
-import { LinearGradient } from 'expo-linear-gradient'
+import type { FC } from 'react'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
+import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import * as Haptics from 'expo-haptics'
 
 import { ScanIcon } from '@/components/navigation/NavIcons'
 import { colors } from '@/constants/colors'
-import { gradients } from '@/constants/gradients'
-import { surfaceShadows } from '@/constants/shadows'
+import { floating } from '@/constants/shadows'
+import { typography } from '@/constants/typography'
 
 interface Props {
   onPress: () => void
@@ -39,29 +26,9 @@ const SIZE = 64
 
 export const ScanFAB: FC<Props> = ({ onPress, focused = false }) => {
   const scale = useSharedValue(1)
-  const [reduceMotion, setReduceMotion] = useState(false)
-
-  useEffect(() => {
-    let mounted = true
-    AccessibilityInfo.isReduceMotionEnabled()
-      .then((v) => mounted && setReduceMotion(v))
-      .catch(() => {})
-    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', (v) =>
-      setReduceMotion(v),
-    )
-    return () => {
-      mounted = false
-      sub.remove()
-    }
-  }, [])
-
-  const animStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.value }],
-  }))
-
-  const handlePress = () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {})
-    onPress()
+  const animStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }))
+  const press = (to: number) => {
+    scale.value = withTiming(to, { duration: 120, reduceMotion: ReduceMotion.System })
   }
 
   return (
@@ -69,29 +36,20 @@ export const ScanFAB: FC<Props> = ({ onPress, focused = false }) => {
       accessibilityRole="button"
       accessibilityLabel="Scanner un produit"
       accessibilityState={{ selected: focused }}
-      onPress={handlePress}
-      onPressIn={() => {
-        if (!reduceMotion) scale.value = withSpring(0.9, { damping: 14, stiffness: 220 })
+      onPress={() => {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {})
+        onPress()
       }}
-      onPressOut={() => {
-        if (!reduceMotion) scale.value = withSpring(1, { damping: 12, stiffness: 200 })
-      }}
+      onPressIn={() => press(0.94)}
+      onPressOut={() => press(1)}
       hitSlop={8}
     >
-      <Animated.View style={[styles.shadow, animStyle]}>
-        {/* Anneau blanc translucide (ring-4 white/70 du web) */}
-        <View style={styles.ring}>
-          <LinearGradient
-            colors={gradients.fab.colors}
-            start={gradients.fab.start}
-            end={gradients.fab.end}
-            style={styles.gradient}
-          >
-            <ScanIcon size={20} color={colors.surface} />
-            <Text allowFontScaling={false} style={styles.label}>
-              Scan
-            </Text>
-          </LinearGradient>
+      <Animated.View style={[styles.round, animStyle]}>
+        <View style={styles.face}>
+          <ScanIcon size={22} color={colors.surface} />
+          <Text allowFontScaling={false} style={styles.label}>
+            Scan
+          </Text>
         </View>
       </Animated.View>
     </Pressable>
@@ -99,31 +57,20 @@ export const ScanFAB: FC<Props> = ({ onPress, focused = false }) => {
 }
 
 const styles = StyleSheet.create({
-  shadow: {
+  round: {
     width: SIZE,
     height: SIZE,
     borderRadius: SIZE / 2,
-    ...surfaceShadows.fab,
+    padding: 4,
+    backgroundColor: colors.surface,
+    ...floating,
   },
-  ring: {
-    width: SIZE,
-    height: SIZE,
-    borderRadius: SIZE / 2,
-    borderWidth: 4,
-    borderColor: '#FFFFFF',
-    overflow: 'hidden',
-  },
-  gradient: {
+  face: {
     flex: 1,
+    borderRadius: SIZE / 2,
+    backgroundColor: colors.rose,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 1,
   },
-  label: {
-    color: colors.surface,
-    fontSize: 10,
-    fontWeight: '600',
-    letterSpacing: -0.2,
-    lineHeight: 11,
-  },
+  label: { ...typography.tabLabelActive, color: colors.surface, lineHeight: 13 },
 })

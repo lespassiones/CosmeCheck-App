@@ -22,13 +22,16 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { supabase } from '@/lib/supabase/client'
 import { useAuth } from '@/hooks/useAuth'
+import { useDay } from '@/hooks/useDay'
 import { useProfile } from '@/hooks/useProfile'
+import { useScreenActive } from '@/hooks/useScreenActive'
 import { isProfileStarted } from '@/lib/skin/profile'
 import { localDayKey } from '@/lib/skin/week'
 import { restrictionsKey } from '@/lib/analysis/restrictionsKey'
 import { hashSeed } from '@/lib/analysis/tierShuffle'
 import { fetchFamilyIngredientNames } from '@/lib/catalog/familyIngredientNames'
 import { buildExclusionSet } from '@/lib/analysis/alternativesFilter'
+import { avoidFor } from '@/lib/analysis/refusedWords'
 import { prefetchProductsAnalyses } from '@/lib/analysis/eanAnalysisPrefetch'
 import {
   pickNeedsForUser,
@@ -95,17 +98,18 @@ export interface UseWeeklyPicksResult {
 export function useWeeklyPicks(enabled: boolean): UseWeeklyPicksResult {
   const { user } = useAuth()
   const userId = user?.id ?? null
-  const { skin, restrictions } = useProfile()
+  const { profile, skin, restrictions } = useProfile()
+  const avoided = useMemo(() => avoidFor(profile?.preferences), [profile?.preferences])
   const qc = useQueryClient()
 
-  const dayKey = useMemo(() => localDayKey(), [])
+  const dayKey = useDay(localDayKey, useScreenActive())
   const restrictionsCanonical = useMemo(() => restrictionsKey(restrictions), [restrictions])
   const restrictionsSig = useMemo(
     () =>
       hashSeed(
-        restrictionsCanonical + '|' + (skin.allergiesFreeform ?? ''),
+        restrictionsCanonical + '|' + avoided,
       ).toString(36),
-    [restrictionsCanonical, skin.allergiesFreeform],
+    [restrictionsCanonical, avoided],
   )
   const profileStarted = useMemo(() => isProfileStarted(skin), [skin])
 
@@ -141,7 +145,7 @@ export function useWeeklyPicks(enabled: boolean): UseWeeklyPicksResult {
       const exclusion = buildExclusionSet({
         restrictions,
         familyIngredientNames: familyNames,
-        allergiesFreeform: skin.allergiesFreeform ?? null,
+        allergiesFreeform: avoided,
       })
 
       const picks = selectWeeklyPicks({

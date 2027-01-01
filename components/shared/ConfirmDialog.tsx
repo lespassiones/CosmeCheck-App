@@ -1,8 +1,8 @@
 /**
- * ConfirmDialog : modal de confirmation universelle (actions destructives,
- * déconnexion, etc.). Backdrop pressable + carte blanche (WhiteCard, arrondi
- * `radius.pill`, ombre douce) avec deux boutons pilule : « Annuler » en contour,
- * action en encre foncée (neutre) ou en rouge (`destructive`).
+ * ConfirmDialog : la seule fenêtre de confirmation de l'appli (effacer, se
+ * déconnecter…). Une carte blanche, deux boutons arrondis : « Annuler » en contour,
+ * l'action en encre ou en rouge (`destructive`). Jamais l'alerte du téléphone, dont
+ * les boutons verts et carrés n'ont rien à voir avec l'appli.
  *
  * Props : { visible, title, message?, confirmLabel?, cancelLabel?,
  *           destructive?, centered?, loading?, loadingLabel?, onConfirm, onCancel }
@@ -29,7 +29,7 @@ interface Props {
   confirmLabel?: string
   cancelLabel?: string
   destructive?: boolean
-  /** Titre et message centrés, titre en gras, « Annuler » en encre foncée. */
+  /** Titre et message centrés, titre en gras. */
   centered?: boolean
   /** Action en cours : roue dans le bouton d'action, fenêtre verrouillée. */
   loading?: boolean
@@ -90,9 +90,7 @@ export const ConfirmDialog: FC<Props> = ({
                 accessibilityRole="button"
                 accessibilityState={{ disabled: loading }}
               >
-                <Text style={[styles.cancelText, centered && styles.cancelTextStrong]}>
-                  {cancelLabel}
-                </Text>
+                <Text style={styles.cancelText}>{cancelLabel}</Text>
               </Pressable>
               <Pressable
                 style={({ pressed }) => [
@@ -131,7 +129,7 @@ export const ConfirmDialog: FC<Props> = ({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.4)',
+    backgroundColor: colors.scrim,
     alignItems: 'center',
     justifyContent: 'center',
     padding: spacing['2xl'],
@@ -172,17 +170,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   cancelBtn: {
-    borderWidth: 1.5,
-    borderColor: colors.border,
+    borderWidth: 1,
+    borderColor: colors.gray200,
     backgroundColor: colors.surface,
   },
   cancelText: {
     ...typography.button,
-    color: colors.inkMuted,
-    textAlign: 'center',
-  },
-  cancelTextStrong: {
     color: colors.ink,
+    textAlign: 'center',
   },
   confirmBtn: {
     backgroundColor: colors.ink,

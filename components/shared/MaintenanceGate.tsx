@@ -13,6 +13,7 @@
 import type { FC } from 'react'
 import { Modal, StyleSheet, Text, View } from 'react-native'
 
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { colors } from '@/constants/colors'
 import { radius, spacing } from '@/constants/spacing'
 import { fontFamilies, typography } from '@/constants/typography'
@@ -34,6 +35,7 @@ export const MaintenanceGate: FC = () => {
   return (
     <Modal visible transparent={false} animationType="fade" statusBarTranslucent>
       <View style={styles.screen}>
+        <PaperGrain />
         <View style={styles.card}>
           <Text style={styles.emoji}>🛠️</Text>
           <Text style={styles.title}>Maintenance en cours</Text>

@@ -1,13 +1,13 @@
 /**
- * IngredientTable : filtres par couleur + tableau numéroté des ingrédients,
+ * IngredientTable : filtres par couleur + liste numérotée des ingrédients,
  * contenu de la page « Liste des ingrédients » (/analyse/ingredients/[id]).
  *
- * Filtres : pilules blanches bordées avec un point de couleur (fond jamais
- * teinté), pilule active pleine foncée, pilule vide grisée et non cliquable.
- * Tableau : lignes `ProductRow` dans un cadre blanc arrondi, décollé des bords.
+ * Filtres : pilules blanches avec le trait de leur couleur, sur une seule rangée qui
+ * glisse ; pilule active pleine foncée. Une couleur absente n'a pas de filtre. La liste est
+ * la bande du produit posée debout (`ProductRow`).
  *
- * `focusPosition` (tap sur une case du spectre) : la liste s'ouvre déjà
- * positionnée sur cet ingrédient.
+ * `focusPosition` (un trait touché sur la bande) : la liste s'ouvre déjà positionnée sur
+ * cet ingrédient, mis en avant.
  */
 
 import { useCallback, useMemo, useRef, useState, type FC } from 'react'
@@ -15,32 +15,19 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 
 import { colors } from '@/constants/colors'
-import { fontFamilies } from '@/constants/typography'
 import { radius, spacing } from '@/constants/spacing'
-import {
-  normalizeColor,
-  type AnalyseItem,
-  type AnalyseResponse,
-  type ColorRating,
-} from '@/lib/analysis/types'
+import { typography } from '@/constants/typography'
+import { SHADE_NAMES, SHADES, traitColor, type Shade } from '@/lib/analysis/colorWords'
+import { colorCounts, colorOf, isTrace } from '@/lib/analysis/composition'
+import type { AnalyseItem } from '@/lib/analysis/types'
+import { COMPOSITION } from '@/lib/offer/words'
 
 import { ProductRow } from './ProductRow'
 
-type TabKey = 'all' | ColorRating | 'unknown'
-
-// Mêmes mots que la légende des couleurs (ScoreExplainerSheet).
-const TAB_LABELS: Record<TabKey, string> = {
-  all: 'Tous',
-  vert: 'Rien à signaler',
-  jaune: 'À surveiller',
-  orange: 'Synthèse',
-  rouge: 'Controversé',
-  unknown: 'Non reconnus',
-}
+type TabKey = 'all' | Shade
 
 interface Props {
   items: AnalyseItem[]
-  counts: AnalyseResponse['counts']
   /** Positions des ingrédients qui touchent une restriction de l'utilisateur. */
   restrictedPositions: Set<number>
   onIngredientPress: (slug: string) => void
@@ -48,14 +35,8 @@ interface Props {
   bottomInset?: number
 }
 
-/** Couleur d'un ingrédient : colorRating prioritaire, sinon dbColorRating (comme ProductRow). */
-function resolvedColor(i: AnalyseItem): ColorRating | null {
-  return normalizeColor((i.colorRating ?? i.dbColorRating) as string | null)
-}
-
 export const IngredientTable: FC<Props> = ({
   items,
-  counts,
   restrictedPositions,
   onIngredientPress,
   focusPosition = null,
@@ -63,27 +44,15 @@ export const IngredientTable: FC<Props> = ({
 }) => {
   const [filter, setFilter] = useState<TabKey>('all')
 
-  // Compteurs dérivés des items (même source que la couleur affichée).
-  const itemCounts = useMemo(() => {
-    const c = { vert: 0, jaune: 0, orange: 0, rouge: 0, unknown: 0 }
-    for (const item of items) {
-      const rc = resolvedColor(item)
-      if (!rc) c.unknown++
-      else c[rc]++
-    }
-    return c
-  }, [items])
+  const counts = useMemo(() => colorCounts(items), [items])
+  const filteredItems = useMemo(
+    () => (filter === 'all' ? items : items.filter((i) => (colorOf(i) ?? 'unknown') === filter)),
+    [items, filter],
+  )
+  const tabs: TabKey[] = ['all', ...SHADES.filter((shade) => counts[shade] > 0)]
+  const firstTrace = filteredItems.find(isTrace)
 
-  const filteredItems = useMemo(() => {
-    if (filter === 'all') return items
-    if (filter === 'unknown') return items.filter((i) => resolvedColor(i) == null)
-    return items.filter((i) => resolvedColor(i) === filter)
-  }, [items, filter])
-
-  const tabs: TabKey[] = ['all', 'vert', 'jaune', 'orange', 'rouge']
-  if (itemCounts.unknown > 0) tabs.push('unknown')
-
-  // ── Ouverture positionnée sur un ingrédient (spectre) ─────────────────────
+  // ── Ouverture positionnée sur un ingrédient (un trait de la bande) ─────────
   const scrollRef = useRef<ScrollView>(null)
   const tableY = useRef(0)
   const focusDone = useRef(focusPosition == null)
@@ -97,56 +66,51 @@ export const IngredientTable: FC<Props> = ({
 
   return (
     <View style={styles.root}>
-      <View style={styles.tabsWrap}>
-        <View style={styles.tabs}>
-          {tabs.map((t) => (
-            <FilterChip
-              key={t}
-              label={TAB_LABELS[t]}
-              count={tabCount(counts, t, itemCounts)}
-              active={t === filter}
-              tone={t}
-              onPress={() => setFilter(t)}
-            />
-          ))}
-        </View>
-      </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabsRow} contentContainerStyle={styles.tabs}>
+        {tabs.map((t) => (
+          <FilterChip
+            key={t}
+            label={t === 'all' ? 'Tous' : SHADE_NAMES[t]}
+            count={t === 'all' ? items.length : counts[t]}
+            active={t === filter}
+            trait={t === 'all' ? null : traitColor(t)}
+            onPress={() => setFilter(t)}
+          />
+        ))}
+      </ScrollView>
 
       <ScrollView
         ref={scrollRef}
         style={styles.scroll}
-        contentContainerStyle={[styles.content, { paddingBottom: bottomInset + spacing.xl }]}
+        contentContainerStyle={{ paddingBottom: bottomInset + spacing.xl }}
         showsVerticalScrollIndicator={false}
       >
-        {filteredItems.length === 0 ? (
-          <Text style={styles.emptyList}>Aucun ingrédient ne correspond à ce filtre.</Text>
-        ) : (
-          // Tableau : lignes numérotées dans un cadre blanc, séparées par un filet.
-          <View
-            style={styles.table}
-            onLayout={(e) => {
-              tableY.current = e.nativeEvent.layout.y
-            }}
-          >
-            {filteredItems.map((item, index) => (
-              <View
-                key={`${item.position}-${item.input}`}
-                onLayout={
-                  item.position === focusPosition
-                    ? (e) => onFocusRowLayout(e.nativeEvent.layout.y)
-                    : undefined
-                }
-              >
-                <ProductRow
-                  item={item}
-                  first={index === 0}
-                  onPress={onIngredientPress}
-                  isRestricted={restrictedPositions.has(item.position)}
-                />
-              </View>
-            ))}
-          </View>
-        )}
+        <View
+          style={styles.table}
+          onLayout={(e) => {
+            tableY.current = e.nativeEvent.layout.y
+          }}
+        >
+          {filteredItems.map((item, index) => (
+            <View
+              key={`${item.position}-${item.input}`}
+              onLayout={
+                item.position === focusPosition
+                  ? (e) => onFocusRowLayout(e.nativeEvent.layout.y)
+                  : undefined
+              }
+            >
+              {item === firstTrace ? <Text style={styles.fromHere}>{COMPOSITION.fromHere}</Text> : null}
+              <ProductRow
+                item={item}
+                first={index === 0 || item === firstTrace}
+                onPress={onIngredientPress}
+                isRestricted={restrictedPositions.has(item.position)}
+                isHighlighted={item.position === focusPosition}
+              />
+            </View>
+          ))}
+        </View>
       </ScrollView>
     </View>
   )
@@ -154,122 +118,62 @@ export const IngredientTable: FC<Props> = ({
 
 // ── Filtre ───────────────────────────────────────────────────────────────────
 
-function FilterChip({
-  label,
-  count,
-  active,
-  tone,
-  onPress,
-}: {
+const FilterChip: FC<{
   label: string
   count: number
   active: boolean
-  tone: TabKey
+  trait: string | null
   onPress: () => void
-}) {
-  // Pilule blanche bordée + simple point de couleur (fond jamais teinté) ;
-  // filtre actif = pilule pleine foncée ; filtre vide = grisé, non cliquable.
-  const dot = tone === 'all' ? null : tone === 'unknown' ? colors.inkLight : colors.rating[tone].DEFAULT
-  const empty = count === 0 && !active
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${label}, ${count}`}
-      accessibilityState={{ selected: active, disabled: empty }}
-      onPress={onPress}
-      haptic="selection"
-      disabled={empty}
-      style={({ pressed }) => [
-        styles.chip,
-        active && styles.chipActive,
-        empty && styles.chipEmpty,
-        pressed && styles.chipPressed,
-      ]}
-    >
-      {dot ? <View style={[styles.chipDot, { backgroundColor: dot }]} /> : null}
-      <Text style={[styles.chipLabel, active && styles.chipLabelActive]}>
-        {label} {count}
-      </Text>
-    </Pressable>
-  )
-}
-
-function tabCount(
-  counts: AnalyseResponse['counts'],
-  t: TabKey,
-  derived: { vert: number; jaune: number; orange: number; rouge: number; unknown: number },
-): number {
-  switch (t) {
-    case 'all':     return counts.total
-    // Couleurs et "non reconnu" : source dérivée (cohérente avec resolvedColor)
-    case 'vert':    return derived.vert
-    case 'jaune':   return derived.jaune
-    case 'orange':  return derived.orange
-    case 'rouge':   return derived.rouge
-    case 'unknown': return derived.unknown
-  }
-}
+}> = ({ label, count, active, trait, onPress }) => (
+  <Pressable
+    accessibilityRole="button"
+    accessibilityLabel={`${label}, ${count}`}
+    accessibilityState={{ selected: active }}
+    onPress={onPress}
+    haptic="selection"
+    style={[styles.chip, active && styles.chipActive]}
+  >
+    {trait ? <View style={[styles.trait, { backgroundColor: trait }]} /> : null}
+    <Text style={[styles.chipLabel, active && styles.chipLabelActive]}>{`${label} ${count}`}</Text>
+  </Pressable>
+)
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  tabsWrap: { paddingHorizontal: spacing.base, paddingTop: spacing.sm, paddingBottom: spacing.base },
-  tabs: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-  },
+  tabsRow: { flexGrow: 0, marginBottom: spacing.md },
+  tabs: { gap: spacing.sm, paddingHorizontal: spacing.base },
   chip: {
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
+    gap: 7,
     backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.gray200,
     borderRadius: radius.full,
     paddingHorizontal: 14,
-    paddingVertical: 8,
   },
-  chipActive: {
-    backgroundColor: colors.ink,
-    borderColor: colors.ink,
-  },
-  chipEmpty: {
-    opacity: 0.45,
-  },
-  chipPressed: {
-    opacity: 0.7,
-  },
-  chipDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-  },
-  chipLabel: {
-    fontFamily: fontFamilies.medium,
-    fontSize: 14,
-    color: colors.ink,
-  },
-  chipLabelActive: {
-    fontFamily: fontFamilies.semiBold,
-    color: colors.surface,
-  },
+  chipActive: { backgroundColor: colors.ink, borderColor: colors.ink },
+  trait: { width: 5, height: 16, borderRadius: 1 },
+  chipLabel: { ...typography.smallMedium, color: colors.ink },
+  chipLabelActive: { ...typography.smallSemiBold, color: colors.surface },
   scroll: { flex: 1 },
-  content: {},
-  // Tableau encadré, décollé des bords de l'écran.
+  fromHere: {
+    ...typography.xsMedium,
+    color: colors.ink,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    backgroundColor: colors.gray50,
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
+    borderColor: colors.borderMuted,
+  },
   table: {
     backgroundColor: colors.surface,
-    borderRadius: radius.lg,
+    borderRadius: radius.card,
     borderWidth: 1,
     borderColor: colors.border,
     overflow: 'hidden',
     marginHorizontal: spacing.base,
-  },
-  emptyList: {
-    fontFamily: fontFamilies.regular,
-    fontSize: 14,
-    color: colors.inkMuted,
-    textAlign: 'center',
-    paddingVertical: 40,
-    paddingHorizontal: spacing.base,
   },
 })

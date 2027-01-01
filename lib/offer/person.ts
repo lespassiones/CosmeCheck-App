@@ -13,11 +13,12 @@ import { SKIN_TYPE_SHORT } from '@/lib/onboarding/content'
 import { concernsBeside, myConcerns } from '@/lib/onboarding/promiseVerdict'
 import { painFixes, storyLine, type SinceKey, type TriedKey } from '@/lib/onboarding/qualify'
 import { canonicalCode } from '@/lib/history/codes'
-import { buildBilan, type Bilan, type CheckedProduct } from '@/lib/offer/bilan'
+import { buildBilan, oncePerProduct, type Bilan, type CheckedProduct } from '@/lib/offer/bilan'
 import { GOOD_FOR_YOU } from '@/lib/offer/goodForYou'
+import { readReplaced } from '@/lib/offer/replaced'
 import { STOPPED_SAID } from '@/lib/offer/words'
 import { isProfileStarted, readSkinProfile, type SkinProfile } from '@/lib/skin/profile'
-import { readRestrictions } from '@/lib/supabase/types'
+import { avoidsSomething, readAvoided } from '@/lib/analysis/refusedWords'
 import { capital } from '@/lib/utils/capital'
 
 /** Le remplaçant trouvé pendant le parcours, et combien il y en avait. */
@@ -43,6 +44,8 @@ export interface OfferPerson {
   /** Depuis quand, et ce qu'elle a essayé. `strong` : la fin, mise en avant. */
   story: { text: string; strong: string } | null
   bilan: Bilan
+  /** Tous ses produits vérifiés, ceux qu'elle a remplacés compris : pour montrer un score. */
+  scored: CheckedProduct[]
   /** Le produit du parcours et son remplaçant, `null` si rien n'a été trouvé. */
   first: CheckedProduct | null
   better: BetterFound | null
@@ -77,6 +80,7 @@ function readStory(onboarding: Json, concerns: string | null): OfferPerson['stor
     mine: concerns,
     since: onboarding.since as SinceKey | null | undefined,
     tried: Array.isArray(onboarding.tried) ? (onboarding.tried as TriedKey[]) : [],
+    other: str(onboarding.otherTried) !== null,
   })
   if (!text) return null
   return { text, strong: text.slice(text.lastIndexOf('. ', text.length - 2) + 2) }
@@ -108,8 +112,7 @@ function readBetter(onboarding: Json): BetterFound | null {
 export function knowsHer(preferences: unknown): boolean {
   const prefs = obj(preferences)
   if (obj(prefs.data_consent).granted !== true) return false
-  const avoided = readRestrictions(prefs)
-  return isProfileStarted(readSkinProfile(prefs)) || avoided.families.length + avoided.ingredients.length > 0
+  return isProfileStarted(readSkinProfile(prefs)) || avoidsSomething(readAvoided(prefs))
 }
 
 export function readOfferPerson(
@@ -120,13 +123,14 @@ export function readOfferPerson(
   const onboarding = obj(prefs.onboarding)
   const personal = knowsHer(prefs)
   const skin = personal ? readSkinProfile(prefs) : {}
-  const restrictions = readRestrictions(prefs)
   const part = obj(onboarding.scannedProduct).part
   const checked = p.checked ?? []
   const scanned = readFirst(onboarding)
   // Vérifié depuis dans l'appli : c'est ce score-là, celui de sa fiche.
   const first = scanned && (checked.find((c) => c.key === scanned.key) ?? scanned)
   const found = first && first.score < GOOD_FOR_YOU ? readBetter(onboarding) : null
+  // Le produit du parcours compte tant que l'appli ne l'a pas vérifié elle-même.
+  const scored = oncePerProduct(first ? [...checked, first] : checked)
   const wasted = num(onboarding.wastedEuros)
   // Un souci de peau n'a rien à faire à côté d'un shampooing.
   const concerns = part === 'cheveux' ? [] : (skin.concerns ?? [])
@@ -140,11 +144,11 @@ export function readOfferPerson(
     personal,
     mine,
     concerns: concernsBeside(mine, concerns),
-    avoids: personal && restrictions.families.length + restrictions.ingredients.length > 0,
+    avoids: personal && avoidsSomething(readAvoided(prefs)),
     goals: skin.goals?.length ?? 0,
     story: personal ? readStory(onboarding, myConcerns(concerns)) : null,
-    // Le produit du parcours compte tant que l'appli ne l'a pas vérifié elle-même.
-    bilan: buildBilan(first ? [...checked, first] : checked, num(onboarding.productsPerDay)),
+    bilan: buildBilan(scored, num(onboarding.productsPerDay), readReplaced(prefs)),
+    scored,
     first,
     better: found && first && found.score > first.score ? found : null,
     fixes: painFixes(onboarding.pains, personal),

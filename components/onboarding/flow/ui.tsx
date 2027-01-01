@@ -40,7 +40,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
   type LayoutChangeEvent,
   type StyleProp,
@@ -62,8 +61,10 @@ import Animated, {
 
 import { colors } from '@/constants/colors'
 import { fontFamilies } from '@/constants/typography'
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { AnimatedGaugeFill, PressableScale } from '@/components/design/motion'
 import { haptic } from '@/lib/haptics'
+import { FieldFocus } from '@/components/shared/KeyboardScroll'
 import { keyboardPadding, useKeyboardAwareScroll } from '@/hooks/useKeyboardHeight'
 import { EASE_OUT, RM, fade, fadeSide, fadeUp, softScaleIn } from '@/components/onboarding/flow/motion'
 
@@ -579,16 +580,6 @@ function blockEntrance(type: unknown, delay: number) {
 // ── Mise en page d'une étape ─────────────────────────────────────────────
 
 /**
- * Focus d'un champ placé bas dans l'écran (voir `prepareFocus` dans
- * hooks/useKeyboardHeight.ts) : jamais `autoFocus` sur un champ « Autre ».
- */
-const FieldFocus = createContext<{ prepareFocus: (input: TextInput | null) => void; prepareTouch: () => void }>({
-  prepareFocus: (input) => input?.focus(),
-  prepareTouch: () => {},
-})
-export const useFieldFocus = () => useContext(FieldFocus)
-
-/**
  * Corps + barre d'actions fixe en bas.
  *
  *   - Les blocs entrent un par un (`animate`, actif par défaut).
@@ -767,6 +758,7 @@ export const StepLayout: FC<{
               }
               style={[styles.footer, { paddingBottom: keyboardOpen ? 12 : Math.max(insets.bottom, 12) + 4 }]}
             >
+              <PaperGrain bar />
               <View style={[styles.column, styles.footerColumn]}>{footer}</View>
             </Animated.View>
           ) : null}
@@ -865,11 +857,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     paddingHorizontal: 15,
-    shadowColor: '#0F172A',
-    shadowOpacity: 0.05,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 2,
   },
   bubbleHighlight: { borderColor: colors.rose, borderWidth: 1.5 },
   bubbleText: {
@@ -879,23 +866,21 @@ const styles = StyleSheet.create({
   accent: { color: colors.rose, fontFamily: fontFamilies.bold },
 
   btnRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
+  // Une hauteur minimale et un texte qui se replie au centre : à 320 de large ou avec de
+  // gros caractères, « Vérifier pour mes cheveux » prend deux lignes sans sortir du bouton.
   primary: {
-    height: 56,
+    minHeight: 56,
+    paddingVertical: 6,
     borderRadius: 999,
     backgroundColor: colors.rose,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 20,
-    shadowColor: colors.rose,
-    shadowOpacity: 0.25,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 3,
   },
-  primaryGreen: { backgroundColor: colors.successDeep, shadowColor: colors.successDeep },
-  primaryCompact: { height: 50 },
+  primaryGreen: { backgroundColor: colors.verify },
+  primaryCompact: { minHeight: 48 },
   primaryOff: { backgroundColor: colors.border, shadowOpacity: 0, elevation: 0 },
-  primaryText: { fontFamily: fontFamilies.semiBold, fontSize: 17, color: colors.surface },
+  primaryText: { flexShrink: 1, fontFamily: fontFamilies.semiBold, fontSize: 17, color: colors.surface, textAlign: 'center' },
   primaryTextOff: { color: colors.inkLight },
   secondary: {
     height: 56,

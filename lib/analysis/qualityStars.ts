@@ -34,11 +34,11 @@ export const STAR_PALETTE_BY_TONE: Record<VerdictTone, StarPalette> = {
   warning: { face: '#F97316', dark: '#C2410C', light: '#FDBA74' }, // orange 500/700/300
   danger: { face: '#DC2626', dark: '#991B1B', light: '#F87171' }, // le rouge d'une note, jamais le rose des boutons
   'high-risk': { face: '#DC2626', dark: '#991B1B', light: '#F87171' },
-  unknown: { face: '#E5E7EB', dark: '#C7CBD1', light: '#F5F6F8' },
+  unknown: { face: '#E3D6CD', dark: '#CBBBB0', light: '#F5EEE8' },
 }
 
 export const STAR_EMPTY_PALETTE: StarPalette = {
-  face: '#E5E7EB',
-  dark: '#C7CBD1',
-  light: '#F5F6F8',
-} // gray
+  face: '#E3D6CD',
+  dark: '#CBBBB0',
+  light: '#F5EEE8',
+} // une étoile vide : la couleur du papier, un ton plus soutenue

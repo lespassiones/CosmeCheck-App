@@ -121,6 +121,20 @@ const NAME_HINTS: { key: PromiseKey; re: RegExp }[] = [
   { key: 'doux', re: /\bdou(x|ce)\b|douceur|gentle/ },
 ]
 
+/** Ce qu'on écrit soi-même, et qu'un nom de produit ne dit pas. */
+const SAID_HINTS: typeof NAME_HINTS = [
+  { key: 'imperfections', re: /bouton|points? noirs?|comedon/ },
+  { key: 'age', re: /\brid(e|ule)s?\b/ },
+  { key: 'eclat', re: /\btaches?\b|teint terne/ },
+]
+
+/** « Autre » : la promesse écrite avec ses mots, ramenée à une promesse connue. `autre` : aucune. */
+export function writtenPromise(text: string, family: Exclude<Family, 'autre'>): PromiseKey {
+  const n = fold(text)
+  const said = SAID_HINTS.find((h) => h.re.test(n) && PROMISE_OPTIONS[family].some((o) => o.key === h.key))?.key
+  return said ?? guessPromise(text, family) ?? 'autre'
+}
+
 /** Réponse cochée d'avance d'après le nom du produit, ou `null`. */
 export function guessPromise(name: string, family: Exclude<Family, 'autre'>): PromiseKey | null {
   const n = fold(name)

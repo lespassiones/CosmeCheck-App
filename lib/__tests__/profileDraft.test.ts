@@ -1,6 +1,7 @@
 /** Le calcul du parcours, refait pour un compte : mêmes réponses, même produit, même score. */
 import type { AnalyseItem } from '@/lib/analysis/types'
-import { avoidedNames, draftFromProfile, pointsToWatch, readFromItems, skinRead } from '@/lib/offer/profileDraft'
+import { avoidedNames, draftFromProfile, pointsToWatch, skinRead } from '@/lib/offer/profileDraft'
+import { readFromItems } from '@/lib/onboarding/productLookup'
 import { buildOnboardingPreferences } from '@/lib/onboarding/buildPreferences'
 import { compatFor, searchFloor } from '@/lib/onboarding/alternative'
 import { emptyDraft, type OnboardingDraft, type ScannedProduct } from '@/lib/onboarding/draft'
@@ -88,7 +89,9 @@ describe('ce qu on dit d elle au-dessus des alternatives', () => {
   it('un shampooing ne se vérifie pas pour sa peau, un gel douche pour celle du corps', () => {
     const d = asked({ skinTest: 'mixte', skinSensitive: true, bodySkin: 'tres_seche' })
     expect(skinRead(d, { name: 'Shampooing doux', category: 'coiffure/shampooing/shampooing-classique' })).toBeNull()
-    expect(skinRead(d, DOUCHE)).toBe('ta peau sèche')
+    // « ta peau sèche » ne dirait pas laquelle : son visage est mixte.
+    expect(skinRead(d, DOUCHE)).toBe('la peau sèche de ton corps')
+    expect(skinRead(asked({ skinTest: 'seche', bodySkin: 'seche' }), DOUCHE)).toBe('ta peau sèche')
   })
   it('ce qu elle évite : deux noms au plus, sinon « ce que tu évites »', () => {
     expect(avoidedNames(asked({}))).toBeNull()

@@ -5,16 +5,18 @@
  * parcours. Avant : deux cartes, une marque en doré (l'or est réservé à Premium) et deux
  * boutons verts qui passaient devant la vraie question, « est-ce qu'il te va ? ».
  *
- * La photo s'agrandit d'un toucher ; sans photo, sa place sert à en ajouter une.
+ * La photo s'agrandit d'un toucher ; sans photo, sa place sert à en ajouter une. Dessous,
+ * sa bande : le dos du flacon, qui ouvre la liste de ses ingrédients.
  *
  * `tight` : le produit ne va pas, ou il a 3 étoiles ou moins. Ses étoiles passent à côté de
  * la photo, pour que les alternatives soient visibles sans défiler.
  */
 import { useRef, useState, type FC } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
-import { Image } from 'expo-image'
 import { Ionicons } from '@expo/vector-icons'
 
+import { Band } from '@/components/design/Band'
+import { FilledPhoto } from '@/components/design/FilledPhoto'
 import { QuietButton } from '@/components/design/QuietButton'
 import { WhiteCard } from '@/components/design/WhiteCard'
 import { QualityStars } from '@/components/onboarding/flow/product'
@@ -23,8 +25,10 @@ import { ImageViewerModal, type ViewerRect } from '@/components/shared/ImageView
 import { colors } from '@/constants/colors'
 import { spacing } from '@/constants/spacing'
 import { fontFamilies } from '@/constants/typography'
+import type { BandTone } from '@/lib/analysis/band'
 import { scoreLabelFromScore } from '@/lib/analysis/scoreCap'
 import { verdictToneFromScore } from '@/lib/essentiel/engine'
+import { COMPOSITION } from '@/lib/offer/words'
 
 const PHOTO = 98
 const PHOTO_TIGHT = 84
@@ -40,12 +44,16 @@ export const ProductTopCard: FC<{
   imageUrl: string | null
   /** Note sur 20 affichée, déjà plafonnée. `null` : produit sans note. */
   score: number | null
+  /** Un trait par ingrédient. `null` : pas de liste lue, pas de bande. */
+  band: BandTone[] | null
   inRoutine: boolean
   routineBusy: boolean
   onAddPhoto: () => void
   onPromise: () => void
+  /** L'ajoute, ou ouvre ses réglages s'il y est déjà. */
   onRoutine: () => void
-}> = ({ tight = false, title, brand, category, imageUrl, score, inRoutine, routineBusy, onAddPhoto, onPromise, onRoutine }) => {
+  onIngredients: () => void
+}> = ({ tight = false, title, brand, category, imageUrl, score, band, inRoutine, routineBusy, onAddPhoto, onPromise, onRoutine, onIngredients }) => {
   const slot = useRef<View>(null)
   const [viewerOpen, setViewerOpen] = useState(false)
   const [origin, setOrigin] = useState<ViewerRect | null>(null)
@@ -74,15 +82,7 @@ export const ProductTopCard: FC<{
               accessibilityRole="imagebutton"
               accessibilityLabel="Agrandir la photo du produit"
             >
-              <Image
-                source={{ uri: imageUrl }}
-                style={styles.image}
-                contentFit="contain"
-                cachePolicy="memory-disk"
-                transition={150}
-                onLoad={(e) => setImageSize({ width: e.source.width, height: e.source.height })}
-                accessibilityIgnoresInvertColors
-              />
+              <FilledPhoto uri={imageUrl} onSize={setImageSize} />
             </Pressable>
           ) : (
             <Pressable
@@ -111,23 +111,38 @@ export const ProductTopCard: FC<{
         </View>
       ) : null}
 
+      {band ? (
+        <Pressable
+          onPress={onIngredients}
+          hitSlop={{ top: 6, bottom: 6 }}
+          pressScale={false}
+          style={[styles.back, tight && styles.backTight]}
+          accessibilityRole="button"
+          accessibilityLabel={`Voir ses ${COMPOSITION.count(band.length)}`}
+        >
+          <Band band={band} height={tight ? 12 : 14} draw={tight ? undefined : 200} silent style={styles.fill} />
+          <Text style={styles.count}>{COMPOSITION.count(band.length)}</Text>
+          <Ionicons name="chevron-forward" size={15} color={colors.inkMuted} />
+        </Pressable>
+      ) : null}
+
       <View style={[styles.actions, tight && styles.actionsTight]}>
         <QuietButton
           label="Sa promesse"
           accessibilityLabel="Vérifier sa promesse"
           icon="megaphone-outline"
           onPress={onPromise}
-          style={styles.action}
+          style={[styles.action, tight && styles.actionTight]}
         />
         <QuietButton
           // Le même mot dans les deux cas : la coche dit le reste, et il tient en entier.
           label="Ma routine"
-          accessibilityLabel={inRoutine ? 'Dans ma routine' : 'Ajouter à ma routine'}
+          accessibilityLabel={inRoutine ? 'Dans ma routine. Régler ou retirer' : 'Ajouter à ma routine'}
           icon={inRoutine ? 'checkmark' : 'add'}
           iconColor={inRoutine ? colors.rating.vert.DEFAULT : colors.ink}
-          disabled={inRoutine || routineBusy}
+          disabled={routineBusy}
           onPress={onRoutine}
-          style={styles.action}
+          style={[styles.action, tight && styles.actionTight]}
         />
       </View>
 
@@ -158,14 +173,18 @@ const styles = StyleSheet.create({
   photoTight: { width: PHOTO_TIGHT, height: PHOTO_TIGHT },
   photoPress: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 4 },
   hidden: { opacity: 0 },
-  image: { width: '90%', height: '90%' },
   addPhoto: { fontFamily: fontFamilies.medium, fontSize: 12, lineHeight: 15, color: colors.inkMuted, textAlign: 'center' },
   texts: { flex: 1, minWidth: 0, gap: 3 },
   small: { fontFamily: fontFamilies.medium, fontSize: 13.5, lineHeight: 18, color: colors.inkMuted },
   title: { fontFamily: fontFamilies.bold, fontSize: 18, lineHeight: 23, letterSpacing: -0.3, color: colors.ink },
   quality: { marginTop: 14, gap: 6 },
   starsTight: { marginTop: 2 },
-  actions: { flexDirection: 'row', gap: 10, marginTop: 14 },
-  actionsTight: { marginTop: spacing.md },
+  back: { minHeight: 32, flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: spacing.md },
+  backTight: { minHeight: 26, marginTop: 10 },
+  fill: { flex: 1, minWidth: 0 },
+  count: { fontFamily: fontFamilies.medium, fontSize: 13.5, lineHeight: 18, color: colors.ink, marginLeft: 6 },
+  actions: { flexDirection: 'row', gap: 10, marginTop: spacing.md },
+  actionsTight: { marginTop: spacing.sm },
   action: { flex: 1 },
+  actionTight: { height: 44 },
 })

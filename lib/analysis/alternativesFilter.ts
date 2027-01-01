@@ -9,13 +9,15 @@
  * Trois sources d'exclusion, fusionnées en un `ExclusionSet` :
  *   1. `restrictions.ingredients[].name` — ingrédients explicitement bannis (match EXACT par token INCI).
  *   2. familles → noms INCI membres (via RPC `cosme_check_get_family_ingredient_names`, match EXACT).
- *   3. `skin.allergiesFreeform` — texte libre de l'utilisateur (match SOUS-CHAÎNE).
+ *   3. le texte libre de l'utilisateur, avec ses refus écrits dans un « Autre » (`avoidText`,
+ *      match SOUS-CHAÎNE, et les noms INCI de ses mots : `refusedNames`).
  *
  * Le matching token-exact (1 & 2) évite les faux positifs d'un simple substring
  * (ex. "peg" qui matcherait trop large) ; le freeform reste en substring car
  * l'utilisateur tape des termes approximatifs.
  */
 
+import { refusedNames } from '@/lib/analysis/refusedWords'
 import type { UserRestrictions } from '@/lib/supabase/types'
 
 /** Produit alternatif tel que renvoyé par la RPC (forme catalogue). */
@@ -32,6 +34,8 @@ export interface AlternativeProduct {
   /** Nb d'ingrédients orange/rouge (pour le plancher de sécurité couleur). */
   countOrange: number
   countRouge: number
+  /** Son rayon au catalogue, quand on le connaît. */
+  category?: string | null
 }
 
 /** Ensemble normalisé des éléments à exclure. */
@@ -81,6 +85,10 @@ export function buildExclusionSet(input: {
       // ≥ 3 caractères : évite que "ph", "fa"… bannissent tout.
       if (n.length >= 3) substrings.push(n)
     }
+    // « coco » s'écrit « Cocos Nucifera » dans une liste : lib/analysis/refusedWords.ts.
+    const named = refusedNames(input.allergiesFreeform)
+    for (const n of named.has) if (!substrings.includes(n)) substrings.push(n)
+    for (const n of named.exact) exactNames.add(n)
   }
 
   return { exactNames, substrings }

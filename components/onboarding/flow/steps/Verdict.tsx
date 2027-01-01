@@ -29,6 +29,8 @@ import { phCapture } from '@/lib/analytics/posthog'
 import { haptic } from '@/lib/haptics'
 import type { ScannedProduct } from '@/lib/onboarding/draft'
 import type { ReadIngredient } from '@/lib/onboarding/productLookup'
+import { otherText } from '@/lib/onboarding/other'
+import { PROMISE_UNREAD } from '@/lib/onboarding/promiseVerdict'
 import { AMOUNT, BANNED_ADVICE, BANNED_TITLE, HOW_LINK, type Gem, type PromiseAnswer } from '@/lib/onboarding/promise'
 import { readProduct, type ProductReading } from '@/lib/onboarding/promiseVerdict'
 import { buildQuickVerdict, type QuickVerdict } from '@/lib/onboarding/verdict'
@@ -172,8 +174,10 @@ const Reading: FC<{
   reading: ProductReading
   quality: QuickVerdict
   list: readonly ReadIngredient[]
+  /** La promesse écrite avec ses mots, quand la liste ne permet pas d'y répondre. */
+  unread?: string
   next: () => void
-}> = ({ product, reading, quality, list, next }) => {
+}> = ({ product, reading, quality, list, unread, next }) => {
   const [how, setHow] = useState(false)
   const { says, answer, gem } = reading
   const leaflet = says !== null && answer !== null
@@ -204,6 +208,11 @@ const Reading: FC<{
           <Title size={24} align="left">
             Voilà ce qu'il y a dedans.
           </Title>
+          {unread ? (
+            <Body align="left" style={styles.unread}>
+              {PROMISE_UNREAD(unread)}
+            </Body>
+          ) : null}
         </Animated.View>
       )}
       <Gap h={16} />
@@ -296,7 +305,7 @@ export const VerdictStep: FC<StepProps & { onOther: () => void }> = ({ draft, ne
 
   const { reading, quality } = found
   if (reading.banned && reading.gem) return <Banned product={p} gem={reading.gem} onOther={onOther} />
-  return <Reading product={p} reading={reading} quality={quality} list={read.list} next={next} />
+  return <Reading product={p} reading={reading} quality={quality} list={read.list} unread={draft.promise === 'autre' ? otherText(draft.promiseOther) : undefined} next={next} />
 }
 
 const styles = StyleSheet.create({
@@ -323,6 +332,7 @@ const styles = StyleSheet.create({
   side: { fontFamily: fontFamilies.bold, letterSpacing: 2, color: colors.inkMuted },
   sideBack: { color: colors.rose, marginBottom: 4 },
   says: { fontFamily: fontFamilies.semiBold, color: colors.ink },
+  unread: { marginTop: 6 },
   answer: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   answerTitle: { flex: 1, fontFamily: fontFamilies.bold, letterSpacing: -0.3, color: colors.ink },
   answerDetail: { fontFamily: fontFamilies.regular, color: colors.inkMuted },

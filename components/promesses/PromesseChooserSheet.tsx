@@ -36,11 +36,11 @@ import { colors } from '@/constants/colors'
 import { radius, spacing } from '@/constants/spacing'
 import { fontFamilies } from '@/constants/typography'
 import { ROUTES } from '@/constants/routes'
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { StaggerItem } from '@/components/design/motion'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 import { db } from '@/lib/supabase/client'
 import { useAuth } from '@/hooks/useAuth'
-import { PROMISE_COST } from '@/lib/offer/words'
 
 interface Props {
   visible: boolean
@@ -154,7 +154,7 @@ export const PromesseChooserSheet: FC<Props> = ({ visible, onClose, returnTo }) 
           router.push({ pathname: ROUTES.TABS.SCAN, params: { mode: key, returnTo } })
           return
         case 'history':
-          router.push({ pathname: ROUTES.TABS.HISTORY, params: { tab: 'analyses', returnTo } })
+          router.push({ pathname: ROUTES.TABS.HISTORY, params: { tab: 'analyses', pick: 'promesse', returnTo } })
           return
         case 'paste':
           router.push(ROUTES.PROMESSES.NOUVELLE as Href)
@@ -188,6 +188,7 @@ export const PromesseChooserSheet: FC<Props> = ({ visible, onClose, returnTo }) 
         <Animated.View
           style={[styles.sheet, { paddingBottom: insets.bottom + spacing.base }, sheetStyle]}
         >
+          <PaperGrain />
           <View style={styles.handle} />
           <Text style={styles.title} accessibilityRole="header">
             Vérifier une promesse
@@ -219,10 +220,6 @@ export const PromesseChooserSheet: FC<Props> = ({ visible, onClose, returnTo }) 
               </StaggerItem>
             ))}
           </View>
-
-          <Text style={styles.footnote}>
-            {PROMISE_COST}
-          </Text>
         </Animated.View>
       </View>
     </Modal>
@@ -231,8 +228,10 @@ export const PromesseChooserSheet: FC<Props> = ({ visible, onClose, returnTo }) 
 
 const styles = StyleSheet.create({
   overlay: { flex: 1, justifyContent: 'flex-end' },
-  backdrop: { backgroundColor: 'rgba(15,23,42,0.45)' },
+  backdrop: { backgroundColor: colors.scrim },
   sheet: {
+    // Le grain s'arrête aux coins arrondis.
+    overflow: 'hidden',
     backgroundColor: colors.bg,
     borderTopLeftRadius: radius.card,
     borderTopRightRadius: radius.card,
@@ -283,12 +282,5 @@ const styles = StyleSheet.create({
     lineHeight: 19,
     color: colors.inkMuted,
     marginTop: 2,
-  },
-  footnote: {
-    fontFamily: fontFamilies.regular,
-    fontSize: 12.5,
-    color: colors.inkMuted,
-    marginTop: spacing.md,
-    paddingHorizontal: spacing.xs,
   },
 })

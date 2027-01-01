@@ -14,7 +14,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { colors } from '@/constants/colors'
 import { fontFamilies } from '@/constants/typography'
 import { PressableScale } from '@/components/design/motion'
-import { ROSE_ON_NIGHT } from '@/components/offer/theme'
+import { NIGHT_LINE, NIGHT_TILE, NIGHT_TILE_ON, PAYWALL_NIGHT, ROSE_ON_NIGHT, SOFT_ON_NIGHT } from '@/components/offer/theme'
 import type { usePaywallCheckout } from '@/hooks/usePaywallCheckout'
 import type { TrialOffer } from '@/lib/paywall/prices'
 
@@ -26,7 +26,7 @@ const nb = (t: string) => t.replace(/ /g, NBSP)
 /** Coche ronde : pleine quand la formule est choisie, grise sinon. */
 const PlanCheck: FC<{ selected: boolean }> = ({ selected }) => (
   <View style={[styles.check, selected && styles.checkOn]}>
-    <Ionicons name="checkmark" size={18} color={selected ? colors.surface : 'rgba(255,255,255,0.45)'} />
+    <Ionicons name="checkmark" size={18} color={selected ? colors.surface : NIGHT_LINE} />
   </View>
 )
 
@@ -86,7 +86,12 @@ const AnnualCard: FC<{
         ) : trial ? (
           saving ? <Text style={styles.sub}>{saving}</Text> : null
         ) : (
-          perDay ? <Text style={styles.sub}>{nb(`soit ${perDay} par jour`)}</Text> : null
+          // Une seule ligne qui rétrécit : en gros caractères, « jour » se coupait en deux.
+          perDay ? (
+            <Text style={styles.sub} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+              {nb(`soit ${perDay} par jour`)}
+            </Text>
+          ) : null
         )}
         {badge && !trial && !compact ? <Text style={styles.compare}>comparé à 12 paiements mensuels</Text> : null}
       </View>
@@ -173,18 +178,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    backgroundColor: 'rgba(255,255,255,0.07)',
+    backgroundColor: NIGHT_TILE,
     borderRadius: 18,
     borderWidth: 1.5,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: NIGHT_TILE,
     paddingHorizontal: 16,
     paddingVertical: 12,
   },
   planCompact: { paddingVertical: 6 },
-  planOn: { borderColor: colors.rose, backgroundColor: 'rgba(244,63,94,0.10)' },
+  planOn: { borderColor: colors.rose, backgroundColor: NIGHT_TILE_ON },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   title: { fontFamily: fontFamilies.bold, fontSize: 19, color: colors.surface },
-  sub: { fontFamily: fontFamilies.regular, fontSize: 14, color: 'rgba(255,255,255,0.7)', marginTop: 2 },
+  sub: { fontFamily: fontFamilies.regular, fontSize: 14, color: SOFT_ON_NIGHT, marginTop: 2 },
   subTrial: { fontFamily: fontFamilies.bold, color: ROSE_ON_NIGHT },
   loading: { alignSelf: 'flex-start', marginTop: 6 },
   save: {
@@ -197,16 +202,16 @@ const styles = StyleSheet.create({
   },
   saveInline: { alignSelf: 'center', marginBottom: 0, paddingHorizontal: 8, paddingVertical: 2 },
   saveText: { fontFamily: fontFamilies.bold, fontSize: 13, color: colors.surface },
-  compare: { fontFamily: fontFamilies.regular, fontSize: 12.5, color: 'rgba(255,255,255,0.6)', marginTop: 4 },
+  compare: { fontFamily: fontFamilies.regular, fontSize: 12.5, color: SOFT_ON_NIGHT, marginTop: 4 },
   side: { alignItems: 'flex-end', maxWidth: 110 },
   // Montant prélevé : le plus gros des prix de la carte (Apple 3.1.2).
   sidePrice: { fontFamily: fontFamilies.bold, fontSize: 24, color: colors.surface },
-  sideUnit: { fontFamily: fontFamilies.regular, fontSize: 14, color: 'rgba(255,255,255,0.7)', marginTop: 1 },
+  sideUnit: { fontFamily: fontFamilies.regular, fontSize: 14, color: SOFT_ON_NIGHT, marginTop: 1 },
   check: {
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: 'rgba(255,255,255,0.10)',
+    backgroundColor: PAYWALL_NIGHT,
     alignItems: 'center',
     justifyContent: 'center',
   },

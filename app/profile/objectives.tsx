@@ -3,28 +3,29 @@
  *
  * Page ciblée (créée pour le CTA « Remplis tes objectifs » du bloc Couverture) :
  * réutilise le sélecteur d'objectifs de l'onboarding (Step3Goals : chips par
- * groupe Visage/Corps/Cheveux/Routine + champ « Autre »), avec sauvegarde via
+ * groupe Visage/Corps/Cheveux/Routine, « Autre » compris), avec sauvegarde via
  * useProfile().saveSkin (merge non destructif de preferences.skin).
  */
 
 import { type FC, useMemo, useState } from 'react'
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native'
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
+import { StyleSheet, View } from 'react-native'
+import { SafeAreaView } from 'react-native-safe-area-context'
 import { router } from 'expo-router'
-import { Ionicons } from '@expo/vector-icons'
 
 import { colors } from '@/constants/colors'
-import { radius, spacing } from '@/constants/spacing'
-import { typography } from '@/constants/typography'
+import { spacing } from '@/constants/spacing'
 import type { SkinProfile } from '@/lib/skin/profile'
 import { useProfile } from '@/hooks/useProfile'
-import { BackgroundGlow } from '@/components/design/BackgroundGlow'
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { Reveal } from '@/components/design/Reveal'
+import { KeyboardScroll } from '@/components/shared/KeyboardScroll'
+import { OTHER_GOALS } from '@/lib/onboarding/other'
 import { Step3Goals } from '@/components/onboarding/Step3Goals'
-import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
+import { PrimaryButton } from '@/components/onboarding/flow/ui'
+import { PageTop } from '@/components/shared/PageTop'
+import { showToast } from '@/components/shared/Toast'
 
 const ObjectivesScreen: FC = () => {
-  const insets = useSafeAreaInsets()
   const { skin, saveSkin } = useProfile()
   const [isSaving, setIsSaving] = useState(false)
 
@@ -32,21 +33,27 @@ const ObjectivesScreen: FC = () => {
   const [draft, setDraft] = useState<SkinProfile>(() => ({
     goals: skin.goals ?? [],
     otherGoals: skin.otherGoals ?? '',
+    ...Object.fromEntries(OTHER_GOALS.map(({ key }) => [key, skin[key] ?? ''])),
   }))
 
   const onChange = (patch: Partial<SkinProfile>) => setDraft((prev) => ({ ...prev, ...patch }))
 
   const count = useMemo(
-    () => (draft.goals?.length ?? 0) + (draft.otherGoals?.trim() ? 1 : 0),
-    [draft.goals, draft.otherGoals],
+    () =>
+      (draft.goals?.length ?? 0) +
+      [draft.otherGoals, ...OTHER_GOALS.map(({ key }) => draft[key])].filter((t) => t?.trim()).length,
+    [draft],
   )
 
   const save = async () => {
     if (isSaving) return
     setIsSaving(true)
     try {
-      await saveSkin({ goals: draft.goals ?? [], otherGoals: draft.otherGoals ?? '' })
+      await saveSkin(draft)
       router.back()
+      showToast('Tes objectifs sont à jour', 'success')
+    } catch {
+      // Le message est déjà affiché (`updateProfile`) : elle reste ici, rien n'est perdu.
     } finally {
       setIsSaving(false)
     }
@@ -54,51 +61,29 @@ const ObjectivesScreen: FC = () => {
 
   return (
     <View style={styles.root}>
-      <BackgroundGlow />
-      <SafeAreaView style={styles.safe} edges={['top']}>
-        <View style={styles.header}>
-          <Pressable
-            style={styles.backBtn}
-            onPress={() => router.back()}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="Retour"
-          >
-            <Ionicons name="chevron-back" size={24} color={colors.ink} />
-          </Pressable>
-          <Text style={styles.headerTitle}>Mes objectifs</Text>
-          <View style={styles.backBtn} />
-        </View>
+      <PaperGrain />
+      <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+        <PageTop onBack={() => router.back()} title="Mes objectifs" />
 
-        <ScrollView
-          contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 96 }]}
+        <KeyboardScroll
+          contentContainerStyle={styles.content}
           showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
+          insideSafeBottom
+          footer={
+            <View style={styles.footer}>
+              <PrimaryButton
+                label={count > 0 ? `Enregistrer (${count})` : 'Enregistrer'}
+                loading={isSaving}
+                onPress={() => void save()}
+              />
+            </View>
+          }
         >
           {/* Entrée douce du sélecteur d'objectifs. */}
           <Reveal>
             <Step3Goals value={draft} onChange={onChange} />
           </Reveal>
-        </ScrollView>
-
-        {/* CTA sticky en bas */}
-        <View style={[styles.footer, { paddingBottom: insets.bottom + spacing.sm }]}>
-          <Pressable
-            style={({ pressed }) => [styles.saveBtn, pressed && styles.saveBtnPressed]}
-            onPress={save}
-            disabled={isSaving}
-            haptic="primary"
-            accessibilityRole="button"
-          >
-            {isSaving ? (
-              <ActivityIndicator size="small" color="#FFFFFF" />
-            ) : (
-              <Text style={styles.saveBtnText}>
-                Enregistrer {count > 0 ? `(${count})` : ''}
-              </Text>
-            )}
-          </Pressable>
-        </View>
+        </KeyboardScroll>
       </SafeAreaView>
     </View>
   )
@@ -107,36 +92,13 @@ const ObjectivesScreen: FC = () => {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   safe: { flex: 1 },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+  content: { paddingHorizontal: spacing.base, paddingBottom: spacing.xl },
+  footer: {
     paddingHorizontal: spacing.base,
     paddingVertical: spacing.sm,
-  },
-  backBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
-  headerTitle: { ...typography.h4, color: colors.ink },
-  content: { paddingHorizontal: spacing.xl, paddingTop: spacing.base },
-  footer: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    paddingHorizontal: spacing.xl,
-    paddingTop: spacing.sm,
-    backgroundColor: colors.bg,
     borderTopWidth: 1,
-    borderTopColor: colors.borderMuted,
+    borderTopColor: colors.border,
   },
-  saveBtn: {
-    backgroundColor: colors.rose,
-    borderRadius: radius.full,
-    paddingVertical: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  saveBtnPressed: { backgroundColor: colors.roseDeep },
-  saveBtnText: { ...typography.button, color: '#FFFFFF' },
 })
 
 export default ObjectivesScreen

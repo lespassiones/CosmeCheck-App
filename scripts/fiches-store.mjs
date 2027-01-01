@@ -98,14 +98,17 @@ const BREVE_PLAY = champ(
  */
 const NOUVEAUTES = champ(
   'nouveautés 1.0.12 (Apple)',
-  `Par quoi le remplacer ? La réponse est maintenant sur la fiche du produit, sans rien chercher.
+  `Une appli plus claire, du premier écran au dernier. Moins à lire, et toujours une chose à faire.
 
-• Il est mal noté, ou il ne te va pas ? Les mieux notés du même rayon s'affichent en haut de sa fiche.
-• Il te va ? Garde-le. D'autres qui te vont aussi t'attendent en bas.
-• Toujours le même usage, et sans ce que tu évites. Un solaire ne se remplace que par un solaire.
+• « Pour toi » : des produits trouvés pour tes objectifs, et qui te vont. Compare-les côte à côte. Quand on n'a pas de quoi répondre à un objectif, on te le dit.
+• « Tes remplacements » : ton produit à gauche, celui qui te va mieux à droite. Si tu l'utilises, il entre dans ta routine d'un toucher.
+• Ton score expliqué : ce qui le fait monter et ce qui le fait baisser, en mots simples. Le score annoncé est celui que tu retrouves sur la fiche.
+• « Autre » dans les questions : écris avec tes mots ce que tu cherches ou ce que tu évites, on en tient compte.
+• Le scan s'ouvre tout de suite sur la caméra, avec la recherche juste dessous.
+• Ta routine et ton historique se lisent d'un coup d'œil.
+• Si Perle n'arrive pas à répondre, ta réponse n'est plus comptée.
 
-Une alternative est offerte en entier, une fois par compte. Pour les autres, tu vois leur vraie note, et Premium te dit lesquelles.
-Tu es déjà Premium ? Tout est ouvert.`,
+Le scan, les notes et les ingrédients restent gratuits. Premium ouvre tous les produits trouvés pour toi.`,
   4000,
 )
 

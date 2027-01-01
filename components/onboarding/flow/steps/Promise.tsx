@@ -5,7 +5,7 @@
  * C'est la question qu'elle s'est posée en l'achetant : l'écran suivant y répond
  * avec sa liste d'ingrédients, déjà en train d'être lue pendant celui-ci.
  *
- * La promesse choisie reste dans le téléphone : elle ne part jamais dans la mesure
+ * La promesse choisie, ou écrite, reste dans le téléphone : elle ne part jamais dans la mesure
  * (« anti-imperfections » en dit déjà trop sur la personne).
  */
 
@@ -15,7 +15,10 @@ import { StyleSheet, Text, View } from 'react-native'
 import { colors } from '@/constants/colors'
 import { fontFamilies } from '@/constants/typography'
 import { productFamily } from '@/lib/onboarding/product'
-import { guessPromise, PROMISE_OPTIONS } from '@/lib/onboarding/promise'
+import { otherText } from '@/lib/onboarding/other'
+import { guessPromise, PROMISE_OPTIONS, writtenPromise } from '@/lib/onboarding/promise'
+import { unbroken } from '@/lib/utils/unbroken'
+import { useOther } from '@/components/shared/OtherAnswer'
 import { ProductPhoto } from '@/components/onboarding/flow/product'
 import { readIngredients } from '@/components/onboarding/flow/useIngredientRead'
 import {
@@ -46,7 +49,7 @@ const Front: FC<{ product: ScannedProduct }> = ({ product }) => {
           </Text>
         ) : null}
         <Text style={[styles.name, { fontSize: name, lineHeight: Math.round(name * 1.26) }]} numberOfLines={2}>
-          {product.name}
+          {unbroken(product.name)}
         </Text>
       </View>
     </View>
@@ -75,11 +78,22 @@ export const PromiseStep: FC<StepProps> = ({ draft, update, next }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // Ses mots ramènent à une promesse connue quand c'est possible (« contre les boutons »).
+  // Sinon, l'écran suivant dit que la liste ne permet pas d'y répondre.
+  const other = useOther({
+    question: 'promise',
+    value: draft.promiseOther,
+    onChange: (t) => {
+      const text = otherText(t)
+      update({ promiseOther: t, promise: text && family !== 'autre' ? writtenPromise(text, family) : undefined })
+    },
+    onOpen: () => (otherText(draft.promiseOther) ? undefined : update({ promise: undefined })),
+  })
   if (!p || family === 'autre') return null
-  const picked = draft.promise
+  const picked = other.open ? undefined : draft.promise
 
   return (
-    <StepLayout footer={<PrimaryButton label="Voir ce qu'il y a derrière" onPress={next} disabled={!picked} />}>
+    <StepLayout footer={<PrimaryButton label="Voir ce qu'il y a derrière" onPress={next} disabled={!draft.promise} />}>
       <Front product={p} />
       <Gap h={16} />
       <PerleBubble>Regarde devant. Qu'est-ce qu'il te promet ?</PerleBubble>
@@ -87,17 +101,25 @@ export const PromiseStep: FC<StepProps> = ({ draft, update, next }) => {
       {guessed ? <Already shown={picked === guessed} /> : null}
       <Gap h={guessed ? 8 : 0} />
       <Cascade step={45} style={styles.grid} itemStyle={styles.cell}>
-        {PROMISE_OPTIONS[family].map((o) => (
-          <Chip
-            key={o.key}
-            label={o.label}
-            fill
-            dashed={o.key === 'autre'}
-            selected={picked === o.key}
-            onPress={() => update({ promise: o.key })}
-          />
-        ))}
+        {[
+          ...PROMISE_OPTIONS[family].map((o) => (
+            <Chip
+              key={o.key}
+              label={o.label}
+              fill
+              dashed={o.key === 'autre'}
+              selected={picked === o.key}
+              onPress={() => {
+                other.close()
+                update({ promise: o.key })
+              }}
+            />
+          )),
+          <Chip key="other" label={other.label} fill selected={other.open} onPress={other.toggle} />,
+        ]}
       </Cascade>
+      {other.field ? <Gap h={10} /> : null}
+      {other.field}
     </StepLayout>
   )
 }

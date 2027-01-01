@@ -20,8 +20,8 @@ import { Ionicons } from '@expo/vector-icons'
 import { router, useLocalSearchParams } from 'expo-router'
 import { SafeAreaView } from 'react-native-safe-area-context'
 
-import { BackgroundGlow } from '@/components/design/BackgroundGlow'
 import { GlassCard } from '@/components/design/GlassCard'
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { PressableScale } from '@/components/design/motion'
 import { Reveal } from '@/components/design/Reveal'
 import { VerdictGlobalCard } from '@/components/promesses/VerdictGlobalCard'
@@ -118,7 +118,7 @@ const PromesseDetailScreen: FC = () => {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <BackgroundGlow />
+      <PaperGrain />
 
       <View style={styles.topBar}>
         <Pressable

@@ -12,13 +12,13 @@ import { type FC } from 'react'
 import { ScrollView, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { router } from 'expo-router'
-import { Feather, Ionicons } from '@expo/vector-icons'
+import { Feather } from '@expo/vector-icons'
 
-import { BackgroundGlow } from '@/components/design/BackgroundGlow'
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { Reveal } from '@/components/design/Reveal'
 import { WhiteCard } from '@/components/design/WhiteCard'
 import { PrimaryButton } from '@/components/onboarding/flow/ui'
-import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
+import { PageTop } from '@/components/shared/PageTop'
 import { colors } from '@/constants/colors'
 import { spacing } from '@/constants/spacing'
 import { fontFamilies, typography } from '@/constants/typography'
@@ -70,21 +70,9 @@ const AnswersScreen: FC = () => {
 
   return (
     <View style={styles.root}>
-      <BackgroundGlow />
+      <PaperGrain />
       <SafeAreaView style={styles.safe} edges={['top']}>
-        <View style={styles.header}>
-          <Pressable
-            style={styles.backBtn}
-            onPress={() => router.back()}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="Retour"
-          >
-            <Ionicons name="chevron-back" size={24} color={colors.ink} />
-          </Pressable>
-          <Text style={styles.headerTitle}>{BALANCE.title}</Text>
-          <View style={styles.backBtn} />
-        </View>
+        <PageTop onBack={() => router.back()} title={BALANCE.title} />
 
         <ScrollView
           contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + spacing['2xl'] }]}
@@ -121,7 +109,7 @@ const AnswersScreen: FC = () => {
               title={ANSWERS_PAGE.premium.title}
               lines={ANSWERS_PAGE.premium.lines(rules)}
               icon="check"
-              tint={colors.rose}
+              tint={colors.goldBright}
             />
             {wasHere && !premium ? <Text style={styles.before}>{ANSWERS_PAGE.before(rules)}</Text> : null}
           </Reveal>
@@ -134,37 +122,22 @@ const AnswersScreen: FC = () => {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   safe: { flex: 1 },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.base,
-    paddingVertical: spacing.sm,
-  },
-  backBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
-  headerTitle: { ...typography.h4, color: colors.ink },
-  content: { paddingHorizontal: spacing.xl, paddingTop: spacing.base },
+  content: { paddingHorizontal: spacing.base },
   // Reveal est l'unique enfant du ScrollView : il porte l'espace entre les blocs.
-  stack: { gap: spacing.lg },
+  stack: { gap: spacing.xl },
 
-  count: { fontFamily: fontFamilies.bold, fontSize: 24, lineHeight: 31, letterSpacing: -0.4, color: colors.ink },
+  count: { ...typography.h3, color: colors.ink },
   countWhen: { fontFamily: fontFamilies.regular, fontSize: 18, letterSpacing: 0 },
-  refill: { fontFamily: fontFamilies.regular, fontSize: 16, lineHeight: 22, color: colors.inkMuted, marginTop: spacing.xs },
+  refill: { ...typography.body, color: colors.inkMuted, marginTop: spacing.xs },
   button: { marginTop: spacing.base },
 
   section: { gap: spacing.sm },
-  sectionTitle: { ...typography.xsSemiBold, color: colors.inkMuted, letterSpacing: 0.6 },
+  sectionTitle: { ...typography.xsSemiBold, color: colors.inkMuted, letterSpacing: 0.6, paddingLeft: spacing.xs },
   lines: { gap: spacing.md },
   line: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
   lineIcon: { marginTop: 2 },
-  lineText: { flex: 1, fontFamily: fontFamilies.regular, fontSize: 16, lineHeight: 22, color: colors.ink },
-  before: {
-    fontFamily: fontFamilies.regular,
-    fontSize: 14,
-    lineHeight: 20,
-    color: colors.inkMuted,
-    paddingHorizontal: spacing.xs,
-  },
+  lineText: { ...typography.body, flex: 1, color: colors.ink },
+  before: { ...typography.small, color: colors.inkMuted, paddingHorizontal: spacing.xs },
 })
 
 export default AnswersScreen

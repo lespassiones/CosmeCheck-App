@@ -18,6 +18,7 @@
  */
 import { BODY_GROUP, FACE_GROUP, type ProductAxis, type ZoneContextLike, zonesOf } from "./productContext.ts";
 import type { SkinProfileLike } from "./relevance.ts";
+import { avecRegle, REGLE_TEXTES } from "../_shared/textesLibres.ts";
 
 const SKIN_TYPE_FACE_LABEL: Record<string, string> = {
   seche: "Sèche",
@@ -156,6 +157,9 @@ export function buildZoneProfileBlock(
     const parts = concerns.length ? [concerns.join(", ")] : [];
     if (skin.otherConcerns) parts.push(skin.otherConcerns);
     if (parts.length) lines.push(`- Préoccupations peau : ${parts.join(" ; ")}`);
+  } else if (skin.otherConcerns) {
+    // La question mélange peau et cheveux : « cuir chevelu qui gratte » compte pour un shampooing.
+    lines.push(`- Autre préoccupation (peau ou cheveux) : ${skin.otherConcerns}`);
   }
   if (s.hair) {
     const parts: string[] = [];
@@ -181,7 +185,7 @@ export function buildZoneProfileBlock(
 
   if (lines.length === 0) return null;
   const zoneTitle = zonesOf(ctx).map((z) => ZONE_TITLE[z]).join(" + ");
-  return [`PROFIL DE L'UTILISATEUR, LIMITÉ À LA ZONE DU PRODUIT (${zoneTitle}) :`, ...lines].join("\n");
+  return avecRegle([`PROFIL DE L'UTILISATEUR, LIMITÉ À LA ZONE DU PRODUIT (${zoneTitle}) :`, ...lines].join("\n"));
 }
 
 // ── Filtre du bloc TEXTE (synthèse) ──────────────────────────────────────────
@@ -225,7 +229,7 @@ export function filterProfileBlockForZone(block: string | null | undefined, ctx:
     const m = /^- ([^:]+?) : (.*)$/.exec(line);
     if (!m) {
       // En-tête / consigne finale : l'exemple « peau sèche » n'a pas de sens hors peau.
-      if (!skinScope && /peau/i.test(line) && !/^PROFIL/i.test(line)) continue;
+      if (!skinScope && /peau/i.test(line) && !/^PROFIL/i.test(line) && line !== REGLE_TEXTES) continue;
       kept.push(line);
       continue;
     }
@@ -234,8 +238,8 @@ export function filterProfileBlockForZone(block: string | null | undefined, ctx:
     if (key.startsWith("type de peau visage")) { if (!s.face) continue; }
     else if (key.startsWith("type de peau corps")) { if (!s.body) continue; }
     else if (key.startsWith("préoccupations") || key.startsWith("preoccupations")) {
-      if (!skinScope) continue;
-      value = filterList(value, CONCERN_LABEL_ZONE, s);
+      // Hors peau, seuls ses propres mots restent : elle a pu y parler de ses cheveux.
+      value = skinScope ? filterList(value, CONCERN_LABEL_ZONE, s) : (/« [^»]* »/.exec(value)?.[0] ?? "");
     } else if (key.startsWith("cheveux")) { if (!s.hair) continue; }
     else if (key.startsWith("objectifs")) value = filterList(value, GOAL_LABEL_ZONE, s);
     if (!value.trim()) continue;

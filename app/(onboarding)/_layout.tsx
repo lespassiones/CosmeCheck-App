@@ -38,6 +38,7 @@ import { useEffect, useState, useSyncExternalStore, type FC } from 'react'
 import { ActivityIndicator, StyleSheet, View } from 'react-native'
 import { Redirect, Stack, router } from 'expo-router'
 
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { useAuth } from '@/hooks/useAuth'
 import { useProfile } from '@/hooks/useProfile'
 import { colors } from '@/constants/colors'
@@ -60,6 +61,7 @@ const LOADER_MAX_MS = 15000
 
 const Loader: FC = () => (
   <View style={styles.loader}>
+    <PaperGrain />
     <ActivityIndicator color={colors.accent} />
   </View>
 )

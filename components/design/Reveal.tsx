@@ -21,8 +21,8 @@ export const Reveal: FC<Props> = ({
   children,
   stagger = 0,
   delay = 0,
-  duration = 400,
-  translateY = 16,
+  duration = 280,
+  translateY = 10,
   style,
   enabled = true,
 }) => {

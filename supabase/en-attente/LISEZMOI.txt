@@ -9,6 +9,12 @@ Offre « gratuit serré » (31/12/2026), dans l'ordre :
   offre_2_retour_arriere.sql     annule la bascule (retour à 5 par semaine).
   offre_1_retour_arriere.sql     retire le socle (seulement si la nouvelle version n'est plus utilisée).
 
+Messages plus commerciaux (01/01/2027), sans rapport avec la version de l'appli :
+  messages_1_textes.sql          nouveaux textes, même nombre, mêmes jours, mêmes heures. Se rejoue sans risque.
+                                 À REJOUER juste après offre_2_bascule.sql, qui réécrit sept de ces messages.
+  messages_1_retour_arriere.sql  remet les textes et les fonctions d'avant.
+  Textes : scripts/messages/textes.py ; fabrication : construire.py ; essais à blanc : essais.py.
+
 Desserrer sans nouvelle version, en une ligne :
   update cosme_check.credit_tiers set credit_amount = 2, updated_at = now() where tier = 'free';       -- 2 produits par semaine
   update cosme_check.app_config set free_replacements = 3 where id = 1;                                 -- 3 remplaçants offerts
@@ -22,3 +28,11 @@ Fonctions du serveur changées, à mettre en ligne avec le socle : product-sugge
 « deep: true » ; les anciennes versions ne voient aucune différence) et ocr-scan (0 crédit, 3 par jour).
 promesse-identify et promesse-fetch-description (0 crédit, 3 par jour chacune, s'il reste une réponse en réserve) : vérifier une promesse
 coûtait jusqu'à 3 crédits, elle en coûte 1, pris au verdict. Avec 1 réponse par semaine, elle partait sinon à la première étape, sans verdict.
+
+Réponses jamais perdues (01/01/2027), indépendant de l'offre :
+  reponses_1_reserver.sql        à appliquer AVANT de mettre en ligne les sept fonctions qui s'en servent (personal-insights, coherence-analyze,
+                                 advisor-agent, synthesis, compare-insights, routine-conflicts-ai, routine-organize-ai) : la réponse
+                                 est réservée avant l'appel à l'IA, gardée si la réponse arrive, rendue sinon.
+  reponses_1_retour_arriere.sql  annule, APRÈS avoir remis en ligne les sept fonctions d'avant.
+Essais : supabase/functions/_shared/reponse.test.ts (71 essais, vrai SQL dans une base à part).
+Réponses rendues depuis la mise en ligne : select reason, count(*) from cosme_check.credit_reservations where status = 'released' group by 1;

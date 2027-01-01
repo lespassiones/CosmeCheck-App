@@ -2,6 +2,7 @@
  * Constantes de routes Expo Router pour CosmeCheck.
  * Centralise toutes les routes de l'app pour éviter les strings hardcodées.
  */
+import type { Href } from 'expo-router'
 
 export const ROUTES = {
   // ── Auth ────────────────────────────────────────────────────────
@@ -39,12 +40,12 @@ export const ROUTES = {
     EXPOSITION: '/routine/exposition',
     PRODUITS: '/routine/produits',
     FAVORIS: '/routine/favoris',
-    ITEM: (id: string) => `/routine/item/${id}` as const,
   },
 
   // ── Analyse ─────────────────────────────────────────────────────
   ANALYSE: {
-    DETAIL: (id: string) => `/analyse/${id}` as const,
+    /** `at` : « Voir mon score ». La fiche s'ouvre sur lui, et la vérification part. */
+    DETAIL: (id: string, at?: 'score') => (at ? (`/analyse/${id}?voir=${at}` as const) : (`/analyse/${id}` as const)),
     /** Page « Liste des ingrédients » ; `focus` = position à afficher d'emblée. */
     INGREDIENTS: (id: string, focus?: number) =>
       focus != null ? `/analyse/ingredients/${id}?focus=${focus}` : `/analyse/ingredients/${id}`,
@@ -53,6 +54,15 @@ export const ROUTES = {
   // ── Alternatives (page « Voir tout ») ────────────────────────────
   ALTERNATIVES: {
     DETAIL: (ean: string) => `/alternatives/${ean}` as const,
+  },
+
+  // ── Remplacements : « on remplace ce produit par celui-là » ──────
+  REMPLACEMENTS: {
+    INDEX: '/remplacements',
+    /** `from` : d'où elle vient. Depuis sa routine, l'écran ne montre que les produits de sa routine. */
+    // `Href` : sous Windows, Metro range une page ajoutée en route sous « /remplacements/index » dans
+    // ses types générés (barres obliques inverses). L'adresse, elle, est la bonne.
+    FROM: (from: 'home' | 'sheet' | 'purchase' | 'routine') => `/remplacements?from=${from}` as Href,
   },
 
   // ── Promesses ───────────────────────────────────────────────────
@@ -66,6 +76,9 @@ export const ROUTES = {
     INDEX: '/advisor',
     RECOMMENDATIONS: '/advisor/recommendations',
   },
+
+  /** Les produits trouvés pour ses objectifs, et le choix des objectifs (`OBJECTIFS.md`). */
+  GOALS: '/objectifs',
 
   // ── Compare ─────────────────────────────────────────────────────
   COMPARE: {

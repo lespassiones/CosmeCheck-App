@@ -32,6 +32,8 @@ import type {
   RoutineItemKind,
 } from '@/lib/supabase/types'
 import { useAuth } from '@/hooks/useAuth'
+import { useProfile } from '@/hooks/useProfile'
+import { productKey, readReplaced, withReplaced } from '@/lib/offer/replaced'
 
 export interface RoutineJoinedAnalysis {
   id: string
@@ -70,6 +72,8 @@ interface UseRoutineReturn {
     kind?: RoutineItemKind,
   ) => Promise<void>
   removeFromRoutine: (itemId: string) => Promise<void>
+  /** Un autre produit à la même place : même moment, même fréquence. L'erreur remonte. */
+  replaceInRoutine: (itemId: string, analysisId: string) => Promise<void>
   updateFrequency: (itemId: string, frequency: RoutineFrequency) => Promise<void>
   setTimeOfDay: (itemId: string, timeOfDay: RoutineTimeOfDay) => Promise<void>
   setKind: (itemId: string, kind: RoutineItemKind) => Promise<void>
@@ -134,6 +138,8 @@ export function useRoutine(): UseRoutineReturn {
   const userId = user?.id ?? null
   const queryClient = useQueryClient()
 
+  const { profile, updateProfile } = useProfile()
+
   const queryKey = useMemo(() => ['routine', userId] as const, [userId])
 
   const {
@@ -168,7 +174,7 @@ export function useRoutine(): UseRoutineReturn {
       // Position en fin de liste (défaut créneau MATIN pour la routine soin).
       const current = queryClient.getQueryData<RoutineItem[]>(queryKey) ?? []
       const nextPosition = current.reduce((max, it) => Math.max(max, it.position), -1) + 1
-      const { error } = await db()
+      const { data, error } = await db()
         .from('routine_items')
         .insert({
           user_id: userId,
@@ -178,7 +184,14 @@ export function useRoutine(): UseRoutineReturn {
           position: nextPosition,
           kind,
         })
+        .select('analysis:analyses(id,ean)')
+        .maybeSingle()
       if (error) throw error
+      // Remplacé un jour, et de retour : il compte à nouveau. S'il y a un raté, il est quand même ajouté.
+      const back = normalizeAnalysis((data as { analysis?: unknown } | null)?.analysis)
+      const key = back && productKey({ analysisId: back.id, ean: back.ean })
+      const preferences = profile?.preferences
+      if (key && readReplaced(preferences).includes(key)) await updateProfile(withReplaced(preferences, { back: key })).catch(() => {})
       phCapture('routine_item_added')
     },
     onSuccess: () => {
@@ -328,6 +341,17 @@ export function useRoutine(): UseRoutineReturn {
     [removeMutation],
   )
 
+  const replaceInRoutine = useCallback(
+    async (itemId: string, analysisId: string) => {
+      const { data, error } = await db().from('routine_items').update({ analysis_id: analysisId }).eq('id', itemId).select('id')
+      if (error) throw error
+      // Retiré de la routine entre-temps : rien n'a changé, il faut le dire.
+      if (!data || data.length === 0) throw new Error('routine_item_gone')
+      await queryClient.invalidateQueries({ queryKey })
+    },
+    [queryClient, queryKey],
+  )
+
   const updateFrequency = useCallback(
     async (itemId: string, frequency: RoutineFrequency) => {
       await frequencyMutation.mutateAsync({ itemId, frequency })
@@ -375,6 +399,7 @@ export function useRoutine(): UseRoutineReturn {
     error,
     addToRoutine,
     removeFromRoutine,
+    replaceInRoutine,
     updateFrequency,
     setTimeOfDay,
     setKind,

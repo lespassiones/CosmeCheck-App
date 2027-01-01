@@ -17,6 +17,8 @@
  */
 import type { ColorRating } from "../synthesis/prompt.ts";
 import type { RestrictionMatch } from "../synthesis/lib.ts";
+import type { Score } from "./score.ts";
+import { consignePrecisions, precisionsDuProfil } from "./precisions.ts";
 import {
   BODY_GROUP,
   describeUsage,
@@ -75,7 +77,10 @@ import {
 // la note corrigé (amber/rose). Régénération GRATUITE des blocs déjà payés.
 // v33 (28 déc 2026) : « à surveiller » suit aussi les points retirés pour un
 // ingrédient jaune ou vert (parfum × peau sensible). Régénération gratuite.
-export const PERSONAL_PROMPT_VERSION = 33;
+// v34 (1er janv 2027) : une chose refusée avec ses mots (« je déteste l'odeur de coco »)
+// compte comme une restriction cochée, et ses précisions (« peau mature ») sont toujours
+// reprises dans l'avis, avec ou sans lien (precisions.ts).
+export const PERSONAL_PROMPT_VERSION = 34;
 
 export type PersonalInput = {
   enriched: {
@@ -107,16 +112,16 @@ export type PersonalInput = {
   restrictionsBlock?: string | null;
   restrictionMatches: RestrictionMatch[];
   /** Familles DÉDUITES du profil (worker d'inférence) détectées dans le produit.
-   *  N'entrent PAS dans le prompt : servent au SCORING (-8, comme une restriction
-   *  cochée, dédoublonnées par slug). Cf. enforceCompatibility. */
+   *  Comptées dans le score (-8, comme une restriction cochée, dédoublonnées par slug). */
   inferredRestrictionMatches?: RestrictionMatch[];
   /** Produit HORS PROFIL (axe "none" : dentifrice, déo…) OU profil vide :
-   *  déterminé serveur. Score = qualité de la formule ; les contributors/
-   *  against restent listés par l'IA mais valent 0 point (informatif, v29). */
+   *  déterminé serveur. Score = qualité de la formule. */
   productOnly?: boolean;
   /** Contre-indications GARANTIES par le code (alcool asséchant, allergie
-   *  texte libre…) : fusionnées avec celles de l'IA, mêmes -5. */
+   *  texte libre…), avant le tri avec ce qu'elle évite. */
   forcedAgainst?: { name: string; need: string }[];
+  /** Le score et son détail, calculés sans l'IA (`score.ts`) : ses phrases s'y accordent. */
+  calcul: Score;
 };
 
 /** Libellé de la note globale d'après le ton STOCKÉ (green/amber/orange/rose). */
@@ -357,12 +362,14 @@ export function buildPrompt(input: PersonalInput): { system: string; user: strin
     "- Pas d'emoji, pas de jargon médical, pas de promesse de soin (« soigne/traite/guérit/répare » interdits -> « hydrate/adoucit/nettoie/protège »). AUCUN tiret long (ni cadratin, ni demi-cadratin) : virgule ou deux-points.",
     hasProfile ? `PROFIL DE LA PERSONNE :\n${input.profileBlock}` : "PROFIL : vide / non renseigné -> MODE B obligatoire.",
     input.restrictionsBlock ? `RESTRICTIONS DÉCLARÉES : ${input.restrictionsBlock}` : "",
+    consignePrecisions(precisionsDuProfil(input.profileBlock)),
   ].filter((l): l is string => Boolean(l)).join("\n");
 
   const watchHints = [...new Set([...oranges, ...reds].map((r) => r.primary_function).filter(Boolean))];
   const restrictionHints = [...new Set(matched.map((m) => m.label).filter(Boolean))];
   const toSignal = [...restrictionHints, ...watchHints];
   const toneLabel = scoreToneLabel(input.scoreTone);
+  const compte = input.calcul.breakdown.lines.map((l) => l.label).join(" ; ");
 
   const user = [
     `Produit : ${input.productLabel ?? "(liste collée, sans nom)"}`,
@@ -388,6 +395,7 @@ export function buildPrompt(input: PersonalInput): { system: string; user: strin
     "ROUGES :",
     reds.length ? reds.slice(0, 8).map(fmt).join("\n") : "(aucun)",
     "",
+    compte ? `DÉJÀ COMPTÉ PAR LE SYSTÈME (tes phrases ne doivent jamais dire le contraire, et n'écris aucun chiffre de score) : ${compte}.` : "",
     "Génère maintenant le tout en JSON strict (compatibility, goals, skin, watch).",
   ].join("\n");
 

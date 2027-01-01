@@ -9,6 +9,7 @@
  * Imports explicites avec extension .ts depuis index.ts.
  */
 import { profilPourIA } from "../_shared/accordSante.ts";
+import { avecRegle, MAX_PRECISIONS } from "../_shared/textesLibres.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 // ─── Types analyse (sous-ensemble nécessaire) ───────────────────────────────
@@ -481,7 +482,7 @@ function readSkinProfile(prefs: Record<string, unknown> | null | undefined): Ski
     allergiesFreeform: readShort("allergiesFreeform", 500),
     otherConcerns: readShort("otherConcerns", 300),
     otherHair: readShort("otherHair", 200),
-    otherNotes: readShort("otherNotes", 500),
+    otherNotes: readShort("otherNotes", MAX_PRECISIONS),
   };
 }
 
@@ -597,7 +598,7 @@ export async function loadProfileAndRestrictionsBlocks(
       | null;
 
     const skin = readSkinProfile(profilPourIA(prefs));
-    const profileBlock = formatSkinProfileForPrompt(skin);
+    const profileBlock = avecRegle(formatSkinProfileForPrompt(skin));
 
     const restrictions = readUserRestrictions(prefs);
     let restrictionsBlock: string | null = null;

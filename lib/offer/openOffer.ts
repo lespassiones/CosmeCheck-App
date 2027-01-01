@@ -32,9 +32,10 @@ export interface OfferNumbers {
  * Ce que l'offre a le droit de dire des remplaçants :
  *   - `also`  : le sien lui va déjà, eux aussi ;
  *   - `rated` : mieux notés que le sien, rien n'est vérifié pour elle ;
- *   - `noted` : bien notés, sans l'être plus que le sien.
+ *   - `noted` : bien notés, sans l'être plus que le sien ;
+ *   - `each`  : un pour chacun de ses produits (« Tes remplacements »), pas plusieurs pour un seul.
  */
-export const REPLACEMENT_KINDS = ['also', 'rated', 'noted'] as const
+export const REPLACEMENT_KINDS = ['also', 'rated', 'noted', 'each'] as const
 export type ReplacementKind = (typeof REPLACEMENT_KINDS)[number]
 
 export function offerHref(source: PaywallSource, numbers: OfferNumbers = {}, extra: Record<string, string> = {}) {

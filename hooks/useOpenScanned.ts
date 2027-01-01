@@ -1,7 +1,8 @@
 /**
  * Ouvre la fiche d'un produit seulement scanné (historique, accueil) : sa composition
  * est lue ici, pas dans la liste, puis la fiche s'ouvre comme depuis un remplaçant,
- * chemin rapide compris (`useLaunchAlternative`). Aucune réponse de Perle dépensée.
+ * chemin rapide compris (`useLaunchAlternative`). Rien ici ne dépense une réponse de Perle :
+ * avec « Voir mon score » (`at`), c'est la fiche ouverte qui la demande.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigation } from 'expo-router'
@@ -18,7 +19,8 @@ import type { ScannedProductInfo } from '@/lib/history/scanPages'
 const MIN_INCI_LENGTH = 10
 
 export function useOpenScanned(): {
-  openScanned: (product: ScannedProductInfo) => Promise<void>
+  /** `at` : « Voir mon score ». */
+  openScanned: (product: ScannedProductInfo, at?: 'score') => Promise<void>
   /** Le produit dont la fiche est en train de s'ouvrir. */
   openingEan: string | null
   /** L'analyse complète est en cours : l'écran montre son attente. */
@@ -35,7 +37,7 @@ export function useOpenScanned(): {
   const [openingEan, setOpeningEan] = useState<string | null>(null)
   const openingRef = useRef(false)
   const openScanned = useCallback(
-    async (product: ScannedProductInfo) => {
+    async (product: ScannedProductInfo, at?: 'score') => {
       if (openingRef.current) return
       openingRef.current = true
       setOpeningEan(product.ean)
@@ -52,7 +54,7 @@ export function useOpenScanned(): {
           return
         }
         phCapture('history_scan_opened')
-        await analyzeRef.current({
+        const sheet = {
           ean: product.ean,
           brand: product.brand,
           name: product.name,
@@ -64,7 +66,8 @@ export function useOpenScanned(): {
           ingredientsText,
           countOrange: row?.count_orange ?? 0,
           countRouge: row?.count_rouge ?? 0,
-        })
+        }
+        await analyzeRef.current(sheet, at)
       } catch {
         showToast("Impossible d'ouvrir ce produit. Vérifie ta connexion.", 'error')
       } finally {

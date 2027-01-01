@@ -8,17 +8,15 @@
  */
 
 import { type FC, type ReactNode } from 'react'
-import { ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ScrollView, StyleSheet, View } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { router } from 'expo-router'
-import { Ionicons } from '@expo/vector-icons'
 
-import { BackgroundGlow } from '@/components/design/BackgroundGlow'
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { LegalSections, type LegalSection } from '@/components/legal/LegalSections'
-import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
+import { PageTop } from '@/components/shared/PageTop'
 import { colors } from '@/constants/colors'
 import { spacing } from '@/constants/spacing'
-import { typography } from '@/constants/typography'
 
 export type { LegalSection }
 
@@ -36,23 +34,9 @@ export const LegalScreen: FC<Props> = ({ title, subtitle, sections, footer }) =>
 
   return (
     <View style={styles.root}>
-      <BackgroundGlow />
+      <PaperGrain />
       <SafeAreaView style={styles.safe} edges={['top']}>
-        <View style={styles.header}>
-          <Pressable
-            style={styles.backBtn}
-            onPress={() => router.back()}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="Retour"
-          >
-            <Ionicons name="chevron-back" size={24} color={colors.ink} />
-          </Pressable>
-          <Text style={styles.headerTitle} numberOfLines={1}>
-            {title}
-          </Text>
-          <View style={styles.backBtn} />
-        </View>
+        <PageTop onBack={() => router.back()} title={title} />
 
         <ScrollView
           contentContainerStyle={[
@@ -74,15 +58,6 @@ const READING_MAX_WIDTH = 560
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   safe: { flex: 1 },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.base,
-    paddingVertical: spacing.sm,
-  },
-  backBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
-  headerTitle: { ...typography.h4, color: colors.ink, flex: 1, textAlign: 'center' },
   content: {
     // Colonne de lecture bornee et centree.
     //
@@ -96,8 +71,7 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: READING_MAX_WIDTH,
     alignSelf: 'center',
-    paddingHorizontal: spacing.xl,
-    paddingTop: spacing.base,
+    paddingHorizontal: spacing.base,
     gap: spacing.lg,
   },
 })

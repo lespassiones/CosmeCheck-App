@@ -43,13 +43,15 @@ import {
 } from "./engine.ts";
 import {
   categorizeProduct,
-  classifyPreciseCategory,
+  choisirRayon,
   correctTypo,
   generateSynthesis,
   parseInciWithAI,
   splitInciWithGpt,
   validateInciInput,
 } from "./ai.ts";
+import { estRayon } from "../_shared/rayons.ts";
+import type { Rayon } from "./rayon.ts";
 import {
   checkRestrictions,
   loadProfileForPrompt,
@@ -116,6 +118,10 @@ async function idempotencyStore(key: string, body: unknown): Promise<void> {
   }
 }
 
+/** La réponse de l'IA si elle arrive vite, sinon `null` : la personne n'attend jamais plus de 1,5 s. */
+const siRapide = <T>(p: Promise<T | null>): Promise<T | null> =>
+  Promise.race([p, new Promise<null>((resolve) => setTimeout(() => resolve(null), 1500))]);
+
 Deno.serve(async (req: Request) => {
   const pre = handleOptions(req);
   if (pre) return pre;
@@ -178,6 +184,22 @@ Deno.serve(async (req: Request) => {
       effectiveText = catalogInfo.ingredientsText.slice(0, 8000);
     }
   }
+
+  // Le rayon où chercher des alternatives, choisi dans notre liste. Demandé seulement si le
+  // catalogue n'en donne pas un vrai, et tout de suite : il se prépare pendant l'analyse.
+  const rayonPromise: Promise<Rayon | null> = estRayon(catalogInfo?.category)
+    ? Promise.resolve(null)
+    : choisirRayon({ nom: body.productLabel, marque: body.brand, type: body.productType, inci: effectiveText }, user.id)
+      .catch(() => null);
+  /** Écrit avant de répondre si l'IA a été rapide, sinon juste après. */
+  const noterRayon = async (analysisId: string, rapide: Rayon | null): Promise<void> => {
+    const ecrire = async (r: Rayon | null) => {
+      if (!r?.rayon) return;
+      await sbAuth.schema("cosme_check").from("analyses").update({ category_precise: r.rayon }).eq("id", analysisId);
+    };
+    if (rapide) await ecrire(rapide);
+    else void rayonPromise.then(ecrire).catch(() => undefined);
+  };
 
   if (productEan) {
     try {
@@ -321,6 +343,9 @@ Deno.serve(async (req: Request) => {
           cachedResult.scoreTone = tone;
         }
 
+        const rayon = await siRapide(rayonPromise);
+        if (rayon?.choix) cachedResult.choix = rayon.choix;
+
         let savedAnalysisId: string | null = null;
         try {
           const autoName = body.productLabel?.slice(0, 200)
@@ -339,6 +364,7 @@ Deno.serve(async (req: Request) => {
             p_ean: productEan?.slice(0, 32) ?? null,
           });
           savedAnalysisId = (upsertedId as string) ?? null;
+          if (savedAnalysisId) await noterRayon(savedAnalysisId, rayon);
         } catch { /* l'échec d'historique ne bloque pas la réponse */ }
 
         return jsonResponse({ ...cachedResult, analysisId: savedAnalysisId, addedToRoutine: false });
@@ -532,14 +558,6 @@ Deno.serve(async (req: Request) => {
     needsCategory && categoryTop5Names.length > 0
       ? categorizeProduct(categoryTop5Names, user.id, productNameForGuard).catch(() => "autre" as ProductCategory)
       : Promise.resolve("autre" as ProductCategory);
-  const precisePromise: Promise<string | null> = needsCategory
-    ? classifyPreciseCategory(
-        body.productLabel ?? null,
-        body.brand ?? null,
-        categoryTop5Names,
-        user.id,
-      ).catch(() => null)
-    : Promise.resolve(null);
 
   // Synthèse LLM optionnelle (GPT-4o-mini primaire, Mistral fallback, cachée).
   // PERSONNALISÉE : le profil peau de l'utilisateur (s'il existe) est injecté
@@ -599,12 +617,10 @@ Deno.serve(async (req: Request) => {
   // Catégorie servie : le SLUG catalogue (source de vérité) s'il existe. Sinon
   // (produit hors catalogue) catégorie PROVISOIRE déduite (course 1.5 s LLM →
   // fallback keyword sur productType) — affichée à l'écran, jamais écrite au catalogue.
-  const llmCategory: ProductCategory | null = catalogCategorySlug
-    ? null
-    : await Promise.race([
-        categoryPromise.then((c) => (c && c !== "autre" ? c : null)),
-        new Promise<null>((resolve) => setTimeout(() => resolve(null), 1500)),
-      ]);
+  const [llmCategory, rayon] = await Promise.all([
+    catalogCategorySlug ? null : siRapide(categoryPromise.then((c) => (c && c !== "autre" ? c : null))),
+    siRapide(rayonPromise),
+  ]);
   // Nom servant les gardes déterministes de catégorie (marque + libellé + type).
   // Le slug catalogue reste intouché (curation = source de vérité) ; seule la
   // catégorie DÉDUITE (LLM 1,5 s / mappage productType) passe le garde capillaire.
@@ -627,6 +643,8 @@ Deno.serve(async (req: Request) => {
     productType: body.productType?.slice(0, 120) ?? null,
     category: resolvedCategory,
   };
+  // « C'est quoi ? » : pour cette analyse seulement, jamais dans le cache partagé du produit.
+  const rendu = rayon?.choix ? { ...responsePayload, choix: rayon.choix } : responsePayload;
 
   // ── 7. Persistance ────────────────────────────────────────────────────────
   let savedAnalysisId: string | null = null;
@@ -645,7 +663,7 @@ Deno.serve(async (req: Request) => {
         p_product_type: body.productType?.slice(0, 120) ?? null,
         p_category: resolvedCategory,
         p_input_text: text,
-        p_result_json: responsePayload,
+        p_result_json: rendu,
         p_score: Number(score.toFixed(2)),
         p_ean: body.productEan?.slice(0, 32) ?? null,
       },
@@ -682,17 +700,8 @@ Deno.serve(async (req: Request) => {
               .eq("id", categorizeId);
           })
           .catch(() => undefined);
-        void precisePromise
-          .then(async (slug) => {
-            if (!slug) return;
-            await sbAuth
-              .schema("cosme_check")
-              .from("analyses")
-              .update({ category_precise: slug })
-              .eq("id", categorizeId);
-          })
-          .catch(() => undefined);
       }
+      await noterRayon(insertedId, rayon);
     }
   } catch { /* l'échec d'historique ne bloque jamais la réponse */ }
 
@@ -775,7 +784,7 @@ Deno.serve(async (req: Request) => {
     })();
   }
 
-  const finalBody = { ...responsePayload, analysisId: savedAnalysisId, addedToRoutine };
+  const finalBody = { ...rendu, analysisId: savedAnalysisId, addedToRoutine };
   await idempotencyStore(idemKey, finalBody);
   return jsonResponse(finalBody);
 });

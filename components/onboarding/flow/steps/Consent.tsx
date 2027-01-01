@@ -25,6 +25,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import { Ionicons } from '@expo/vector-icons'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import Animated, { FadeIn, SlideInDown } from 'react-native-reanimated'
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { EASE_OUT, fadeUp, softScaleIn } from '@/components/onboarding/flow/motion'
 
 import { colors } from '@/constants/colors'
@@ -156,6 +157,7 @@ export const ConsentForm: FC<{
         onRequestClose={() => setDetailsOpen(false)}
       >
         <SafeAreaView style={styles.detailsSafe} edges={['top', 'bottom']}>
+          <PaperGrain />
           <View style={styles.detailsHead}>
             <Text style={styles.detailsTitle}>Tes données, en détail</Text>
             <Pressable
@@ -188,7 +190,7 @@ export const ConsentForm: FC<{
 }
 
 const styles = StyleSheet.create({
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(17,24,39,0.45)' },
+  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: colors.scrim },
   sheetHost: { flex: 1, justifyContent: 'flex-end' },
   sheet: { backgroundColor: colors.surface, width: '100%', alignSelf: 'center' },
   sheetFloating: {
