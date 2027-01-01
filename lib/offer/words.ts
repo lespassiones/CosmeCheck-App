@@ -209,6 +209,9 @@ export const pointsLine = (n: number, hair: boolean): string => `point${s(n)} à
 export const pointsButton = (n: number): string => (n > 1 ? 'Voir lesquels' : n === 1 ? 'Voir lequel' : 'Le vérifier maintenant')
 export const nextAnswerLine = (when: string | null): string =>
   when ? `Ta prochaine réponse gratuite arrive ${when}.` : 'Tu as utilisé tes réponses gratuites.'
+/** Le même refus, dans un écran qui vient d'échouer : d'abord ce qui s'est passé. */
+export const noAnswerLine = (when: string | null): string =>
+  `Tu as utilisé tes réponses gratuites.${when ? ` La prochaine arrive ${when}.` : ''}`
 /** Une abonnée qui a tout utilisé aujourd'hui : rien à lui vendre. */
 export const premiumUsedLine = (rules: OfferRules): string =>
   `Tu as utilisé ${rules.premiumPerDay ? `tes ${rules.premiumPerDay} réponses` : 'tes réponses'} d'aujourd'hui. Elles reviennent demain.`
@@ -280,6 +283,72 @@ export const keepTitle = (personal: boolean, hair: boolean): OfferTitle => ({
   strong: 'Garde-le.',
   sub: null,
 })
+
+// ── Le solde ─────────────────────────────────────────────────────────────
+
+/** La pastille du haut : « 2 réponses ». */
+export const answersShort = (n: number): string => `${n}${NB}réponse${s(n)}`
+
+const EACH: Record<string, string> = { daily: 'chaque jour', weekly: 'chaque lundi', monthly: 'chaque mois' }
+
+export const BALANCE = {
+  title: 'Réponses de Perle',
+  /** La fin de « Il t'en reste 2 … ». */
+  now: (period: string): string => now(period),
+  none: (period: string): string => `Il ne t'en reste plus ${now(period)}`.trim(),
+  /** « Tu en reçois 1 chaque lundi. » `null` : elles ne reviennent pas, on ne dit rien. */
+  refill: (amount: number, period: string): string | null =>
+    amount > 0 && EACH[period] ? `Tu en reçois ${amount} ${EACH[period]}.` : null,
+}
+
+/** Comparer deux produits : une réponse de Perle, et c'est elle qui la demande. */
+export const COMPARE = {
+  title: 'Lequel te va le mieux ?',
+  text: 'Perle compare les deux listes et te dit lequel choisir, et pourquoi.',
+  button: 'Demander à Perle',
+}
+
+/** Vérifier une promesse : une réponse en tout, prise à la fin. */
+export const PROMISE_COST = 'Vérifier sa promesse prend 1 réponse de Perle.'
+
+// ── La page des réponses ─────────────────────────────────────────────────
+
+export const ANSWERS_PAGE = {
+  free: {
+    title: 'TOUJOURS GRATUIT',
+    lines: [
+      'Scanner un produit, voir sa note et ses ingrédients',
+      "L'alerte sur un ingrédient que tu évites",
+      'Ton historique, ta routine, tes favoris',
+      "Relire ce que Perle t'a déjà répondu",
+    ],
+  },
+  one: {
+    title: '1 RÉPONSE DE PERLE',
+    lines: [
+      'Vérifier un produit pour toi',
+      'Vérifier sa promesse',
+      'Comparer deux produits',
+      'Poser une question à Perle',
+    ],
+  },
+  premium: {
+    title: 'AVEC PREMIUM',
+    lines: (rules: OfferRules): string[] => [
+      rules.premiumPerDay ? `Jusqu'à ${rules.premiumPerDay} réponses par jour` : 'Beaucoup plus de réponses',
+      'Tous les remplaçants, pour tous tes produits',
+      'Tes objectifs : ce que ta routine couvre, ce qui manque',
+    ],
+  },
+  /** Un compte d'avant la nouvelle règle : ce qu'il garde, ce qui change (`OFFRE.md`, partie 6). */
+  before: (rules: OfferRules): string => {
+    const gifts = [
+      ...(rules.welcome > 0 ? [`${rules.welcome} réponse${s(rules.welcome)}`] : []),
+      ...(rules.replacements > 0 ? [`${rules.replacements} remplaçant${s(rules.replacements)}`] : []),
+    ].join(' et ')
+    return `Tu étais déjà là : tout ce que tu as analysé reste ouvert, remplaçants compris.${gifts ? ` Et pour découvrir la nouvelle version, tu as ${gifts} en plus, une fois.` : ''}`
+  },
+}
 
 // ── Le bilan ─────────────────────────────────────────────────────────────
 
@@ -417,6 +486,48 @@ export const progressLine = (b: Bilan): string | null =>
   b.total === null || b.left === 0
     ? null
     : `${products(b.checked.length)} vérifié${s(b.checked.length)} sur ${b.atLeast ? `plus de ${b.total - 1}` : b.total}`
+
+// ── La suite : un produit après l'autre ──────────────────────────────────
+
+/** « 2e ». */
+const nth = (n: number): string => (n === 1 ? '1er' : `${n}e`)
+
+export const PLAN = {
+  /** Rien de vérifié. Sans l'accord santé, on parle de leur note, jamais d'elle. */
+  start: (b: Bilan, personal: boolean): { text: string; strong: string } => {
+    const strong = personal ? 'Lesquels te vont ?' : 'Lesquels sont bien notés ?'
+    if (b.total !== null && b.total > 1) {
+      return { text: `Tu utilises ${b.atLeast ? 'plus de ' : ''}${products(b.atLeast ? b.total - 1 : b.total)}. ${strong}`, strong }
+    }
+    return personal
+      ? { text: 'Tes produits sont-ils faits pour toi ?', strong: 'faits pour toi' }
+      : { text: "Que vaut vraiment ce que tu utilises ?", strong: 'vraiment' }
+  },
+  /** « 1 produit vérifié sur 5 ». */
+  progress: (b: Bilan): { text: string; strong: string } => ({
+    text: progressLine(b) ?? '',
+    strong: products(b.checked.length),
+  }),
+  first: 'Scanner un produit',
+  next: (b: Bilan): string => `Scanner mon ${nth(b.checked.length + 1)} produit`,
+  finish: "Finir aujourd'hui",
+  replace: (b: Bilan): string => (b.replace > 1 ? 'Remplacer le premier' : 'Voir par quoi le remplacer'),
+  another: 'Scanner avant mon prochain achat',
+}
+
+/** Juste après l'achat : la phrase de Stela, puis le geste qui sert tout de suite. */
+export const AFTER_PURCHASE = {
+  title: { text: 'Tu reprends le pouvoir sur ta beauté.', strong: 'le pouvoir' },
+  line: (b: Bilan): string => {
+    if (b.checked.length === 0) return 'Scanne un produit : je te dis s\'il te va, et par quoi le remplacer.'
+    if (b.total !== null && (b.left ?? 0) > 0) {
+      return `Scanne ton ${nth(b.checked.length + 1)} produit${b.atLeast ? '' : ` sur ${b.total}`}. On finit aujourd'hui.`
+    }
+    return b.replace > 0 ? 'Regardons par quoi remplacer ce qui ne te va pas.' : 'Scanne chaque produit avant de l\'acheter.'
+  },
+  later: "Aller à l'accueil",
+  waiting: 'Ton abonnement arrive sur ton compte…',
+}
 
 /** Ses deux réponses, telles quelles : « 3 à 5 produits arrêtés cette année ». */
 export const STOPPED_SAID: Record<'un_deux' | 'trois_cinq' | 'plus_cinq', string> = {

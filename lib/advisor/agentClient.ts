@@ -49,8 +49,8 @@ function normalizeOffer(v: unknown): 'none' | 'offer' {
 export class AdvisorNoCreditsError extends Error {
   used?: number
   limit?: number
-  constructor(message: string, used?: number, limit?: number) {
-    super(message)
+  constructor(used?: number, limit?: number) {
+    super('no_credits')
     this.name = 'AdvisorNoCreditsError'
     this.used = used
     this.limit = limit
@@ -133,12 +133,7 @@ async function askAdvisorAgentOnce(
       | { code?: string; error?: string; credits?: { used?: number; limit?: number } }
       | null
     if (res.status === 429 && errBody?.code === 'no_credits') {
-      throw new AdvisorNoCreditsError(
-        errBody.error ??
-          'Tu as utilisé tous tes crédits du jour. Reviens demain ou passe en Premium pour en avoir plus 💜',
-        errBody.credits?.used,
-        errBody.credits?.limit,
-      )
+      throw new AdvisorNoCreditsError(errBody.credits?.used, errBody.credits?.limit)
     }
     if (res.status === 429) throw new AdvisorRateLimitError()
     throw new AdvisorUnavailableError()
@@ -226,12 +221,7 @@ async function readAdvisorStream(
       | { code?: string; error?: string; credits?: { used?: number; limit?: number } }
       | null
     if (res.status === 429 && errBody?.code === 'no_credits') {
-      throw new AdvisorNoCreditsError(
-        errBody.error ??
-          'Tu as utilisé tous tes crédits du jour. Reviens demain ou passe en Premium pour en avoir plus 💜',
-        errBody.credits?.used,
-        errBody.credits?.limit,
-      )
+      throw new AdvisorNoCreditsError(errBody.credits?.used, errBody.credits?.limit)
     }
     if (res.status === 429) throw new AdvisorRateLimitError()
     throw new AdvisorUnavailableError()

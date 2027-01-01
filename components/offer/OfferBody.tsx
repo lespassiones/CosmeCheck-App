@@ -5,7 +5,6 @@
  */
 import type { FC, ReactNode } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
-import { Image } from 'expo-image'
 import { Ionicons } from '@expo/vector-icons'
 
 import { colors } from '@/constants/colors'
@@ -19,9 +18,6 @@ import { CATALOG_SIZE_LABEL } from '@/lib/onboarding/content'
 import { formatEuros, type OfferMoney } from '@/lib/offer/money'
 import type { OfferView } from '@/lib/offer/view'
 import { MINE_LABEL, OFFER_PARTS, PREMIUM_LINE, RESULT_LINE, betterLabel, changesTitle } from '@/lib/offer/words'
-
-const LAUREL_L = require('../../assets/images/onboarding/laurel-left.webp')
-const LAUREL_R = require('../../assets/images/onboarding/laurel-right.webp')
 
 const SectionTitle: FC<{ children: string }> = ({ children }) => (
   <Text style={styles.sectionTitle} accessibilityRole="header">
@@ -126,14 +122,12 @@ const Money: FC<{ money: OfferMoney }> = ({ money }) => (
       </Text>
       <Text style={styles.moneyLostCaption}>{money.said}</Text>
     </View>
-    {money.premium ? (
-      <View style={[styles.moneyTile, styles.moneyPremium]}>
-        <Text style={styles.moneyPremiumAmount} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
-          {money.premium.value}
-        </Text>
-        <Text style={styles.moneyPremiumCaption}>{money.premium.caption}</Text>
-      </View>
-    ) : null}
+    <View style={[styles.moneyTile, styles.moneyPremium]}>
+      <Text style={styles.moneyPremiumAmount} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+        {money.premium.value}
+      </Text>
+      <Text style={styles.moneyPremiumCaption}>{money.premium.caption}</Text>
+    </View>
   </View>
 )
 
@@ -173,15 +167,11 @@ export const OfferBody: FC<{
   )
 }
 
-/** La taille du catalogue, vérifiée : la seule preuve qu'on affiche. */
+/** La taille du catalogue, vérifiée : la seule preuve qu'on affiche. Sans lauriers : ce n'est pas un prix gagné. */
 export const CatalogProof: FC = () => (
   <View style={styles.proof} accessible accessibilityLabel={`${CATALOG_SIZE_LABEL} produits dans notre base`}>
-    <Image source={LAUREL_L} style={styles.laurel} contentFit="contain" />
-    <View style={styles.proofTexts}>
-      <Text style={styles.proofNum}>{CATALOG_SIZE_LABEL}</Text>
-      <Text style={styles.proofLabel}>produits dans notre base</Text>
-    </View>
-    <Image source={LAUREL_R} style={styles.laurel} contentFit="contain" />
+    <Text style={styles.proofNum}>{CATALOG_SIZE_LABEL}</Text>
+    <Text style={styles.proofLabel}>produits dans notre base</Text>
   </View>
 )
 
@@ -271,9 +261,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
 
-  proof: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, marginTop: 28 },
-  laurel: { width: 20, height: 46 },
-  proofTexts: { alignItems: 'center' },
+  proof: { alignItems: 'center', marginTop: 28 },
   proofNum: { fontFamily: fontFamilies.bold, fontSize: 24, color: colors.ink },
   proofLabel: { fontFamily: fontFamilies.regular, fontSize: 13, color: colors.inkMuted },
 })

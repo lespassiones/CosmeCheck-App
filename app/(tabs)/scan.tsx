@@ -36,7 +36,7 @@ import { ROUTES } from '@/constants/routes'
 import { useAnalysis } from '@/hooks/useAnalysis'
 import { useAuth } from '@/hooks/useAuth'
 import { useProfile } from '@/hooks/useProfile'
-import type { RunAnalysisParams } from '@/lib/analysis/analyser'
+import { NO_ANSWER_MESSAGE, type RunAnalysisParams } from '@/lib/analysis/analyser'
 import { cacheProductImage } from '@/lib/storage/productImageCache'
 import { clearPendingInci, getPendingInci } from '@/lib/storage/session'
 import { BackgroundGlow } from '@/components/design/BackgroundGlow'
@@ -204,9 +204,8 @@ const ScanScreen: FC = () => {
     else router.replace(ROUTES.TABS.HOME)
   }, [router, returnTo])
 
-  // Crédits épuisés → modale globale gère l'upsell, on masque la bannière.
-  const isCreditError = error?.toLowerCase().includes('crédit') ?? false
-  const showErrorBanner = failed && !!error && !isCreditError && !isAnalyzing
+  // Plus de réponse de Perle : la feuille du bilan s'ouvre, on masque la bannière.
+  const showErrorBanner = failed && !!error && error !== NO_ANSWER_MESSAGE && !isAnalyzing
 
   // Code-barres : pas de bannière sur la caméra plein écran. Sans ce message,
   // un échec (délai, serveur) faisait juste disparaître l'overlay.

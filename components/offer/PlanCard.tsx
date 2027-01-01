@@ -1,0 +1,91 @@
+/**
+ * La suite, en une carte : ses produits vérifiés, ce qu'il reste, et UN bouton
+ * (`lib/offer/plan.ts`). En haut de l'accueil, et sous la fiche d'un produit qu'on
+ * vient de vérifier, pour enchaîner sur le suivant.
+ *
+ * Sous une fiche, elle se tait quand elle n'aide pas : en gratuit sans réponse, la
+ * carte fermée juste au-dessus dit déjà tout.
+ */
+import type { FC } from 'react'
+import { StyleSheet, Text, View } from 'react-native'
+import { router } from 'expo-router'
+
+import { WhiteCard } from '@/components/design/WhiteCard'
+import { Slots } from '@/components/offer/OfferHero'
+import { PrimaryButton } from '@/components/onboarding/flow/ui'
+import { colors } from '@/constants/colors'
+import { ROUTES } from '@/constants/routes'
+import { spacing } from '@/constants/spacing'
+import { fontFamilies } from '@/constants/typography'
+import { useCredits } from '@/hooks/useCredits'
+import { useIsPremium } from '@/hooks/useIsPremium'
+import { useOfferPerson } from '@/hooks/useOfferPerson'
+import { useOfferRules } from '@/hooks/useOfferRules'
+import { phCapture } from '@/lib/analytics/posthog'
+import { openOffer } from '@/lib/offer/openOffer'
+import { planFor, type Plan } from '@/lib/offer/plan'
+import { nextFreeAnswer } from '@/lib/offer/rules'
+import { bilanSlots } from '@/lib/offer/view'
+
+const helps = (plan: Plan, premium: boolean): boolean =>
+  premium ? plan.action !== 'scan' : plan.action === 'verify' && plan.does === 'scan'
+
+export const PlanCard: FC<{ where: 'home' | 'sheet' }> = ({ where }) => {
+  const { person, isLoading } = useOfferPerson()
+  const { credits, remaining } = useCredits()
+  const rules = useOfferRules()
+  const premium = useIsPremium()
+  if (isLoading) return null
+
+  const { bilan, personal } = person
+  const plan = planFor({
+    bilan,
+    personal,
+    premium,
+    answers: credits?.ok ? remaining : null,
+    when: nextFreeAnswer(rules, new Date()),
+  })
+  if (where === 'sheet' && !helps(plan, premium)) return null
+
+  const slots = bilanSlots(bilan)
+  const at = plan.title.text.indexOf(plan.title.strong)
+  const go = () => {
+    if (where === 'home') phCapture('home_plan_tapped', { action: plan.action })
+    if (plan.does === 'offer') return openOffer('credits')
+    if (plan.does === 'sheet' && plan.analysisId) return router.push(ROUTES.ANALYSE.DETAIL(plan.analysisId))
+    const scan = { pathname: ROUTES.TABS.SCAN, params: { mode: 'barcode' } } as const
+    // Depuis une fiche, on revient aux onglets : jamais deux copies de l'appli empilées.
+    if (where === 'sheet') router.dismissTo(scan)
+    else router.push(scan)
+  }
+
+  return (
+    <WhiteCard padding={spacing.base} style={where === 'home' ? styles.home : styles.sheet}>
+      <Text style={styles.title} accessibilityRole="header">
+        {plan.title.text.slice(0, at)}
+        <Text style={styles.strong}>{plan.title.strong}</Text>
+        {plan.title.text.slice(at + plan.title.strong.length)}
+      </Text>
+      {slots ? (
+        <View style={styles.slots}>
+          <Slots slots={slots} on="white" inset={spacing.base * 2} />
+        </View>
+      ) : null}
+      {plan.line ? <Text style={styles.line}>{plan.line}</Text> : null}
+      <View style={styles.button}>
+        <PrimaryButton compact label={plan.button} onPress={go} />
+      </View>
+    </WhiteCard>
+  )
+}
+
+const styles = StyleSheet.create({
+  home: { marginBottom: spacing.base },
+  sheet: { marginTop: spacing.base },
+  title: { fontFamily: fontFamilies.bold, fontSize: 19, lineHeight: 25, letterSpacing: -0.3, color: colors.ink, textAlign: 'center' },
+  strong: { color: colors.roseDeep },
+  // Les cases portent déjà leur marge du haut.
+  slots: { marginTop: -4 },
+  line: { fontFamily: fontFamilies.regular, fontSize: 15, lineHeight: 21, color: colors.inkMuted, textAlign: 'center', marginTop: spacing.md },
+  button: { marginTop: spacing.base },
+})

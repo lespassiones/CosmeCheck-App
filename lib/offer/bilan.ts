@@ -17,6 +17,8 @@ export interface CheckedProduct {
   imageUrl: string | null
   /** Score « pour toi », 0 à 100. */
   score: number
+  /** Son analyse, pour rouvrir sa fiche. Absente : vérifié dans le parcours seulement. */
+  analysisId?: string
 }
 
 export interface Bilan {

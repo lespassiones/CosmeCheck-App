@@ -10,7 +10,7 @@ import Animated from 'react-native-reanimated'
 
 import { colors } from '@/constants/colors'
 import { fontFamilies } from '@/constants/typography'
-import { ClosedTile, ProductTile } from '@/components/offer/ProductTile'
+import { ClosedTile, ProductTile, type TileGround } from '@/components/offer/ProductTile'
 import { NIGHT_GRADIENT, ROSE_ON_NIGHT } from '@/components/offer/theme'
 import { fade, fadeUp } from '@/components/onboarding/flow/motion'
 import { FLOW_MAX_WIDTH } from '@/components/onboarding/flow/ui'
@@ -30,10 +30,10 @@ const cut = (text: string, strong: string): [string, string, string] => {
   return at < 0 ? [text, '', ''] : [text.slice(0, at), strong, text.slice(at + strong.length)]
 }
 
-/** Ses produits vérifiés, leur score, et une case « ? » par produit qui reste. */
-export const Slots: FC<{ slots: OfferSlots }> = ({ slots }) => {
+/** Ses produits vérifiés, leur score, et une case « ? » par produit qui reste. `inset` : la marge de chaque côté. */
+export const Slots: FC<{ slots: OfferSlots; on?: TileGround; inset?: number }> = ({ slots, on = 'night', inset = GUTTER }) => {
   const { width } = useWindowDimensions()
-  const room = Math.min(width, FLOW_MAX_WIDTH) - GUTTER * 2
+  const room = Math.min(width, FLOW_MAX_WIDTH) - inset * 2
   const size = Math.min(60, Math.floor((room - GAP * (MAX_SLOTS - 1)) / MAX_SLOTS))
   const left = slots.closed + slots.more
   const said = [
@@ -41,11 +41,11 @@ export const Slots: FC<{ slots: OfferSlots }> = ({ slots }) => {
     ...(left > 0 ? [`${left} ${left > 1 ? 'autres' : 'autre'}`] : []),
   ].join('. ')
   const tiles = [
-    ...slots.checked.map((p) => <ProductTile key={p.key} imageUrl={p.imageUrl} score={p.score} size={size} />),
+    ...slots.checked.map((p) => <ProductTile key={p.key} imageUrl={p.imageUrl} score={p.score} size={size} on={on} />),
     ...Array.from({ length: slots.closed }, (_, i) => (
-      <ClosedTile key={`reste-${i}`} size={size} best={i === 0 ? slots.best : null} />
+      <ClosedTile key={`reste-${i}`} size={size} best={i === 0 ? slots.best : null} on={on} />
     )),
-    ...(slots.more > 0 ? [<ClosedTile key="plus" size={size} text={`+${slots.more}`} />] : []),
+    ...(slots.more > 0 ? [<ClosedTile key="plus" size={size} text={`+${slots.more}`} on={on} />] : []),
   ]
   const chips = slots.checked.length > 0 || slots.best !== null
   return (
@@ -113,12 +113,12 @@ const styles = StyleSheet.create({
   column: { width: '100%', maxWidth: FLOW_MAX_WIDTH, alignSelf: 'center' },
   hero: {
     paddingHorizontal: GUTTER,
-    paddingBottom: 24,
+    paddingBottom: 20,
     borderBottomLeftRadius: 32,
     borderBottomRightRadius: 32,
     overflow: 'hidden',
   },
-  heroTight: { paddingBottom: 18 },
+  heroTight: { paddingBottom: 16 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 4 },
   perle: { width: 70, height: 81 },
   perleTight: { width: 54, height: 62 },

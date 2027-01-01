@@ -2,21 +2,31 @@
 import { formatEuros, offerMoney } from '@/lib/offer/money'
 
 const NB = String.fromCharCode(0xa0)
-const stopped = { said: '3 à 5 produits arrêtés cette année', euros: 60 }
-const prices = { yearlyPrice: '59,99 €', yearlyPerDay: '0,16 €' }
+const stopped = { said: 'Plus de 5 produits arrêtés cette année', euros: 120 }
+const yearly = { label: '59,99 €', price: 59.99, currency: 'EUR' }
+const prices = { yearly, yearlyPerDay: '0,16 €' }
 
 describe('argent', () => {
   it('le prix par jour, sauf quand un essai est affiché : le montant prélevé passe devant', () => {
     expect(offerMoney({ stopped, ...prices, trial: false })).toEqual({
-      euros: 60,
+      euros: 120,
       said: stopped.said,
       premium: { value: '0,16 €', caption: 'par jour avec Premium' },
     })
     expect(offerMoney({ stopped, ...prices, trial: true })?.premium).toEqual({ value: '59,99 €', caption: 'par an avec Premium' })
   })
 
-  it('magasin muet : ses réponses seules', () => {
-    expect(offerMoney({ stopped, yearlyPrice: null, yearlyPerDay: null, trial: false })?.premium).toBeNull()
+  it('seulement si ses pertes font au moins une fois et demie le prix', () => {
+    const lost = (euros: number) => offerMoney({ stopped: { ...stopped, euros }, ...prices, trial: true })
+    // « ≈ 60 € » à côté de « 59,99 € » disait que ça revient au même.
+    expect(lost(60)).toBeNull()
+    expect(lost(89)).toBeNull()
+    expect(lost(90)).not.toBeNull()
+  })
+
+  it('magasin muet, ou autre monnaie : rien à comparer', () => {
+    expect(offerMoney({ stopped, yearly: null, yearlyPerDay: null, trial: false })).toBeNull()
+    expect(offerMoney({ stopped, yearly: { label: '$59.99', price: 59.99, currency: 'USD' }, yearlyPerDay: null, trial: false })).toBeNull()
   })
 
   it('aucun montant sans ses deux réponses', () => {

@@ -44,7 +44,7 @@ export const Step3Goals: FC<Props> = ({ value, onChange }) => {
     <View style={styles.root}>
       <Text style={styles.intro}>
         Choisis tes objectifs principaux : on personnalisera tes analyses et les
-        conseils de ton Beauty Advisor.
+        conseils de Perle.
       </Text>
 
       {/* Groupes (Visage / Corps / Cheveux / Routine) : sous-libellé gris + puces. */}

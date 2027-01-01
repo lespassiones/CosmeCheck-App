@@ -51,6 +51,7 @@ import { ObservationsCard } from './ObservationsCard'
 import { PenaltySummaryStrip } from './PenaltySummaryStrip'
 import { RestrictionsSheet } from './RestrictionsSheet'
 import { CompatibilityCard } from './CompatibilityCard'
+import { PlanCard } from '@/components/offer/PlanCard'
 import { ReplacementsCard } from '@/components/offer/ReplacementsCard'
 import { ReviewPromptCard } from '@/components/review/ReviewPromptCard'
 import { loadReviewState, saveReviewState } from '@/lib/review/storage'
@@ -370,6 +371,9 @@ export const AnalysisResultPanel: FC<Props> = ({
         onOpen={openReplacement}
         onSeeAisle={seeAisle}
       />
+
+      {/* Le produit suivant, dès que celui-ci est vérifié pour elle. */}
+      {checked ? <PlanCard where="sheet" /> : null}
 
       {/* Cartes de sollicitation (exclusives, cf. handleBlocksReady) : re-demande
           notifications (prioritaire) OU avis store. */}

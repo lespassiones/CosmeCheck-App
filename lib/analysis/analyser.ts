@@ -74,11 +74,14 @@ export interface CreditsPayload {
 
 // ─── Erreurs custom ───────────────────────────────────────────────────────────
 
+/** Jamais lu à l'écran : la feuille du bilan s'ouvre à la place. */
+export const NO_ANSWER_MESSAGE = 'Plus de réponse de Perle'
+
 export class CreditExhaustedError extends Error {
   readonly code = 'CREDIT_EXHAUSTED' as const
   readonly credits: CreditsPayload | null
-  constructor(message = 'Crédits épuisés', credits: CreditsPayload | null = null) {
-    super(message)
+  constructor(credits: CreditsPayload | null = null) {
+    super(NO_ANSWER_MESSAGE)
     this.name = 'CreditExhaustedError'
     this.credits = credits
   }
@@ -305,11 +308,7 @@ export async function runAnalysis(params: RunAnalysisParams): Promise<RunAnalysi
     // 429 = crédits épuisés SEULEMENT avec `code`/`credits` : analyser ne débite
     // pas, ses 429 sont des rate-limits (qui ouvraient à tort la feuille crédits).
     if (status === 429 && isNoCreditsRefusal(status, errorBody)) {
-      const credits = extractCredits(errorBody)
-      const msg =
-        (errorBody && typeof errorBody.error === 'string' && errorBody.error) ||
-        'Crédits épuisés'
-      throw new CreditExhaustedError(msg, credits)
+      throw new CreditExhaustedError(extractCredits(errorBody))
     }
 
     if (status > 0) {

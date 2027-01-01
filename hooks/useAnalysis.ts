@@ -48,7 +48,7 @@ interface UseAnalysisReturn {
 
 /** Traduit une erreur runner en message utilisateur (FR). */
 function toErrorMessage(err: unknown): string {
-  if (err instanceof CreditExhaustedError) return err.message || 'Crédits épuisés'
+  if (err instanceof CreditExhaustedError) return err.message
   if (err instanceof NetworkError) return err.message || 'Connexion impossible'
   if (err instanceof ApiError) return err.message || 'Erreur du serveur'
   if (err instanceof Error) return err.message

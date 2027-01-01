@@ -40,6 +40,7 @@ import { StaggerItem } from '@/components/design/motion'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 import { db } from '@/lib/supabase/client'
 import { useAuth } from '@/hooks/useAuth'
+import { PROMISE_COST } from '@/lib/offer/words'
 
 interface Props {
   visible: boolean
@@ -220,7 +221,7 @@ export const PromesseChooserSheet: FC<Props> = ({ visible, onClose, returnTo }) 
           </View>
 
           <Text style={styles.footnote}>
-            La vérification automatique utilise jusqu’à 3 crédits.
+            {PROMISE_COST}
           </Text>
         </Animated.View>
       </View>

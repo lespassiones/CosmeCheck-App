@@ -38,8 +38,8 @@ import { ROUTES } from '@/constants/routes'
 import { supabase } from '@/lib/supabase/client'
 import { runAnalysis } from '@/lib/analysis/analyser'
 import { useAuth } from '@/hooks/useAuth'
+import { useNoAnswerLine } from '@/hooks/useNoAnswerLine'
 import { isNoCreditsResponse } from '@/lib/credits/exhaustedStore'
-import { creditsResetLabel } from '@/lib/credits/resetLabel'
 import { runAfterModalClose } from '@/lib/navigation/afterModalClose'
 import { LONG_AI_TIMEOUT_MS } from '@/lib/supabase/fetchTimeout'
 
@@ -75,6 +75,7 @@ const STEPS: { key: Exclude<Step, 'running'>; label: string }[] = [
 export const CoherenceWizard: FC<{ options: AnalysisOption[] }> = ({ options }) => {
   const { user } = useAuth()
   const userId = user?.id ?? null
+  const noAnswer = useNoAnswerLine()
 
   const [step, setStep] = useState<Step>('description')
   const [maxStep, setMaxStep] = useState<Step>('description')
@@ -201,12 +202,12 @@ export const CoherenceWizard: FC<{ options: AnalysisOption[] }> = ({ options }) 
         timeout: LONG_AI_TIMEOUT_MS,
       })
       if (fnError) {
-        // Plus de crédits → message ICI, pas la feuille globale : cet écran est
+        // Plus de réponse → message ICI, pas la feuille globale : cet écran est
         // une fenêtre native, iOS refuserait de la présenter par-dessus. Sinon
         // Edge Function indisponible → dégradation gracieuse.
         const noCredits = await isNoCreditsResponse(fnError)
         if (!noCredits) setUnavailable(true)
-        else setError(`Plus de crédits pour analyser la promesse. Ils reviennent ${creditsResetLabel('daily')}.`)
+        else setError(noAnswer)
         setStep('confirm')
         return
       }

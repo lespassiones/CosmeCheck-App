@@ -229,7 +229,7 @@ export function commitLines(p: { pains: readonly PainKey[]; wasted: number | nul
 
 /**
  * Sous le contrat, pour un invité (G) : signer n'est pas acheter, et l'appli
- * s'utilise en gratuit. Le nombre de crédits est LU (`credit_tiers`) ; quand il
+ * s'utilise en gratuit. Le nombre de réponses est LU (`credit_tiers`) ; quand il
  * manque, la phrase s'en passe. Jusqu'au 31/12/2026, cet écran annonçait un
  * abonnement obligatoire.
  */
@@ -239,7 +239,7 @@ export function commitNotice(free: { amount: number; per: string } | null): { le
   return {
     lead,
     rest: known
-      ? `CosmeCheck marche aussi en gratuit, avec ${free.amount} crédit${free.amount > 1 ? 's' : ''} ${free.per}.`
+      ? `CosmeCheck marche aussi en gratuit, avec ${free.amount} réponse${free.amount > 1 ? 's' : ''} de Perle ${free.per}.`
       : 'CosmeCheck marche aussi en gratuit.',
   }
 }

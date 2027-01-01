@@ -33,6 +33,7 @@ import { colors } from '@/constants/colors'
 import { radius, spacing } from '@/constants/spacing'
 import { fontFamilies } from '@/constants/typography'
 import { periodLabel, useCreditTiers } from '@/hooks/useCreditTiers'
+import { BALANCE } from '@/lib/offer/words'
 import { useRestorePurchases } from '@/hooks/useRestorePurchases'
 import { getCustomerInfo, withTimeout } from '@/lib/revenucat/client'
 import { summarizeSubscription, type SummaryRow } from '@/lib/paywall/subscriptionSummary'
@@ -63,7 +64,7 @@ export const MySubscriptionView: FC<Props> = ({ initialCustomerInfo, onClose }) 
   const { data: tiers } = useCreditTiers()
   const premiumTier = tiers?.premium ?? null
   const creditsRow: SummaryRow | null = premiumTier
-    ? { label: 'Crédits IA', value: `${premiumTier.amount} ${periodLabel(premiumTier.period)}`.trim() }
+    ? { label: BALANCE.title, value: `${premiumTier.amount} ${periodLabel(premiumTier.period)}`.trim() }
     : null
   const rows = creditsRow ? [...summary.rows, creditsRow] : summary.rows
 

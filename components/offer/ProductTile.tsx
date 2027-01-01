@@ -1,4 +1,7 @@
-/** Un produit dans l'offre : sa photo, et son score posé au bord. Une case « ? » quand il reste à vérifier. */
+/**
+ * Un produit vérifié : sa photo, et son score posé au bord. Une case « ? » quand il
+ * reste à vérifier. Sur la nuit de l'offre, ou sur une carte blanche de l'appli.
+ */
 import type { FC } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { Image } from 'expo-image'
@@ -18,8 +21,15 @@ const ScoreChip: FC<{ score: number }> = ({ score }) => (
   </View>
 )
 
-export const ProductTile: FC<{ imageUrl: string | null; score: number; size: number }> = ({ imageUrl, score, size }) => (
-  <View style={[styles.tile, styles.photo, { width: size, height: size }]}>
+export type TileGround = 'night' | 'white'
+
+export const ProductTile: FC<{ imageUrl: string | null; score: number; size: number; on?: TileGround }> = ({
+  imageUrl,
+  score,
+  size,
+  on = 'night',
+}) => (
+  <View style={[styles.tile, styles.photo, on === 'white' && styles.photoOnWhite, { width: size, height: size }]}>
     {imageUrl ? (
       <Image
         source={{ uri: imageUrl }}
@@ -35,9 +45,14 @@ export const ProductTile: FC<{ imageUrl: string | null; score: number; size: num
 )
 
 /** `text` : « ? », ou « +6 » pour ce qui ne tient pas dans la rangée. */
-export const ClosedTile: FC<{ size: number; text?: string; best?: number | null }> = ({ size, text = '?', best = null }) => (
-  <View style={[styles.tile, styles.closed, { width: size, height: size }]}>
-    <Text style={[styles.mark, text !== '?' && styles.more]}>{text}</Text>
+export const ClosedTile: FC<{ size: number; text?: string; best?: number | null; on?: TileGround }> = ({
+  size,
+  text = '?',
+  best = null,
+  on = 'night',
+}) => (
+  <View style={[styles.tile, styles.closed, on === 'white' && styles.closedOnWhite, { width: size, height: size }]}>
+    <Text style={[styles.mark, text !== '?' && styles.more, on === 'white' && styles.markOnWhite]}>{text}</Text>
     {best !== null ? <ScoreChip score={best} /> : null}
   </View>
 )
@@ -45,9 +60,12 @@ export const ClosedTile: FC<{ size: number; text?: string; best?: number | null 
 const styles = StyleSheet.create({
   tile: { borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   photo: { backgroundColor: colors.surface },
+  photoOnWhite: { borderWidth: 1, borderColor: colors.border },
   closed: { backgroundColor: NIGHT_TILE, borderWidth: 1.5, borderStyle: 'dashed', borderColor: NIGHT_LINE },
+  closedOnWhite: { backgroundColor: colors.bg, borderColor: colors.gray300 },
   mark: { fontFamily: fontFamilies.bold, fontSize: 22, lineHeight: 27, color: ROSE_ON_NIGHT },
   more: { fontSize: 16, lineHeight: 20, color: colors.surface },
+  markOnWhite: { color: colors.rose },
   chip: { position: 'absolute', bottom: -9, borderRadius: 999, paddingHorizontal: 7, paddingVertical: 2 },
   chipText: { fontFamily: fontFamilies.bold, fontSize: 11.5, lineHeight: 15, color: colors.surface },
 })

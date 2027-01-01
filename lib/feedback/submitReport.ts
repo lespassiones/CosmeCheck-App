@@ -18,7 +18,7 @@ import { supabase, db } from '@/lib/supabase/client'
 
 /** Objets signalables (hors analyses, qui ont déjà leur bouton dédié). */
 export const REPORT_OBJECTS = [
-  { key: 'advisor', label: "L'assistant IA (Beauty Advisor)" },
+  { key: 'advisor', label: "Perle, l'assistante IA" },
   { key: 'promesse', label: 'Une analyse de promesse' },
   { key: 'other', label: 'Un autre problème ou une suggestion' },
 ] as const

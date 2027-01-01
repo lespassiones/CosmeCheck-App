@@ -27,7 +27,7 @@ const PRIVACY_SECTIONS: LegalSection[] = [
           bullets: [
             "Données de compte : email, prénom (optionnel), mot de passe chiffré.",
             "Profil beauté : type de peau, préoccupations, allergies déclarées, restrictions d'ingrédients (saisis volontairement par toi).",
-            "Activité dans l'app : analyses effectuées, produits ajoutés à la routine, comparaisons, conversations avec l'assistant Beauty Advisor.",
+            "Activité dans l'app : analyses effectuées, produits ajoutés à la routine, comparaisons, conversations avec Perle, l'assistante de l'Application.",
             "Données techniques : identifiant utilisateur, horodatage des actions, compteurs de quota quotidien, logs d'erreurs anonymes.",
             "Lorsque tu scannes un produit : le code-barres du produit.",
             "Si tu proposes une photo pour signaler ou illustrer un produit : cette photo est conservée sur nos serveurs afin d'être vérifiée par notre équipe de modération.",
@@ -68,7 +68,7 @@ const PRIVACY_SECTIONS: LegalSection[] = [
           ],
           bullets: [
             "Supabase (base de données et authentification) : serveurs Amazon Web Services en Irlande (région eu-west-1, UE). Conformité RGPD assurée par les Clauses Contractuelles Types.",
-            "OpenAI (modèles GPT, la technologie de ChatGPT, utilisés par l'assistant Beauty Advisor et par la personnalisation des analyses, synthèses et comparaisons ; appels via l'API professionnelle, pas via l'application ChatGPT grand public) : États-Unis, transferts encadrés par les Clauses Contractuelles Types ; données API non utilisées pour l'entraînement, conservées 30 jours maximum côté fournisseur.",
+            "OpenAI (modèles GPT, la technologie de ChatGPT, utilisés par Perle, l'assistante de l'Application, et par la personnalisation des analyses, synthèses et comparaisons ; appels via l'API professionnelle, pas via l'application ChatGPT grand public) : États-Unis, transferts encadrés par les Clauses Contractuelles Types ; données API non utilisées pour l'entraînement, conservées 30 jours maximum côté fournisseur.",
             "Anthropic (modèle Claude, en secours quand OpenAI ne répond pas, pour les mêmes fonctions ; appels via l'API professionnelle, pas via l'application Claude grand public) : États-Unis, transferts encadrés par les Clauses Contractuelles Types ; données API non utilisées pour l'entraînement, supprimées sous 30 jours côté fournisseur, sauf obligation légale ou contenu contraire à ses règles d'usage.",
             "Mistral AI (en complément et en dernier secours) : société française, hébergement principalement dans l'Union européenne.",
             "PostHog (mesure d'audience anonyme, pour comprendre l'usage global de l'app) : serveurs situés dans l'Union européenne ; aucune donnée nominative ni enregistrement d'écran.",
@@ -83,7 +83,7 @@ const PRIVACY_SECTIONS: LegalSection[] = [
         {
           title: '7. Transferts hors UE et traitement par IA',
           paragraphs: [
-            "Pour personnaliser tes analyses, tes synthèses, tes comparaisons et les réponses de l'assistant Beauty Advisor, les informations nécessaires, y compris, le cas échéant, ton profil beauté (type de peau, sensibilités, restrictions d'ingrédients) et la composition des produits, sont transmises de façon sécurisée à nos prestataires d'intelligence artificielle : les modèles GPT d'OpenAI, la technologie de ChatGPT, et en secours Claude, d'Anthropic, puis Mistral AI. Ce traitement n'a lieu que si tu as renseigné ces informations et repose sur ton consentement (art. 6.1.a et 9.2.a RGPD).",
+            "Pour personnaliser tes analyses, tes synthèses, tes comparaisons et les réponses de Perle, l'assistante de l'Application, les informations nécessaires, y compris, le cas échéant, ton profil beauté (type de peau, sensibilités, restrictions d'ingrédients) et la composition des produits, sont transmises de façon sécurisée à nos prestataires d'intelligence artificielle : les modèles GPT d'OpenAI, la technologie de ChatGPT, et en secours Claude, d'Anthropic, puis Mistral AI. Ce traitement n'a lieu que si tu as renseigné ces informations et repose sur ton consentement (art. 6.1.a et 9.2.a RGPD).",
             "Les appels aux modèles d'OpenAI et d'Anthropic impliquent un transfert de données vers les États-Unis, encadré par les Clauses Contractuelles Types de la Commission européenne. Les données transmises via l'API ne sont pas utilisées pour entraîner les modèles et sont supprimées sous 30 jours côté fournisseur, sauf obligation légale ou contenu contraire à ses règles d'usage. Tu peux à tout moment retirer ton consentement en effaçant ton profil beauté depuis « Mon profil ».",
           ],
         },

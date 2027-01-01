@@ -51,8 +51,11 @@ import type { OfferPerson } from '@/lib/offer/person'
 import { offerView } from '@/lib/offer/view'
 import { BUY_LABEL } from '@/lib/offer/words'
 
-/** En dessous (en dp), les formules du pied se resserrent : le haut doit se lire sans défiler. */
-const COMPACT_HEIGHT = 900
+/**
+ * En dessous (en dp), les formules du pied se resserrent : le haut se lit sans défiler,
+ * et la carte suivante dépasse, ce qui invite à descendre. Tous les téléphones.
+ */
+const COMPACT_HEIGHT = 960
 /** En dessous, les textes du haut aussi (iPhone SE, petits Android). */
 const TIGHT_HEIGHT = 740
 
@@ -84,9 +87,13 @@ export const OnboardingPaywall: FC<Props> = ({ checkout, person, onLater, number
   // L'heure de l'arrivée : la date annoncée ne bouge pas pendant la lecture.
   const [openedAt] = useState(() => new Date())
   const view = offerView({ source, person, rules, numbers, newcomer: !!onSignIn, answersLeft, now: openedAt })
+  const yearly = checkout.yearly?.product
   const money = offerMoney({
     stopped: person.stopped,
-    yearlyPrice: isFallbackPrice ? null : labels.yearlyPrice,
+    yearly:
+      isFallbackPrice || !yearly || !labels.yearlyPrice
+        ? null
+        : { label: labels.yearlyPrice, price: yearly.price, currency: yearly.currencyCode },
     yearlyPerDay: isFallbackPrice ? null : labels.yearlyPerDay,
     trial: yearlyTrial !== null,
   })
@@ -260,7 +267,8 @@ const styles = StyleSheet.create({
     height: 1000,
     backgroundColor: NIGHT_GRADIENT[0],
   },
-  body: { paddingHorizontal: 20 },
+  // La première carte remonte : on en voit le haut sans défiler.
+  body: { paddingHorizontal: 20, marginTop: -8 },
   reassure: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 22 },
   reassureText: { fontFamily: fontFamilies.regular, fontSize: 13.5, color: colors.inkMuted },
   legal: {

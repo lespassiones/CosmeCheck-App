@@ -36,7 +36,7 @@ export const AdvisorFAB: FC<Props> = ({ onPress, size = 56 }) => {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel="Ouvrir le Beauty Advisor"
+      accessibilityLabel="Poser une question à Perle"
       onPress={() => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {})
         onPress()

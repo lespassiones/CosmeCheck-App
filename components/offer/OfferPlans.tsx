@@ -80,7 +80,9 @@ const AnnualCard: FC<{
           <ActivityIndicator color={colors.rose} style={styles.loading} />
         ) : trial && compact ? (
           // Pas de badge à côté du titre : il passait sous le prix sur un iPhone SE.
-          <Text style={[styles.sub, styles.subTrial]}>{nb(trial.free)}</Text>
+          <Text style={[styles.sub, styles.subTrial]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+            {nb([trial.free, savePercent ? `-${savePercent} %` : null].filter(Boolean).join(' · '))}
+          </Text>
         ) : trial ? (
           saving ? <Text style={styles.sub}>{saving}</Text> : null
         ) : (

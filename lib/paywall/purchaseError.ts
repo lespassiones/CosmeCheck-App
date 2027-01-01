@@ -129,9 +129,8 @@ export function purchaseErrorMessage(
       return {
         title: 'Tarif pas encore confirmé',
         body:
-          `${store} n'a pas encore renvoyé l'abonnement. Touche « Recharger les ` +
-          'tarifs » : tant que le tarif exact n\'est pas affiché, aucun paiement ' +
-          'ne peut être lancé.',
+          `${store} met du temps à répondre. Touche « Recharger les tarifs ». ` +
+          "Rien n'est débité tant que le prix n'est pas affiché.",
       }
     case 'identity':
       return {

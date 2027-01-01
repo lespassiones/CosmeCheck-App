@@ -34,10 +34,10 @@ const CGU_SECTIONS: LegalSection[] = [
           ],
         },
         {
-          title: '4. Crédits et abonnement Premium',
+          title: '4. Réponses de Perle et abonnement Premium',
           paragraphs: [
-            "L'Application est gratuite à l'usage et inclut un quota de crédits, remis à neuf à intervalle régulier, pour les fonctions d'intelligence artificielle. Ce quota est indiqué dans l'Application. Une fois les crédits utilisés, ces fonctions sont de nouveau accessibles au renouvellement du quota, ou avec l'abonnement Premium.",
-            "L'abonnement Premium est facultatif. Il est mensuel ou annuel et inclut un quota de crédits plus élevé. Son prix, sa durée et, le cas échéant, sa période d'essai gratuite sont affichés avant tout achat.",
+            "L'Application est gratuite à l'usage et inclut un quota de réponses d'intelligence artificielle (les « réponses de Perle »), remis à neuf à intervalle régulier. Ce quota est indiqué dans l'Application. Une fois les réponses utilisées, ces fonctions sont de nouveau accessibles au renouvellement du quota, ou avec l'abonnement Premium. Certaines fonctions, comme les produits de remplacement au-delà de ceux qui sont offerts, demandent l'abonnement Premium.",
+            "L'abonnement Premium est facultatif. Il est mensuel ou annuel et inclut un quota de réponses plus élevé. Son prix, sa durée et, le cas échéant, sa période d'essai gratuite sont affichés avant tout achat.",
             `L'abonnement Premium est facturé via ${STORE_NAME_LONG}. Les conditions de facturation, renouvellement automatique et remboursement sont régies par les conditions de ce magasin.`,
             "Pour un abonnement souscrit directement sur le site (hors stores), tu disposes d'un droit de rétractation de 14 jours. En cas de rétractation dans ce délai après avoir commencé à utiliser Premium, seul le temps d'abonnement non utilisé est remboursé.",
           ],

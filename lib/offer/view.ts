@@ -9,7 +9,7 @@
  * Pur : l'heure est un paramètre. Essayé dans `lib/__tests__/offerView.test.ts`.
  */
 import type { PaywallSource } from '@/lib/analytics/events'
-import type { CheckedProduct } from '@/lib/offer/bilan'
+import type { Bilan, CheckedProduct } from '@/lib/offer/bilan'
 import type { OfferNumbers } from '@/lib/offer/openOffer'
 import type { BetterFound, OfferPerson } from '@/lib/offer/person'
 import { firstAnswers, freeFinishDate, nextFreeAnswer, type OfferRules } from '@/lib/offer/rules'
@@ -52,6 +52,12 @@ export function buildSlots(checked: readonly CheckedProduct[], left: number, bes
   const room = MAX_SLOTS - shown.length
   const fits = left <= room
   return { checked: shown, closed: fits ? left : room - 1, more: fits ? 0 : left - (room - 1), best }
+}
+
+/** Ses produits vérifiés, même quand il n'en reste aucun. `null` : rien de vérifié, rien à vérifier. */
+export function bilanSlots(b: Bilan): OfferSlots | null {
+  if (b.checked.length === 0 && !b.left) return null
+  return buildSlots(b.checked, b.left ?? 0) ?? { checked: b.checked.slice(0, MAX_SLOTS), closed: 0, more: 0, best: null }
 }
 
 export interface OfferViewInput {

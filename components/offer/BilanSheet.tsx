@@ -30,7 +30,7 @@ import { NOTIF_PROMPT_MAX_ASKS, markNotifPromptSkipped } from '@/lib/notificatio
 import { loadNotifPromptState, saveNotifPromptState } from '@/lib/notifications/optInStorage'
 import { getPermissionStatus } from '@/lib/notifications/scheduler'
 import { nextFreeAnswer } from '@/lib/offer/rules'
-import { MAX_SLOTS, buildSlots } from '@/lib/offer/view'
+import { bilanSlots } from '@/lib/offer/view'
 import { REMIND, bilanSheet, premiumUsedLine } from '@/lib/offer/words'
 
 export type BilanChoice = 'premium' | 'monday' | 'close'
@@ -78,9 +78,7 @@ export const BilanSheet: FC<{ onChoice: (choice: BilanChoice) => void }> = ({ on
   const left = bilan.left ?? 0
   const when = nextFreeAnswer(rules, new Date())
   const said = bilanSheet({ bilan, when })
-  const slots =
-    buildSlots(bilan.checked, left) ??
-    (bilan.checked.length > 0 ? { checked: bilan.checked.slice(0, MAX_SLOTS), closed: 0, more: 0, best: null } : null)
+  const slots = bilanSlots(bilan)
 
   const remind = async () => {
     if (when && (await remindFreeAnswer(left))) showToast(REMIND.done(when), 'success')

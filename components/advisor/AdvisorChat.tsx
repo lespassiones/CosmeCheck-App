@@ -62,6 +62,7 @@ import { ProcessingOverlay } from '@/components/shared/ProcessingOverlay'
 import { listEntering } from '@/components/design/motion'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 import { VoiceMicButton } from '@/components/advisor/VoiceMicButton'
+import { useNoAnswerLine } from '@/hooks/useNoAnswerLine'
 import { useVoiceDictation } from '@/hooks/useVoiceDictation'
 import {
   askAdvisorAgent,
@@ -201,6 +202,7 @@ export const AdvisorChat: FC<AdvisorChatProps> = ({
   const { analyze, isAnalyzing } = useLaunchAlternative()
   const router = useRouter()
   const qc = useQueryClient()
+  const noAnswer = useNoAnswerLine()
   // Id de la conversation courante (créée à la volée au 1er message).
   const convIdRef = useRef<string | null>(conversationId)
 
@@ -359,13 +361,13 @@ export const AdvisorChat: FC<AdvisorChatProps> = ({
         }
       } catch (err) {
         if (err instanceof AdvisorNoCreditsError) {
-          failWith(err.message)
-          // Ouvre la modale globale « Crédits épuisés » (→ /offre).
+          failWith(noAnswer)
+          // Ouvre la feuille « Ton bilan ».
           DeviceEventEmitter.emit(CREDITS_EXHAUSTED_EVENT, { used: err.used, limit: err.limit })
         } else if (err instanceof AdvisorRateLimitError) {
           failWith('Tu vas un peu vite 😅 Patiente une minute et réessaie.')
         } else if (err instanceof AdvisorUnavailableError) {
-          failWith('Le conseiller IA est momentanément indisponible. Réessaie dans un instant.')
+          failWith('Je ne peux pas te répondre pour le moment. Réessaie dans un instant.')
         } else {
           failWith('Connexion interrompue. Vérifie ta connexion et réessaie.')
         }
@@ -376,7 +378,7 @@ export const AdvisorChat: FC<AdvisorChatProps> = ({
         void qc.invalidateQueries({ queryKey: ['credits'] })
       }
     },
-    [messages, streaming, qc],
+    [messages, streaming, qc, noAnswer],
   )
 
   // L'utilisateur accepte le compromis : on charge le set relâché dans le carrousel.

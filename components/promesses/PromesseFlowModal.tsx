@@ -42,12 +42,15 @@ import { radius, spacing } from '@/constants/spacing'
 import { fontFamilies, typography } from '@/constants/typography'
 import { ROUTES } from '@/constants/routes'
 import { openOffer } from '@/lib/offer/openOffer'
+import { phCapture } from '@/lib/analytics/posthog'
 import { supabase } from '@/lib/supabase/client'
 import { isNoCreditsResponse } from '@/lib/credits/exhaustedStore'
 import { StepChecklist } from '@/components/shared/StepChecklist'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 import { runAfterModalClose } from '@/lib/navigation/afterModalClose'
 import { LONG_AI_TIMEOUT_MS } from '@/lib/supabase/fetchTimeout'
+import { useIsPremium } from '@/hooks/useIsPremium'
+import { useNoAnswerLine } from '@/hooks/useNoAnswerLine'
 
 /** Une feuille pageSheet iOS met un peu plus longtemps à se retirer. */
 const PAGE_SHEET_DISMISS_MS = 550
@@ -56,11 +59,10 @@ const MIN_MANUAL_DESC = 30
 const MAX_MANUAL_DESC = 4000
 
 /**
- * Détecte un 429 « crédits épuisés » sur une réponse d'Edge Function. Les 3
- * étapes du flow (identify / fetch-description / coherence) débitent chacune
- * 1 crédit côté Edge.
+ * Détecte un 429 « plus de réponse » sur une réponse d'Edge Function. Le serveur
+ * ne prend qu'une réponse pour tout le parcours, au verdict (`coherence-analyze`).
  *
- * N'ouvre PAS la feuille globale « Plus de crédits » : cette feuille-ci est
+ * N'ouvre PAS la feuille globale du bilan : cette feuille-ci est
  * une pageSheet, iOS refuse d'en présenter une autre par-dessus (et sur Android
  * son « Voir Premium » poussait /offre SOUS cette feuille). Le refus s'affiche
  * donc ici, avec son propre bouton « Voir Premium ».
@@ -68,8 +70,6 @@ const MAX_MANUAL_DESC = 4000
 const isCreditsRefusal = (error: unknown, response: Response | undefined): Promise<boolean> =>
   // Un 429 de rate-limit (sans `code`/`credits`) n'est PAS un épuisement.
   isNoCreditsResponse(error, response)
-
-const NO_CREDITS_MSG = "Plus de crédits pour l'instant. Premium en donne davantage chaque jour."
 
 /**
  * Étapes cochées pendant chaque attente (28/09/2026, à la place du spinner et
@@ -139,6 +139,11 @@ export const PromesseFlowModal: FC<Props> = ({
   // Refus faute de crédits : « Voir Premium » au lieu de « Réessayer » (qui
   // reboucherait sur le même refus).
   const [noCredits, setNoCredits] = useState(false)
+  const premium = useIsPremium()
+  const noAnswer = useNoAnswerLine()
+  useEffect(() => {
+    if (noCredits && !premium) phCapture('lock_viewed', { source: 'promise' })
+  }, [noCredits, premium])
   // Une session par ouverture : une réponse arrivée après la fermeture (ou
   // pendant une session suivante) est ignorée, sinon elle pouvait cocher la
   // liste suivante et pousser la promesse d'un autre produit.
@@ -192,7 +197,7 @@ export const PromesseFlowModal: FC<Props> = ({
           const refused = await isCreditsRefusal(error, response)
           if (sid !== sessionRef.current) return
           setNoCredits(refused)
-          setErrorMsg(refused ? NO_CREDITS_MSG : "Échec de l'analyse de cohérence.")
+          setErrorMsg(refused ? null : "Échec de l'analyse de cohérence.")
           setStep('error')
           return
         }
@@ -236,9 +241,7 @@ export const PromesseFlowModal: FC<Props> = ({
         if (sid !== sessionRef.current) return
         setNoCredits(refused)
         setErrorMsg(
-          refused
-            ? NO_CREDITS_MSG
-            : 'Identification impossible. Réessaie ou saisis la promesse manuellement.',
+          refused ? null : 'Identification impossible. Réessaie ou saisis la promesse manuellement.',
         )
         setStep('error')
         return
@@ -314,7 +317,7 @@ export const PromesseFlowModal: FC<Props> = ({
           setNoCredits(refused)
           setErrorMsg(
             refused
-              ? NO_CREDITS_MSG
+              ? null
               : 'Impossible de récupérer la description du produit. Tu peux la saisir manuellement.',
           )
           setStep('error')
@@ -487,20 +490,23 @@ export const PromesseFlowModal: FC<Props> = ({
   const renderError = () => (
     <View style={styles.centered}>
       <Ionicons name="alert-circle-outline" size={44} color={colors.warning} />
-      <Text style={styles.loadingTitle}>Oups</Text>
-      <Text style={styles.loadingHint}>{errorMsg ?? 'Une erreur est survenue.'}</Text>
+      <Text style={styles.loadingTitle}>{noCredits ? "Est-ce qu'il tient sa promesse ?" : 'Oups'}</Text>
+      <Text style={styles.loadingHint}>{noCredits ? noAnswer : (errorMsg ?? 'Une erreur est survenue.')}</Text>
       {noCredits ? (
         <>
-          <Pressable
-            style={styles.cta}
-            onPress={() => {
-              onClose()
-              runAfterModalClose(() => openOffer('promise'), PAGE_SHEET_DISMISS_MS)
-            }}
-            haptic="primary"
-          >
-            <Text style={styles.ctaText}>Voir Premium</Text>
-          </Pressable>
+          {premium ? null : (
+            <Pressable
+              style={styles.cta}
+              onPress={() => {
+                phCapture('lock_tapped', { source: 'promise' })
+                onClose()
+                runAfterModalClose(() => openOffer('promise'), PAGE_SHEET_DISMISS_MS)
+              }}
+              haptic="primary"
+            >
+              <Text style={styles.ctaText}>Voir Premium</Text>
+            </Pressable>
+          )}
           <Pressable style={styles.linkBtn} onPress={onClose}>
             <Text style={styles.linkText}>Plus tard</Text>
           </Pressable>

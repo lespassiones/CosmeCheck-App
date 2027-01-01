@@ -10,13 +10,23 @@
  *
  * Les noms de produits (courts) sont surlignés en bleu (A) / fuchsia (B) dans
  * la copie générée, comme sur le web.
+ *
+ * Depuis le 01/01/2027, une comparaison prend une réponse de Perle : en gratuit,
+ * elle ne part jamais toute seule, un bouton la demande (`OFFRE.md`, partie 2). En
+ * Premium, elle arrive à l'ouverture, comme avant.
  */
 
 import { Fragment, useEffect, useMemo, useRef, useState, type FC, type ReactNode } from 'react'
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
+import { useQueryClient } from '@tanstack/react-query'
 
 import { GlassCard } from '@/components/design/GlassCard'
-import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
+import { PrimaryButton } from '@/components/onboarding/flow/ui'
+import { useCredits } from '@/hooks/useCredits'
+import { useIsPremium } from '@/hooks/useIsPremium'
+import { useNoAnswerLine } from '@/hooks/useNoAnswerLine'
+import { phCapture } from '@/lib/analytics/posthog'
+import { COMPARE, answersLeftLine } from '@/lib/offer/words'
 import { openOffer } from '@/lib/offer/openOffer'
 import { colors } from '@/constants/colors'
 import { spacing } from '@/constants/spacing'
@@ -53,7 +63,8 @@ function isValidInsights(x: unknown): x is Insights {
 }
 
 /** Statut remonté au parent : pilote le badge (winner) + l'affichage du bouton
- *  « Voir l'analyse complète » et des blocs déterministes. */
+ *  « Voir l'analyse complète » et des blocs déterministes. `error` : rien à lire ici
+ *  (pas demandé, refusé, indisponible), la page montre ce qu'elle a calculé. */
 export type CompareInsightsStatus = 'loading' | 'ready' | 'error'
 
 const TONE_A = { bg: 'rgba(219,234,254,0.8)', text: '#1E40AF' } // bleu
@@ -86,22 +97,38 @@ export const CompareInsights: FC<Props> = ({
   const [data, setData] = useState<Insights | null>(null)
   const [error, setError] = useState(false)
   const [noCredits, setNoCredits] = useState(false)
+  /** Elle doit le demander : sa réponse gratuite ne se dépense jamais toute seule. */
+  const [toAsk, setToAsk] = useState(false)
+  const [asked, setAsked] = useState(false)
   const mounted = useRef(true)
+  const queryClient = useQueryClient()
+  const premium = useIsPremium()
+  const noAnswer = useNoAnswerLine()
+  const { credits, remaining, renewalPeriod } = useCredits()
+  const mayAsk = premium || asked
+
+  useEffect(() => setAsked(false), [aId, bId])
 
   // Remonte le statut au parent (badge winner + visibilité bouton/blocs).
   useEffect(() => {
-    const status: CompareInsightsStatus = error ? 'error' : data ? 'ready' : 'loading'
+    const status: CompareInsightsStatus = error || toAsk ? 'error' : data ? 'ready' : 'loading'
     onResult?.({ status, winner: data?.winner })
     // onResult est stable (setState du parent) ; on ne le met pas en dépendance
     // pour éviter une boucle si l'appelant recrée la fonction à chaque render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, error])
+  }, [data, error, toAsk])
+
+  const closed = !premium && (noCredits || (toAsk && credits?.ok === true && remaining <= 0))
+  useEffect(() => {
+    if (closed) phCapture('lock_viewed', { source: 'compare' })
+  }, [closed])
 
   useEffect(() => {
     mounted.current = true
     setData(null)
     setError(false)
     setNoCredits(false)
+    setToAsk(false)
     const cacheKey = compareInsightsKey(aId, bId)
     void (async () => {
       try {
@@ -116,6 +143,11 @@ export const CompareInsights: FC<Props> = ({
           return
         }
 
+        if (!mayAsk) {
+          if (mounted.current) setToAsk(true)
+          return
+        }
+
         // 2. Miss → invoke.
         const { data: res, error: invokeError, response } = await supabase.functions.invoke<Insights>(
           'compare-insights',
@@ -123,9 +155,7 @@ export const CompareInsights: FC<Props> = ({
         )
         if (!mounted.current) return
         if (invokeError || !isValidInsights(res)) {
-          // Refus faute de crédits : bloc verrouillé ici, PAS la feuille. Ce
-          // chargement part tout seul à l'ouverture de la page, et la règle de
-          // l'app est « chargement automatique = bloc verrouillé ».
+          // Refus faute de réponse : dit ici, pas dans la feuille du bilan.
           const refused = await isNoCreditsResponse(invokeError, response)
           if (!mounted.current) return
           setNoCredits(refused)
@@ -134,6 +164,7 @@ export const CompareInsights: FC<Props> = ({
         }
         setData(res)
         void writeAiCache('compare-insights', cacheKey, res)
+        void queryClient.invalidateQueries({ queryKey: ['credits'] })
       } catch {
         if (mounted.current) setError(true)
       }
@@ -141,7 +172,7 @@ export const CompareInsights: FC<Props> = ({
     return () => {
       mounted.current = false
     }
-  }, [aId, bId])
+  }, [aId, bId, mayAsk, queryClient])
 
   // Post-traitement défensif : réécrit « produit A » résiduel, et remplace le
   // nom long par le nom court pour que les surlignages tombent juste.
@@ -161,23 +192,26 @@ export const CompareInsights: FC<Props> = ({
     }
   }, [data, nameA, nameB, shortNameA, shortNameB])
 
-  // Plus de crédits : bloc verrouillé discret (le reste de la page s'affiche).
-  if (noCredits) {
+  // Pas encore demandé, ou plus de réponse : le reste de la page s'affiche.
+  if (toAsk || noCredits) {
     return (
       <GlassCard style={styles.block} padding={spacing.lg} opacity={0.8}>
-        <Text style={[styles.blockLabel, { color: '#0369A1' }]}>COMMENT CHOISIR ?</Text>
-        <Text style={styles.body}>
-          Plus de crédits pour la comparaison détaillée aujourd&apos;hui. Le reste de la
-          comparaison reste disponible.
-        </Text>
-        <Pressable
-          onPress={() => openOffer('compare')}
-          accessibilityRole="button"
-          hitSlop={8}
-          style={styles.lockedCta}
-        >
-          <Text style={styles.lockedCtaText}>Voir Premium</Text>
-        </Pressable>
+        <Text style={styles.askTitle}>{COMPARE.title}</Text>
+        <Text style={styles.askText}>{closed || noCredits ? noAnswer : COMPARE.text}</Text>
+        {closed ? (
+          <PrimaryButton
+            label="Voir Premium"
+            onPress={() => {
+              phCapture('lock_tapped', { source: 'compare' })
+              openOffer('compare')
+            }}
+          />
+        ) : noCredits ? null : (
+          <>
+            <PrimaryButton label={COMPARE.button} onPress={() => setAsked(true)} />
+            {credits?.ok ? <Text style={styles.askLeft}>{answersLeftLine(remaining, renewalPeriod ?? 'daily')}</Text> : null}
+          </>
+        )}
       </GlassCard>
     )
   }
@@ -381,8 +415,23 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     color: colors.ink,
   },
-  lockedCta: { alignSelf: 'flex-start', marginTop: spacing.sm, paddingVertical: spacing.xs },
-  lockedCtaText: { fontFamily: fontFamilies.semiBold, fontSize: 14, color: colors.roseDeep },
+  askTitle: { fontFamily: fontFamilies.bold, fontSize: 19, lineHeight: 25, color: colors.ink },
+  askText: {
+    fontFamily: fontFamilies.regular,
+    fontSize: 15,
+    lineHeight: 21,
+    color: colors.inkMuted,
+    marginTop: spacing.xs,
+    marginBottom: spacing.base,
+  },
+  askLeft: {
+    fontFamily: fontFamilies.regular,
+    fontSize: 13,
+    lineHeight: 18,
+    color: colors.inkMuted,
+    textAlign: 'center',
+    marginTop: spacing.sm,
+  },
   bold: {
     fontFamily: fontFamilies.semiBold,
     color: colors.ink,

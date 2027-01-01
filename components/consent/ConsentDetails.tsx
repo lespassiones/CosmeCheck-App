@@ -90,7 +90,7 @@ export const ConsentDetails: FC = () => (
         <Text style={styles.aiPara}>
           Toutes les réponses <Text style={styles.aiStrong}>personnalisées</Text>{' '}
           de l'application, les explications d'ingrédients, la compatibilité
-          avec ta peau, les conseils de routine et le conseiller beauté, sont
+          avec ta peau, les conseils de routine et les réponses de Perle, sont
           rédigées par une intelligence artificielle :{' '}
           <Text style={styles.aiStrong}>
             les modèles GPT d'OpenAI, la technologie de ChatGPT

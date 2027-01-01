@@ -54,6 +54,7 @@ export function toCheckedProducts(
         name: decodeHtml(sheet?.name?.trim() || row.name?.trim() || row.product_label?.trim()) || 'Produit',
         imageUrl: sheet?.image_url ?? null,
         score: Math.max(0, Math.min(100, Math.round(score))),
+        analysisId: row.id,
       },
     ]
   })

@@ -97,9 +97,9 @@ export default function AboutScreen() {
           ],
         },
         {
-          title: 'Beauty Advisor',
+          title: "Perle, l'assistante",
           paragraphs: [
-            "L'assistant Beauty Advisor s'appuie sur des modèles de langage (OpenAI / Anthropic / Mistral) pour répondre à tes questions de manière contextuelle. Il est CADRÉ pour rester factuel : il ne donne aucun conseil médical, ne prescrit aucun produit ni aucune marque, et redirige vers un professionnel pour toute question de santé.",
+            "Perle est une intelligence artificielle. Elle s'appuie sur des modèles de langage (OpenAI / Anthropic / Mistral) pour répondre à tes questions de manière contextuelle. Elle est CADRÉE pour rester factuelle : elle ne donne aucun conseil médical, ne prescrit aucun produit ni aucune marque, et redirige vers un professionnel pour toute question de santé.",
           ],
         },
         {

@@ -39,7 +39,7 @@ import { ROUTES } from '@/constants/routes'
 import { openOffer } from '@/lib/offer/openOffer'
 import type { SkinProfile } from '@/lib/skin/profile'
 import { beautyProfileSummary, restrictionsCount } from '@/lib/skin/profileSummary'
-import { creditsPeriodLabel, creditsRefillLabel, splitCredits } from '@/lib/credits/refill'
+import { BALANCE, answersLeftLine } from '@/lib/offer/words'
 import { resetPreOnboarding } from '@/lib/storage/preOnboarding'
 import { useAuth } from '@/hooks/useAuth'
 import { useProfile } from '@/hooks/useProfile'
@@ -128,7 +128,7 @@ export const ProfileScreen: FC<{ inTab?: boolean }> = ({ inTab = false }) => {
   const insets = useSafeAreaInsets()
   const { user, signOut } = useAuth()
   const { profile, skin, firstName, restrictions, saveSkin, updateProfile, isSaving } = useProfile()
-  const { remaining, limit, bonus, renewalPeriod, isLoading: creditsLoading } = useCredits()
+  const { remaining, used, limit, renewalPeriod, isLoading: creditsLoading } = useCredits()
   const notif = useNotificationToggle()
   const ads = useAdsConsent()
 
@@ -143,10 +143,10 @@ export const ProfileScreen: FC<{ inTab?: boolean }> = ({ inTab = false }) => {
   const initial = (firstName?.[0] ?? email?.[0] ?? '?').toUpperCase()
   const isPremium = profile?.tier === 'premium'
   const restrictionTotal = restrictionsCount(restrictions)
-  // Jauge = quota de la PÉRIODE ; les crédits bonus (ponctuels) sont à part.
-  const credit = splitCredits({ remaining, limit, bonus })
-  const creditPct = limit > 0 ? (credit.periodLeft / limit) * 100 : 0
-  const refillLabel = creditsRefillLabel(renewalPeriod)
+  // Ce qu'il lui reste sur tout ce qu'elle a eu cette période, réponses offertes comprises.
+  const period = renewalPeriod ?? 'daily'
+  const answersPct = used + remaining > 0 ? (remaining / (used + remaining)) * 100 : 0
+  const refillLabel = BALANCE.refill(limit, period)
 
   const handleSignOut = useCallback(async () => {
     setConfirmSignOut(false)
@@ -291,15 +291,15 @@ export const ProfileScreen: FC<{ inTab?: boolean }> = ({ inTab = false }) => {
                 </View>
               </View>
 
-              {/* ── Crédits ── */}
+              {/* ── Réponses de Perle ── */}
               <Pressable
                 onPress={() => router.push(ROUTES.PROFILE.CREDITS)}
                 style={({ pressed }) => [styles.creditsCard, pressed && styles.rowPressed]}
                 accessibilityRole="button"
-                accessibilityLabel={`Crédits : ${credit.periodLeft} sur ${limit} ${creditsPeriodLabel(renewalPeriod)}${credit.bonus > 0 ? `, plus ${credit.bonus} crédits bonus` : ''}. Voir le détail`}
+                accessibilityLabel={`${remaining > 0 ? answersLeftLine(remaining, period) : BALANCE.none(period)}. Voir le détail`}
               >
                 <View style={styles.creditsHead}>
-                  <Text style={styles.creditsTitle}>Crédits</Text>
+                  <Text style={styles.creditsTitle}>{BALANCE.title}</Text>
                   <View style={styles.detailLink}>
                     <Text style={styles.detailText}>Détail</Text>
                     <Ionicons name="chevron-forward" size={16} color={colors.ink} />
@@ -308,26 +308,20 @@ export const ProfileScreen: FC<{ inTab?: boolean }> = ({ inTab = false }) => {
                 <Text style={styles.creditsCount}>
                   {creditsLoading ? (
                     '…'
-                  ) : (
+                  ) : remaining > 0 ? (
                     <>
-                      <Text style={styles.creditsCountStrong}>
-                        {credit.periodLeft} sur {limit}
-                      </Text>{' '}
-                      {creditsPeriodLabel(renewalPeriod)}
-                      {credit.bonus > 0 ? (
-                        <Text style={styles.creditsBonus}>
-                          {'  '}+ {credit.bonus} bonus
-                        </Text>
-                      ) : null}
+                      Il t'en reste <Text style={styles.creditsCountStrong}>{remaining}</Text> {BALANCE.now(period)}
                     </>
+                  ) : (
+                    BALANCE.none(period)
                   )}
                 </Text>
                 <View style={styles.creditsTrack}>
                   <AnimatedGaugeFill
-                    percent={creditPct}
+                    percent={answersPct}
                     color={colors.gray900}
                     minPercent={0}
-                    animateKey={credit.periodLeft}
+                    animateKey={remaining}
                   />
                 </View>
                 {refillLabel ? <Text style={styles.refillText}>{refillLabel}</Text> : null}
@@ -620,7 +614,6 @@ const styles = StyleSheet.create({
   },
   creditsCount: { fontFamily: fontFamilies.regular, fontSize: 16, color: colors.ink, marginTop: -4 },
   creditsCountStrong: { fontFamily: fontFamilies.semiBold },
-  creditsBonus: { fontFamily: fontFamilies.medium, fontSize: 14, color: colors.inkMuted },
   creditsTrack: {
     height: 8,
     borderRadius: radius.full,

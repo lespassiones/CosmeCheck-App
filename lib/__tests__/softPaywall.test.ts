@@ -202,12 +202,12 @@ describe('aucun mur ne peut revenir sans casser ces tests', () => {
 })
 
 describe("ce que dit l'écran d'engagement", () => {
-  it('le vrai nombre de crédits, lu dans le réglage', () => {
+  it('le vrai nombre de réponses, lu dans le réglage', () => {
     expect(commitNotice({ amount: 5, per: 'par semaine' })).toEqual({
       lead: "C'est une promesse, pas un achat.",
-      rest: 'CosmeCheck marche aussi en gratuit, avec 5 crédits par semaine.',
+      rest: 'CosmeCheck marche aussi en gratuit, avec 5 réponses de Perle par semaine.',
     })
-    expect(commitNotice({ amount: 1, per: 'par jour' }).rest).toContain('1 crédit par jour')
+    expect(commitNotice({ amount: 1, per: 'par jour' }).rest).toContain('1 réponse de Perle par jour')
   })
   it('sans réglage lisible : aucun nombre inventé', () => {
     for (const free of [null, { amount: 0, per: 'par semaine' }, { amount: 5, per: '' }]) {

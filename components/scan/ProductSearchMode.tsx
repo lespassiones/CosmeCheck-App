@@ -38,13 +38,11 @@ import { typography, fontFamilies } from '@/constants/typography'
 import { supabase } from '@/lib/supabase/client'
 import { applyColorCap } from '@/lib/analysis/scoreCap'
 import { catalogSearchKey, CATALOG_SEARCH_STALE_MS } from '@/lib/catalog/searchCache'
-import { openOffer } from '@/lib/offer/openOffer'
 import { useAndroidBack } from '@/hooks/useAndroidBack'
 import { useAppConfig } from '@/hooks/useAppConfig'
 import { CatalogPastille } from '@/components/shared/CatalogPastille'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 import { PressableScale, StaggerItem } from '@/components/design/motion'
-import { showCreditsExhausted } from '@/lib/credits/exhaustedStore'
 import {
   CATEGORIES,
   getChildrenAtPath,
@@ -97,13 +95,14 @@ interface WebCandidate {
   title?: string
 }
 
-// État de la recherche approfondie internet (manuelle, 1 crédit) :
+// État de la recherche sur internet (manuelle, aucune réponse de Perle prise : un
+// produit absent de NOTRE base ne lui coûte rien) :
 //  idle      → bouton proposé (catalog vide)
-//  running   → crédit débité + product-suggest en cours
+//  running   → product-suggest en cours
 //  done      → résultats reçus (webResults peut être vide = rien trouvé)
-//  no_credit → solde épuisé → upsell Premium
+//  tomorrow  → sa recherche du jour est prise (limite tenue et comptée par le serveur)
 //  error     → échec, retry possible
-type DeepState = 'idle' | 'running' | 'done' | 'no_credit' | 'error'
+type DeepState = 'idle' | 'running' | 'done' | 'tomorrow' | 'error'
 
 // ─── Props ──────────────────────────────────────────────────────────────────
 
@@ -266,10 +265,10 @@ export const ProductSearchMode: FC<Props> = ({
     })()
   }, [debouncedQuery, fetchCatalogPage])
 
-  // ── Recherche approfondie internet (déclenchée MANUELLEMENT, 1 crédit) ──
+  // ── Recherche sur internet (déclenchée MANUELLEMENT, gratuite) ──
   // On ne lance JAMAIS la cascade OBF/INCIDecoder/OpenAI/DDG automatiquement
-  // (protège les quotas d'API externes à grande échelle). L'utilisateur doit
-  // taper le bouton ; ça débite 1 crédit, et s'il n'en a plus → upsell Premium.
+  // (protège les quotas d'API externes à grande échelle). `deep: true` : le serveur
+  // compte les recherches du jour (1 en gratuit, 10 en Premium) et ne débite rien.
   const runDeepSearch = useCallback(async () => {
     const trimmed = debouncedQuery.trim()
     if (trimmed.length < 3 || deepState === 'running') return
@@ -278,28 +277,17 @@ export const ProductSearchMode: FC<Props> = ({
     const reqId = ++webReqIdRef.current
     setDeepState('running')
     try {
-      // 1) Débit du crédit "deep_search".
-      const { data: credit, error: creditErr } = await supabase.rpc(
-        'cosme_check_consume_credit',
-        { p_feature: 'deep_search' } as never,
-      )
-      if (reqId !== webReqIdRef.current) return
-      if (creditErr) { setDeepState('error'); return }
-      const ok = (credit as { ok?: boolean } | null)?.ok === true
-      if (!ok) {
-        setDeepState('no_credit')
-        showCreditsExhausted()
-        return
-      }
-      // Solde modifié → la pastille crédits doit se rafraîchir.
-      void queryClient.invalidateQueries({ queryKey: ['credits'] })
-
-      // 2) Cascade internet (uniquement maintenant).
-      const { data, error } = await supabase.functions.invoke('product-suggest', {
-        body: { query: trimmed, page: 1 },
+      const { data, error, response } = await supabase.functions.invoke('product-suggest', {
+        body: { query: trimmed, page: 1, deep: true },
       })
       if (reqId !== webReqIdRef.current) return
-      if (error) { setDeepState('error'); return }
+      if (error) {
+        const refused = response ?? (error as { context?: Response }).context
+        const body = refused?.status === 429 ? ((await refused.json().catch(() => null)) as { code?: string } | null) : null
+        if (reqId !== webReqIdRef.current) return
+        setDeepState(body?.code === 'daily_limit' ? 'tomorrow' : 'error')
+        return
+      }
       const res = data as { candidates?: WebCandidate[]; webCandidates?: WebCandidate[] } | null
       setWebResults([...(res?.candidates ?? []), ...(res?.webCandidates ?? [])])
       setDeepState('done')
@@ -307,7 +295,7 @@ export const ProductSearchMode: FC<Props> = ({
       if (reqId !== webReqIdRef.current) return
       setDeepState('error')
     }
-  }, [debouncedQuery, deepState, queryClient, appConfig.flag_deep_search])
+  }, [debouncedQuery, deepState, appConfig.flag_deep_search])
 
   // ── Pagination recherche (page suivante) ─────────────────────────────
   const loadMoreSearch = useCallback(async () => {
@@ -573,52 +561,42 @@ export const ProductSearchMode: FC<Props> = ({
                       haptic="primary"
                     >
                       <Ionicons name="globe-outline" size={16} color="#fff" />
-                      <Text style={styles.deepBtnText}>Recherche approfondie sur internet</Text>
+                      <Text style={styles.deepBtnText}>Chercher sur internet</Text>
                     </Pressable>
-                    <Text style={styles.deepHint}>Cherche la composition en ligne · 1 crédit</Text>
+                    <Text style={styles.deepHint}>On cherche sa liste d'ingrédients en ligne. C'est gratuit.</Text>
                   </>
                 )}
                 <Pressable onPress={onFallbackToManual} hitSlop={6}>
-                  <Text style={styles.emptyCta}>Ou coller la liste INCI</Text>
+                  <Text style={styles.emptyCta}>Ou coller sa liste d'ingrédients</Text>
                 </Pressable>
               </>
             )}
 
-            {/* running : crédit débité + cascade internet en cours */}
+            {/* running : cascade internet en cours */}
             {deepState === 'running' && <SearchingThinker />}
 
-            {/* no_credit : solde épuisé → upsell Premium */}
-            {deepState === 'no_credit' && (
-              <View style={styles.upsellBox}>
-                <Ionicons name="sparkles" size={20} color={colors.accent} />
-                <Text style={styles.upsellTitle}>Plus de crédits aujourd'hui</Text>
-                <Text style={styles.upsellText}>
-                  Passe à Premium pour des recherches approfondies illimitées.
+            {/* tomorrow : sa recherche du jour est prise. Rien à vendre : une autre voie. */}
+            {deepState === 'tomorrow' && (
+              <>
+                <Text style={styles.emptyText}>
+                  Tu as déjà cherché sur internet aujourd'hui. Reviens demain, ou donne-nous sa liste d'ingrédients.
                 </Text>
-                <Pressable
-                  style={styles.deepBtn}
-                  onPress={() => openOffer('profile')}
-                  haptic="primary"
-                >
-                  <Ionicons name="sparkles" size={16} color="#fff" />
-                  <Text style={styles.deepBtnText}>Découvrir Premium</Text>
+                <Pressable style={styles.deepBtn} onPress={onFallbackToManual} haptic="primary">
+                  <Text style={styles.deepBtnText}>Coller sa liste d'ingrédients</Text>
                 </Pressable>
-                <Pressable onPress={onFallbackToManual} hitSlop={6}>
-                  <Text style={styles.emptyCta}>Ou coller la liste INCI</Text>
-                </Pressable>
-              </View>
+              </>
             )}
 
             {/* error : échec → retry */}
             {deepState === 'error' && (
               <>
-                <Text style={styles.emptyText}>Recherche approfondie indisponible pour le moment.</Text>
+                <Text style={styles.emptyText}>La recherche sur internet ne répond pas.</Text>
                 <Pressable style={styles.deepBtn} onPress={() => void runDeepSearch()} haptic="primary">
                   <Ionicons name="refresh" size={16} color="#fff" />
                   <Text style={styles.deepBtnText}>Réessayer</Text>
                 </Pressable>
                 <Pressable onPress={onFallbackToManual} hitSlop={6}>
-                  <Text style={styles.emptyCta}>Ou coller la liste INCI</Text>
+                  <Text style={styles.emptyCta}>Ou coller sa liste d'ingrédients</Text>
                 </Pressable>
               </>
             )}
@@ -628,7 +606,7 @@ export const ProductSearchMode: FC<Props> = ({
               <>
                 <Text style={styles.emptyText}>Rien trouvé sur internet non plus.</Text>
                 <Pressable onPress={onFallbackToManual} hitSlop={6}>
-                  <Text style={styles.emptyCta}>Coller la liste INCI</Text>
+                  <Text style={styles.emptyCta}>Coller sa liste d'ingrédients</Text>
                 </Pressable>
               </>
             )}
@@ -1060,7 +1038,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.sm,
-    backgroundColor: colors.accent,
+    backgroundColor: colors.rose,
     borderRadius: radius.full,
     paddingHorizontal: spacing.lg,
     paddingVertical: 12,
@@ -1069,17 +1047,6 @@ const styles = StyleSheet.create({
   deepBtnDisabled: { opacity: 0.5 },
   deepBtnText: { fontFamily: fontFamilies.semiBold, fontSize: 14, color: '#fff' },
   deepHint: { ...typography.caption, color: colors.inkMuted, textAlign: 'center' },
-  upsellBox: {
-    alignItems: 'center',
-    gap: spacing.sm,
-    backgroundColor: colors.accentSoft,
-    borderRadius: radius.lg,
-    paddingHorizontal: spacing.base,
-    paddingVertical: spacing.lg,
-    alignSelf: 'stretch',
-  },
-  upsellTitle: { ...typography.smallSemiBold, color: colors.ink },
-  upsellText: { ...typography.caption, color: colors.inkMuted, textAlign: 'center' },
   kicker: {
     fontFamily: fontFamilies.semiBold,
     fontSize: 11,

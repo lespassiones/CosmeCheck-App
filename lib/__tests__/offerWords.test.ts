@@ -96,3 +96,25 @@ describe('ton bilan, quand il n y a plus de réponse gratuite', () => {
     expect(W.REMIND.push.body(1)).toContain('1')
   })
 })
+
+describe('le solde, dit en réponses de Perle', () => {
+  it('la pastille et le profil', () => {
+    expect([0, 1, 3].map((n) => plain(W.answersShort(n)))).toEqual(['0 réponse', '1 réponse', '3 réponses'])
+    expect(W.BALANCE.refill(1, 'weekly')).toBe('Tu en reçois 1 chaque lundi.')
+    expect(W.BALANCE.refill(50, 'daily')).toBe('Tu en reçois 50 chaque jour.')
+    // Elles ne reviennent pas, ou on ne sait pas : rien à annoncer.
+    expect(W.BALANCE.refill(0, 'weekly')).toBeNull()
+    expect(W.BALANCE.refill(3, 'one_time')).toBeNull()
+    expect(W.BALANCE.none('weekly')).toBe("Il ne t'en reste plus cette semaine")
+  })
+  it('un refus dit ce qui s est passé, et le jour du retour', () => {
+    expect(W.noAnswerLine('lundi')).toBe('Tu as utilisé tes réponses gratuites. La prochaine arrive lundi.')
+    expect(W.noAnswerLine(null)).toBe('Tu as utilisé tes réponses gratuites.')
+  })
+  it('un compte d avant : ce qu il garde, et les vrais cadeaux du serveur', () => {
+    expect(W.ANSWERS_PAGE.before(DEFAULT_RULES)).toContain('tu as 2 réponses et 1 remplaçant en plus, une fois.')
+    expect(W.ANSWERS_PAGE.before({ ...DEFAULT_RULES, welcome: 0, replacements: -1 })).toBe(
+      'Tu étais déjà là : tout ce que tu as analysé reste ouvert, remplaçants compris.',
+    )
+  })
+})

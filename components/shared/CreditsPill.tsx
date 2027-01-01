@@ -1,12 +1,11 @@
 /**
- * CreditsPill : pastille compacte du solde de crédits quotidiens.
+ * CreditsPill : pastille compacte du solde, « 2 réponses » (de Perle, jamais « crédits »).
  *
  * - Lit le solde via useCredits().
  * - Se masque tant que l'utilisateur n'est pas authentifié (ou pas de données).
  * - Style unique partout (28/09/2026, demande user) : pilule blanche bordée de
- *   gris, icône « base de données » (pile de jetons) + « 12 crédits » en encre.
- *   Seule exception : sous 10 % du quota, icône et texte passent en rose, pour
- *   que l'alerte de solde bas reste visible.
+ *   gris, une bulle de conversation et le nombre en encre. Seule exception : sous
+ *   10 % du quota, icône et texte passent en rose, pour que l'alerte reste visible.
  * - Toute la pastille mène à l'offre (`openOffer('pill')`).
  */
 
@@ -19,6 +18,7 @@ import { colors } from '@/constants/colors'
 import { radius } from '@/constants/spacing'
 import { fontFamilies } from '@/constants/typography'
 import { openOffer } from '@/lib/offer/openOffer'
+import { answers, answersShort } from '@/lib/offer/words'
 import { useAuth } from '@/hooks/useAuth'
 import { useCredits } from '@/hooks/useCredits'
 
@@ -47,13 +47,13 @@ export const CreditsPill: FC = () => {
     <Pressable
       onPress={goToOffre}
       accessibilityRole="button"
-      accessibilityLabel={`${remaining} ${remaining === 1 ? 'crédit' : 'crédits'}, voir l'offre et mes crédits`}
+      accessibilityLabel={`Il te reste ${answers(remaining)}. Voir Premium`}
       hitSlop={6}
       style={({ pressed }) => [styles.pill, pressed && styles.pressed]}
     >
-      <Feather name="database" size={14} color={tint} />
+      <Feather name="message-circle" size={14} color={tint} />
       <Text style={[styles.count, { color: tint }]} allowFontScaling={false}>
-        {remaining} {remaining === 1 ? 'crédit' : 'crédits'}
+        {answersShort(remaining)}
       </Text>
     </Pressable>
   )

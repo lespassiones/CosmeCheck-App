@@ -101,7 +101,7 @@ const AdvisorScreen: FC = () => {
           <Ionicons name="chevron-back" size={22} color={colors.ink} />
         </Pressable>
         <Text style={styles.h1} numberOfLines={1}>
-          <Text>✨ </Text>Beauty Advisor
+          Perle
         </Text>
         {started ? (
           <View style={styles.topActions}>
@@ -134,7 +134,7 @@ const AdvisorScreen: FC = () => {
       <View style={styles.content}>
         <Animated.View entering={listEntering(2, ADVISOR_ENTER_STEP)}>
           <Text style={styles.subtitle} numberOfLines={1}>
-            Un assistant IA qui s'appuie sur ton profil et ta routine.
+            Une IA qui connaît ton profil et ta routine.
           </Text>
         </Animated.View>
 
@@ -143,7 +143,7 @@ const AdvisorScreen: FC = () => {
             <GlassCard style={styles.gateCard} padding={spacing.xl}>
               <Text style={styles.gateTitle}>Bientôt de retour</Text>
               <Text style={styles.gateText}>
-                Le Beauty Advisor est momentanément indisponible. Reviens un peu plus tard.
+                Perle ne peut pas te répondre pour le moment. Reviens un peu plus tard.
               </Text>
             </GlassCard>
           </Reveal>
