@@ -1,8 +1,9 @@
 /**
  * Claude (Anthropic) en clé de secours, derrière OpenAI et devant Mistral.
+ * Une seule exception, réglable : Perle peut demander à Claude d'abord.
  *
- * Rien de ce fichier ne s'exécute tant qu'OpenAI répond : le SDK n'est chargé
- * qu'au premier relais. Les appelants gardent leurs demandes au format OpenAI ;
+ * Hors de là, rien de ce fichier ne s'exécute tant qu'OpenAI répond : le SDK n'est
+ * chargé qu'au premier relais. Les appelants gardent leurs demandes au format OpenAI ;
  * ici on les traduit pour Claude, puis on remet la réponse à la forme OpenAI.
  *
  * Réglages (secrets Supabase) :
@@ -10,7 +11,9 @@
  *   - CLAUDE_MODELE           défaut claude-sonnet-5-5 ;
  *   - CLAUDE_EFFORT           défaut medium (low, medium ou high) ;
  *   - CLAUDE_PLAFOND_JOUR_USD défaut 3 (jour UTC, appli et site ensemble) ;
- *     au-delà, on passe directement à Mistral.
+ *     au-delà, on passe directement à Mistral (Perle : ChatGPT répond) ;
+ *   - PERLE_CLAUDE_DEVANT     1 = Claude répond d'abord aux questions à Perle, pour les
+ *     personnes dont l'accord le nomme ; retiré = ChatGPT d'abord (voir advisor-agent).
  * Réglage en base : cosme_check.app_config.ia_secours_personnel. À false, les
  * demandes qui portent des données de la personne ne partent plus chez Claude,
  * sans rien redéployer. Une demande non déclarée est comptée personnelle.

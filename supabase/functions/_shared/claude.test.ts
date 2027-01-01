@@ -12,6 +12,7 @@ type Demande = Record<string, unknown> & { messages: Array<{ role: string; conte
 const monde = {
   openai: "ok" as "ok" | "credit" | "cle" | "panne" | "refus" | "muet",
   claude: "ok" as "ok" | "panne" | "tronque" | "sans-credit",
+  mistral: "ok" as "ok" | "panne",
   reponse: '{"role":"hydrate"}' as string | unknown[],
   personnel: true as boolean | "erreur",
   journal: [] as Ligne[],
@@ -81,6 +82,8 @@ globalThis.fetch = async (entree: RequestInfo | URL, init?: RequestInit) => {
   }
   if (url.host === "api.mistral.ai") {
     monde.appels.push("mistral");
+    monde.demandes.push(await req.json());
+    if (monde.mistral === "panne") return rendre({ message: "trop" }, 500);
     return rendre({ choices: [{ message: { content: '{"role":"mistral"}' } }] });
   }
   if (url.pathname === "/rest/v1/app_config") {
@@ -107,6 +110,7 @@ Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", "essai");
 Deno.env.set("SUPABASE_ANON_KEY", "essai");
 const ia = await import("./aiClient.ts");
 const c = await import("./claude.ts");
+const { versMistral } = await import("./mistralOutils.ts");
 
 const demander = (personnel = false) =>
   ia.callWithFallback<string>({
@@ -126,7 +130,7 @@ function essai(nom: string, regler: Partial<typeof monde>, corps: () => Promise<
   Deno.test({
     name: nom, sanitizeOps: false, sanitizeResources: false,
     fn: async () => {
-      Object.assign(monde, { openai: "ok", claude: "ok", reponse: '{"role":"hydrate"}', personnel: true, journal: [], journalLisible: true, appels: [], demandes: [] }, regler);
+      Object.assign(monde, { openai: "ok", claude: "ok", mistral: "ok", reponse: '{"role":"hydrate"}', personnel: true, journal: [], journalLisible: true, appels: [], demandes: [] }, regler);
       Deno.env.set("ANTHROPIC_API_KEY", "essai");
       Deno.env.delete("CLAUDE_PLAFOND_JOUR_USD");
       c.oublierFermetures();
@@ -290,6 +294,85 @@ essai("conversation avec outils : traduction dans les deux sens", {
   assertEquals(d.messages[3].content[0], { type: "tool_use", id: "call_1", name: "search_products", input: { form: "creme" } });
   assertEquals(d.messages[4].content.map((b) => b.type), ["tool_result", "tool_result", "text"]);
   assertEquals((d.tools as { name: string }[]).map((t) => t.name), ["answer"]);
+});
+
+const perle = (claudeDevant = true) => ia.iaAvecRelais({ feature: "advisor", personnel: true, claudeDevant, mistral: true });
+const poser = async (client: ReturnType<typeof perle>) =>
+  JSON.parse((await client.chat.completions.create({
+    model: "gpt-5.4-mini",
+    messages: [{ role: "system", content: "Consigne" }, { role: "user", content: "x" }],
+  })).choices[0].message.content!).role;
+
+essai("Perle, Claude devant : il répond seul, à l'effort medium", {}, async () => {
+  assertEquals(await poser(perle()), "hydrate");
+  assertEquals(monde.appels, ["claude"]);
+  assertEquals(monde.demandes[0].output_config, { effort: "medium" });
+});
+
+essai("Perle, réglage éteint : ChatGPT d'abord, comme avant", {}, async () => {
+  assertEquals(await poser(perle(false)), "openai");
+  assertEquals(monde.appels, ["openai"]);
+});
+
+essai("Perle, plafond atteint, journal illisible, interrupteur fermé ou clé absente : ChatGPT répond", {}, async () => {
+  Deno.env.set("CLAUDE_PLAFOND_JOUR_USD", "0");
+  assertEquals(await poser(perle()), "openai");
+  Deno.env.delete("CLAUDE_PLAFOND_JOUR_USD");
+  monde.journalLisible = false;
+  assertEquals(await poser(perle()), "openai");
+  monde.journalLisible = true;
+  monde.personnel = false;
+  assertEquals(await poser(perle()), "openai");
+  monde.personnel = true;
+  Deno.env.delete("ANTHROPIC_API_KEY");
+  assertEquals(await poser(perle()), "openai");
+  assertEquals(monde.appels, ["openai", "openai", "openai", "openai"]);
+});
+
+essai("Perle, Claude en panne : ChatGPT finit la conversation sans le redemander", { claude: "panne" }, async () => {
+  const client = perle();
+  assertEquals(await poser(client), "openai");
+  monde.appels = [];
+  assertEquals(await poser(client), "openai");
+  assertEquals(monde.appels, ["openai"]);
+});
+
+essai("Perle, réponse de Claude coupée : ChatGPT répond", { claude: "tronque" }, async () => assertEquals(await poser(perle()), "openai"));
+
+essai("Perle, Claude et ChatGPT en panne : Mistral, avec ou sans Claude devant", { openai: "credit", claude: "panne" }, async () => {
+  assertEquals(await poser(perle()), "mistral");
+  c.oublierFermetures();
+  assertEquals(await poser(perle(false)), "mistral");
+  await attendreJournal();
+  assertEquals(monde.journal.filter((l) => l.provider === "mistral").map((l) => l.status), ["fallback", "fallback"]);
+});
+
+essai("Perle, tout est en panne : l'erreur de ChatGPT ressort, rien de la demande dedans", { openai: "credit", claude: "panne", mistral: "panne" }, async () => {
+  const err = await assertRejects(() => poser(perle()));
+  assertEquals((err as unknown as { code: string }).code, "insufficient_quota");
+});
+
+essai("Perle, demande refusée par ChatGPT (400) : même erreur qu'avant", { openai: "refus" }, async () => {
+  await assertRejects(() => poser(perle(false)));
+  assertEquals(monde.appels, ["openai"]);
+});
+
+Deno.test("Mistral : identifiants de 9 caractères, jamais une question juste après un outil", () => {
+  const sortie = versMistral({
+    model: "x",
+    messages: [
+      { role: "system", content: "Consigne" },
+      { role: "assistant", content: "Bonjour" },
+      { role: "user", content: "Une crème" },
+      { role: "assistant", content: null, tool_calls: [{ id: "toolu_01abcdefgh", type: "function", function: { name: "search_products", arguments: "{}" } }] },
+      { role: "tool", tool_call_id: "toolu_01abcdefgh", content: "[1]" },
+      { role: "user", content: "Complète." },
+      { role: "assistant", content: "Je cherche" },
+    ],
+  });
+  assertEquals(sortie.map((m) => m.role), ["system", "user", "assistant", "user", "assistant", "tool", "assistant", "user"]);
+  assertEquals([sortie[4].tool_calls![0].id, sortie[5].tool_call_id], ["outil0000", "outil0000"]);
+  assertEquals(sortie[5].content, "[1]\n\nComplète.");
 });
 
 essai("recherche web : texte d'après la recherche, sources citées, journal marqué", {

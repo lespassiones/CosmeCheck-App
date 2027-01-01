@@ -26,7 +26,7 @@ import {
 } from "../advisor-chat/lib.ts";
 import { normalizeAdvisorForm } from "../advisor-chat/normalizeAdvisorForm.ts";
 import { formatRoutineContext, isAnnouncementOnly, isThinAnswer, normalizeRoutineEntries, ROUTINE_FETCH_LIMIT } from "./routineContext.ts";
-import { reponsesLibres } from "./accord.ts";
+import { claudeDevant, reponsesLibres } from "./accord.ts";
 import { decodeEntities, productNameKey, restrictionViolation } from "./productGuard.ts";
 
 type ChatMessage = { role: "user" | "assistant"; content: string };
@@ -715,7 +715,13 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
   const system = buildSystemPrompt({ profile: profileStr + inferredStr, restrictions: restrictionsStr, routine: routineStr });
 
-  const client = iaAvecRelais({ feature: "advisor", personnel: true, userId: user.id });
+  const client = iaAvecRelais({
+    feature: "advisor",
+    personnel: true,
+    userId: user.id,
+    claudeDevant: !evalCaller && claudeDevant(prefs, Deno.env.get("PERLE_CLAUDE_DEVANT")),
+    mistral: true,
+  });
   const streamRequested = (body as { stream?: unknown }).stream === true;
 
   // Débit du 2ᵉ crédit (reco) + assemblage du payload final. Logique IDENTIQUE à
