@@ -37,6 +37,13 @@ export function invalidateAnalysisLists(
   if (opts.routine) void queryClient.invalidateQueries({ queryKey: ['routine'] })
 }
 
+/**
+ * Cette vérification change-t-elle ce que les autres écrans montrent ? Un score prêt, toujours,
+ * même recalculé en silence. Un refus, seulement quand elle l'a demandé.
+ */
+export const changesLists = (status: string, quiet: boolean): boolean =>
+  status === 'ready' || (status === 'locked' && !quiet)
+
 /** Un produit vient d'être vérifié pour elle : ses réponses restantes, son bilan et sa routine changent. */
 export function invalidateAfterCheck(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: ['credits'] })

@@ -16,7 +16,7 @@ import { useCredits } from '@/hooks/useCredits'
 import { useIsPremium } from '@/hooks/useIsPremium'
 import { useProfile } from '@/hooks/useProfile'
 import { checkStart } from '@/lib/analysis/checkStart'
-import { invalidateAfterCheck } from '@/lib/analysis/invalidateLists'
+import { changesLists, invalidateAfterCheck } from '@/lib/analysis/invalidateLists'
 import { isPaidFor, readSavedCheck } from '@/lib/analysis/personalBlocks'
 import { checkForMe, isBeingChecked, type PersonalCheck } from '@/lib/analysis/personalCheck'
 import { phCapture } from '@/lib/analytics/posthog'
@@ -62,7 +62,9 @@ export function usePersonalCheck(p: {
       // Rien n'a été pris : sa demande tient, elle repart dès qu'elle a répondu.
       if (next.status === 'profileIncomplete') setAsked(true)
       setBusy(false)
-      if (!quiet && (next.status === 'ready' || next.status === 'locked')) invalidateAfterCheck(queryClient)
+      // Un recalcul discret change aussi son score : sans ça, la routine, l'accueil et l'historique
+      // gardaient l'ancien (70 % là, 82 % sur la fiche) jusqu'à leur prochaine lecture.
+      if (changesLists(next.status, quiet)) invalidateAfterCheck(queryClient)
     },
     [analysisId, queryClient],
   )
