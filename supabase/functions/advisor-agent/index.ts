@@ -29,6 +29,7 @@ import { formatRoutineContext, isAnnouncementOnly, isThinAnswer, normalizeRoutin
 import { allergiesCitees, claudeDevant, reponsesLibres } from "./accord.ts";
 import { avecRegle } from "../_shared/textesLibres.ts";
 import { decodeEntities, productNameKey, restrictionViolation } from "./productGuard.ts";
+import { nomsRefuses } from "./refus.ts";
 
 type ChatMessage = { role: "user" | "assistant"; content: string };
 // deno-lint-ignore no-explicit-any
@@ -715,7 +716,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
     restrictionsStr = "Restrictions : aucune";
   }
 
-  const profileExclude = { families: enforceExcludeFamilies, ingredients: enforceExcludeIngredients };
+  // Ses refus écrits avec ses mots s'ajoutent toujours : cochées ou déduites ne les remplacent pas.
+  const profileExclude = { families: enforceExcludeFamilies, ingredients: [...enforceExcludeIngredients, ...nomsRefuses(prefs)] };
 
   const system = buildSystemPrompt({ profile: profileStr + inferredStr, restrictions: restrictionsStr, routine: routineStr });
 
