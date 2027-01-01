@@ -154,7 +154,7 @@ export const PromesseChooserSheet: FC<Props> = ({ visible, onClose, returnTo }) 
           router.push({ pathname: ROUTES.TABS.SCAN, params: { mode: key, returnTo } })
           return
         case 'history':
-          router.push({ pathname: ROUTES.TABS.HISTORY, params: { tab: 'analyses', returnTo } })
+          router.push({ pathname: ROUTES.TABS.HISTORY, params: { tab: 'analyses', pick: 'promesse', returnTo } })
           return
         case 'paste':
           router.push(ROUTES.PROMESSES.NOUVELLE as Href)
@@ -231,7 +231,7 @@ export const PromesseChooserSheet: FC<Props> = ({ visible, onClose, returnTo }) 
 
 const styles = StyleSheet.create({
   overlay: { flex: 1, justifyContent: 'flex-end' },
-  backdrop: { backgroundColor: 'rgba(15,23,42,0.45)' },
+  backdrop: { backgroundColor: colors.scrim },
   sheet: {
     backgroundColor: colors.bg,
     borderTopLeftRadius: radius.card,

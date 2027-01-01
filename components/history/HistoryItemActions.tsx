@@ -1,10 +1,9 @@
 /**
- * HistoryItemActions — feuille d'actions (bottom sheet) pour une ligne
- * d'historique. Twin RN de components/history/HistoryItemActions.tsx (web).
+ * HistoryItemActions : le menu d'un produit de l'historique, ouvert par son « ⋮ ».
  *
- * Déclenchée par un bouton kebab (•••) sur chaque carte. Ouvre une Modal
- * remontant du bas : cartes blanches groupées (icône + libellé + chevron),
- * l'action destructive isolée dans sa propre carte.
+ * Une feuille qui monte du bas : des lignes groupées (icône et mot), celle qui supprime
+ * à part, dans sa propre carte.
+ *  - Promesse : la vérifier, ou revoir le résultat
  *  - Favoris : bascule le statut favori
  *  - Renommer : champ inline (update analyses.name)
  *  - Supprimer : confirmation puis delete analyses
@@ -47,7 +46,10 @@ interface Props {
   visible: boolean
   currentName: string
   favori: boolean
+  /** Sa promesse est déjà vérifiée : on la revoit. */
+  promised: boolean
   onClose: () => void
+  onPromise: () => void
   /** Renomme l'analyse. Doit résoudre quand l'update serveur est terminé. */
   onRename: (newName: string) => Promise<void>
   /** Supprime l'analyse. */
@@ -60,7 +62,9 @@ export const HistoryItemActions: FC<Props> = ({
   visible,
   currentName,
   favori,
+  promised,
   onClose,
+  onPromise,
   onRename,
   onDelete,
   onToggleFavori,
@@ -243,6 +247,13 @@ export const HistoryItemActions: FC<Props> = ({
             {/* Actions courantes, groupées dans une carte (filet entre les lignes). */}
             <View style={styles.menuGroup}>
               <MenuRow
+                icon="megaphone-outline"
+                label={promised ? 'Revoir sa promesse' : 'Vérifier sa promesse'}
+                tint={colors.ink}
+                onPress={() => { onClose(); onPromise() }}
+              />
+              <MenuRow
+                divider
                 icon={favori ? 'bookmark' : 'bookmark-outline'}
                 label={favori ? 'Retirer des favoris' : 'Ajouter aux favoris'}
                 tint={favori ? colors.rose : colors.ink}
@@ -300,7 +311,7 @@ const MenuRow: FC<{
 )
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)' },
+  backdrop: { flex: 1, backgroundColor: colors.scrim },
   sheet: {
     position: 'absolute',
     left: 0,

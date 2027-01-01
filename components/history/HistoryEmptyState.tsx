@@ -49,7 +49,7 @@ const styles = StyleSheet.create({
   title: { ...typography.h4, color: colors.ink, marginTop: spacing.sm, textAlign: 'center' },
   text: { ...typography.small, color: colors.inkMuted, textAlign: 'center' },
   link: { marginTop: spacing.sm },
-  linkText: { ...typography.smallSemiBold, color: colors.rose },
+  linkText: { ...typography.smallSemiBold, color: colors.roseDeep },
   button: {
     minHeight: 48,
     justifyContent: 'center',

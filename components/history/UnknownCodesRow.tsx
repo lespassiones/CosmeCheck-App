@@ -73,13 +73,13 @@ export const UnknownCodesRow = memo(function UnknownCodesRow({
 })
 
 const styles = StyleSheet.create({
-  wrap: { marginBottom: spacing.md },
+  wrap: {},
   toggle: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs,
-    minHeight: 40,
-    paddingHorizontal: spacing.sm,
+    minHeight: 44,
+    paddingHorizontal: spacing.xs,
   },
   label: { ...typography.xs, color: colors.inkMuted, flexShrink: 1 },
   codes: {
@@ -87,7 +87,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     borderWidth: 1,
     borderColor: colors.border,
-    paddingHorizontal: spacing.md,
+    paddingHorizontal: spacing.base,
     paddingVertical: spacing.xs,
   },
   codeRow: {
@@ -98,5 +98,5 @@ const styles = StyleSheet.create({
   },
   code: { ...typography.xs, color: colors.ink, fontVariant: ['tabular-nums'], flexShrink: 1 },
   send: { minHeight: 44, justifyContent: 'center' },
-  sendText: { ...typography.xsSemiBold, color: colors.rose },
+  sendText: { ...typography.xsSemiBold, color: colors.roseDeep },
 })
