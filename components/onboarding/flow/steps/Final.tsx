@@ -38,7 +38,7 @@ import {
   saveNotifPromptState,
 } from '@/lib/notifications/optInStorage'
 import { markNotifPromptGranted, markNotifPromptSkipped } from '@/lib/notifications/optInPrompt'
-import { parseInciList } from '@/lib/inci/parser'
+import { readInciList } from '@/lib/inci/list'
 import { GOOD_FOR_YOU, compatFor, findBetter, kindOf } from '@/lib/onboarding/alternative'
 import { CATALOG_SIZE_LABEL, RESTRICTION_OPTIONS, montageLines } from '@/lib/onboarding/content'
 import { productPart, skinFor } from '@/lib/onboarding/product'
@@ -211,7 +211,7 @@ export const MontageStep: FC<StepProps> = ({ draft, update, next }) => {
       personal: answers.consent?.granted === true,
       product:
         p && scored
-          ? { ingredients: parseInciList(p.ingredientsText).length, kind: kindOf(p.name), part: productPart(p) }
+          ? { ingredients: readInciList(p.ingredientsText).length, kind: kindOf(p.name), part: productPart(p) }
           : null,
       searching: searching === true,
     })

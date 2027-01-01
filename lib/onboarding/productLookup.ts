@@ -13,7 +13,7 @@
  */
 
 import { db, supabase } from '@/lib/supabase/client'
-import { parseInciList } from '@/lib/inci/parser'
+import { readInciList } from '@/lib/inci/list'
 import type { ScannedProduct } from '@/lib/onboarding/draft'
 import type { Ing } from '@/lib/onboarding/promise'
 import type { MatchedIngredient } from '@/lib/onboarding/verdict'
@@ -219,6 +219,9 @@ const isRecognized = (r: MatchedIngredient): boolean =>
 const reads = new Map<string, IngredientRead>()
 const READS_MAX = 24
 
+/** La lecture déjà faite, sans attendre : un écran préparé d'avance s'ouvre complet. */
+export const peekIngredients = (ingredientsText: string): IngredientRead | null => reads.get(ingredientsText) ?? null
+
 /** Découpe l'INCI puis récupère couleur et familles de chaque ingrédient. */
 export async function matchIngredients(ingredientsText: string): Promise<IngredientRead> {
   const known = reads.get(ingredientsText)
@@ -232,7 +235,7 @@ export async function matchIngredients(ingredientsText: string): Promise<Ingredi
 }
 
 async function fetchMatches(ingredientsText: string): Promise<IngredientRead> {
-  const tokens = parseInciList(ingredientsText)
+  const tokens = readInciList(ingredientsText)
   if (tokens.length === 0) return { matches: [], count: 0, ok: false, list: [] }
   try {
     const { data, error } = await supabase.rpc(

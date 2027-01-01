@@ -212,10 +212,14 @@ function AuthGuard() {
   // au bon moment, au lieu de la perdre pour de bon.
   const navKey = useRootNavigationState()?.key
   // Mesure : le MODÈLE de l'écran (`analyse/[id]`), jamais l'adresse ouverte, qui
-  // porterait l'identifiant d'une analyse, donc un produit.
+  // porterait l'identifiant d'une analyse, donc un produit. Une demi-seconde
+  // d'attente : au démarrage, l'accueil est « ouvert » un instant avant que la
+  // garde n'envoie une nouvelle personne dans le parcours. Il ne compte pas.
   const screen = navKey ? screenName(segments) : null
   useEffect(() => {
-    if (screen) phCapture('screen_viewed', { screen })
+    if (!screen) return
+    const t = setTimeout(() => phCapture('screen_viewed', { screen }), 500)
+    return () => clearTimeout(t)
   }, [screen])
 
   // Seul le GROUPE (1er segment) entre dans la décision : dépendre de tout le

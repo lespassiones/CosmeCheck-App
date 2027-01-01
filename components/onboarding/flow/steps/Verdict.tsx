@@ -224,7 +224,7 @@ const Ask: FC = () => {
   return (
     <Text style={[styles.ask, { fontSize: size, lineHeight: Math.round(size * 1.4) }]}>
       Ça, c'est ce qu'il y a dedans.{'\n'}
-      <Text style={styles.askStrong}>Maintenant, la vraie question : est-ce qu'il est fait pour toi ?</Text>
+      <Text style={styles.askStrong}>Maintenant, la vraie question : est-il fait pour toi ?</Text>
     </Text>
   )
 }

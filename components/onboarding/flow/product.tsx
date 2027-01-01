@@ -92,8 +92,19 @@ export const QualityStars: FC<{
   )
 }
 
-/** En dessous de cet écart, deux places citées se marcheraient dessus. */
+/** En dessous de cet écart, deux numéros se marcheraient dessus : ils s'écrivent ensemble. */
 const MARK_GAP = 0.09
+
+/** Les places citées, regroupées quand elles se touchent : « 2e et 3e ». */
+function markGroups(cited: readonly number[], total: number): { at: number; label: string }[] {
+  const groups: number[][] = []
+  for (const m of [...cited].sort((a, b) => a - b)) {
+    const last = groups[groups.length - 1]
+    if (last && (m - last[last.length - 1]) / total < MARK_GAP) last.push(m)
+    else groups.push([m])
+  }
+  return groups.map((g) => ({ at: g.reduce((sum, m) => sum + m, 0) / g.length, label: g.map(rank).join(' et ') }))
+}
 
 /**
  * Sa liste, un trait par ingrédient, dans l'ordre de l'emballage : du plus présent
@@ -115,19 +126,18 @@ export const InciStrip: FC<{
   if (total === 0) return null
 
   const cited = [...new Set(marks.filter((m): m is number => m !== null && m >= 1 && m <= total))]
-  const labelled = cited.filter((m, i) => cited.slice(0, i).every((o) => Math.abs(o - m) / total >= MARK_GAP))
   const low = fitSize(12, fit)
   const high = fitSize(20, fit)
   const small = fitFont(12.5, fit)
   return (
     <View accessible accessibilityLabel={`Sa liste : ${total} ingrédients, du plus présent au moins présent`}>
       <View style={{ height: Math.round(small * 1.5) }}>
-        {labelled.map((m) => (
+        {markGroups(cited, total).map(({ at, label }) => (
           // Un vide de chaque côté du numéro : il tombe juste au-dessus de son trait.
-          <Animated.View key={m} entering={fade(delay + 480, 260)} style={styles.markRow}>
-            <View style={{ flex: m - 1 }} />
-            <Text style={[styles.mark, { fontSize: small }]}>{rank(m)}</Text>
-            <View style={{ flex: total - m }} />
+          <Animated.View key={label} entering={fade(delay + 480, 260)} style={styles.markRow}>
+            <View style={{ flex: at - 1 }} />
+            <Text style={[styles.mark, { fontSize: small }]}>{label}</Text>
+            <View style={{ flex: total - at }} />
           </Animated.View>
         ))}
       </View>

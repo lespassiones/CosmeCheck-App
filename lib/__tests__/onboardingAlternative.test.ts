@@ -104,7 +104,17 @@ describe('une fiche qu’on peut montrer', () => {
 
 describe('même usage que le sien', () => {
   it('ni bébé, ni homme, ni yeux, ni peeling, sauf si le sien en est un', () => {
-    for (const other of ['Crème bébé douce', 'Men Energizing cream', 'Contour des yeux', 'Peeling AHA 30 %', 'Crème solaire SPF 50'])
+    for (const other of [
+      'Crème bébé douce',
+      'Men Energizing cream',
+      'Contour des yeux',
+      'Peeling AHA 30 %',
+      'Crème solaire SPF 50',
+      'Coffret hydratation visage',
+      'Base micellaire concentrée',
+      'Lotion super éclaircissante',
+      'Gel lavant tatouage',
+    ])
       expect(isForSomethingElse(other, 'Crème hydratante')).toBe(true)
     expect(isForSomethingElse('Crème hydratante riche', 'Crème hydratante')).toBe(false)
     expect(isForSomethingElse('Lait bébé', 'Crème bébé')).toBe(false)
@@ -133,13 +143,26 @@ describe('présélection', () => {
     })
     expect(list.map((p) => p.brand)).toEqual(['Marque A', 'Marque D'])
   })
-  it('une marque d’ici passe devant à genre égal', () => {
+  it('une marque qu’on trouve en rayon passe devant, sans changer son score', () => {
     const list = shortlist({
-      candidates: [product({ ean: '8809999999999', brand: 'Loin', score: 20 }), product({ brand: 'Ici', score: 17 })],
+      candidates: [product({ ean: '8809999999999', brand: 'Loin', score: 20 }), product({ brand: 'Avène', score: 17 })],
       mine: scanned,
       exclusion: nothingAvoided,
     })
-    expect(list[0].brand).toBe('Ici')
+    expect(list.map((p) => [p.brand, p.score])).toEqual([['Avène', 17], ['Loin', 20]])
+  })
+  it('deux gammes de la même maison ne font pas deux pistes', () => {
+    const list = shortlist({
+      candidates: [
+        product({ brand: 'Nivea' }),
+        product({ ean: '3600550000035', brand: 'Nivea Naturally Good' }),
+        product({ ean: '3600550000042', brand: 'SVR' }),
+        product({ ean: '3600550000059', brand: 'Laboratoire SVR' }),
+      ],
+      mine: scanned,
+      exclusion: nothingAvoided,
+    })
+    expect(list).toHaveLength(2)
   })
   it('le code français se reconnaît, avec ou sans zéro devant', () => {
     expect(isFrenchEan('3600550000010')).toBe(true)
@@ -161,6 +184,10 @@ describe('ce qu’elle évite', () => {
     const read = [{ product: product({ score: 20 }), read: parfum }]
     expect(keepBetter({ draft: draft({ restrictions: ['parfum'] }), mine: 20, read })).toEqual([])
     expect(keepBetter({ draft: draft(), mine: 20, read })).toHaveLength(1)
+  })
+  it('deux ingrédients rouges lus dans la liste font tomber une note trop belle', () => {
+    const rouges = lu([...good, match('METHYLPARABEN', 'methylparaben', [], 'Rouge'), match('BHA', 'bha', [], 'Rouge')])
+    expect(keepBetter({ draft: draft(), mine: 20, read: [{ product: product({ score: 20 }), read: rouges }] })).toEqual([])
   })
   it('une composition illisible ne se propose pas : on n’affirme rien', () => {
     expect(keepBetter({ draft: draft(), mine: 20, read: [{ product: product(), read: { ...lu(good), ok: false } }] })).toEqual([])

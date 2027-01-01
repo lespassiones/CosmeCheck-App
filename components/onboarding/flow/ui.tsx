@@ -238,7 +238,7 @@ export const PerleBubble: FC<{
       >
         <BreathingAvatar size={avatar} />
       </Animated.View>
-      <Animated.View entering={fadeSide('left', base + 160, 440)} style={styles.bubbleWrap}>
+      <Animated.View entering={fadeSide('left', base + 160, 440)} style={styles.bubbleWrap} needsOffscreenAlphaCompositing>
         <View style={[styles.pointer, highlight && styles.pointerHighlight]} />
         <View style={[styles.bubble, { paddingVertical: fitSize(11, fit) }, highlight && styles.bubbleHighlight]}>
           {typeof children === 'string' ? <BubbleText>{children}</BubbleText> : children}
@@ -706,7 +706,11 @@ export const StepLayout: FC<{
     const delay = fresh ? order++ * REVEAL_STEP : 0
     return (
       <RevealDelay.Provider key={child.key} value={delay}>
-        <Animated.View entering={blockEntrance(child.type, delay)}>{child}</Animated.View>
+        {/* Android : sans calque à part, l'ombre d'une carte se voit à travers elle
+            pendant le fondu (une tache grise). */}
+        <Animated.View entering={blockEntrance(child.type, delay)} needsOffscreenAlphaCompositing>
+          {child}
+        </Animated.View>
       </RevealDelay.Provider>
     )
   })

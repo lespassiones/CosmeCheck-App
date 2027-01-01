@@ -5,7 +5,7 @@
  * Sert à poser les bonnes questions (`lib/onboarding/steps.ts`) et à dire « tes
  * cheveux » plutôt que « ta peau » pour un shampooing.
  */
-import { parseInciList } from '@/lib/inci/parser'
+import { readInciList } from '@/lib/inci/list'
 import type { SkinTestAnswer } from '@/lib/onboarding/content'
 import type { OnboardingDraft, ScannedProduct } from '@/lib/onboarding/draft'
 import { familyOf, type Family } from '@/lib/onboarding/promise'
@@ -41,7 +41,7 @@ export function productPart(p: Described): SkinPart {
  * parfum, un rouge à lèvres ou un dentifrice, ni pour une liste trop courte.
  */
 export function asksPromise(p: Pick<ScannedProduct, 'name' | 'category' | 'ingredientsText'>): boolean {
-  return productFamily(p) !== 'autre' && parseInciList(p.ingredientsText).length >= 3
+  return productFamily(p) !== 'autre' && readInciList(p.ingredientsText).length >= 3
 }
 
 /**

@@ -82,9 +82,11 @@ function useIllustrationFit(natural: number, min: number) {
     if (viewport <= 0 || column <= 0) return
     reveal(Math.max(0, Math.ceil(column + SCROLL_PAD_V - viewport)))
   }, [reveal])
-  // Filet : quoi qu'il arrive (mesure absente), on montre.
+  // Filet : quoi qu'il arrive (mesure absente), on montre. Assez long pour un
+  // téléphone lent à l'ouverture : à 600 ms, il passait avant la mesure et le
+  // bas de l'écran se cachait sous le bouton (vu le 01/01/2027).
   useEffect(() => {
-    const t = setTimeout(() => reveal(0), 600)
+    const t = setTimeout(() => reveal(0), 1500)
     return () => clearTimeout(t)
   }, [reveal])
   const onViewportLayout = useCallback(

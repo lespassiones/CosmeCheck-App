@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useState } from 'react'
 
 import type { ScannedProduct } from '@/lib/onboarding/draft'
-import { matchIngredients, type IngredientRead } from '@/lib/onboarding/productLookup'
+import { matchIngredients, peekIngredients, type IngredientRead } from '@/lib/onboarding/productLookup'
 
 /** Une seconde tentative : sur base froide, le premier appel peut expirer. */
 export async function readIngredients(product: Pick<ScannedProduct, 'ingredientsText'>): Promise<IngredientRead> {
@@ -18,7 +18,7 @@ export function useIngredientRead(product: ScannedProduct | null | undefined): {
   read: IngredientRead | null
   retry: () => void
 } {
-  const [read, setRead] = useState<IngredientRead | null>(null)
+  const [read, setRead] = useState<IngredientRead | null>(() => (product ? peekIngredients(product.ingredientsText) : null))
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     if (!product) return
