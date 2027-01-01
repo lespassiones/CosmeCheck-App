@@ -3,7 +3,8 @@
  *
  *   - « Familles » : les familles d'ingrédients (cosme_check.ingredient_families), une
  *     coche par ligne. Les siennes d'abord, puis les plus connues, le reste derrière un
- *     bouton (01/01/2027) ; la recherche les voit toutes.
+ *     bouton (01/01/2027) ; la recherche les voit toutes. « Autre », toujours en dernier,
+ *     pour le dire avec ses mots.
  *   - « Ingrédients » : chercher un nom précis (cosme_check_search) et l'ajouter.
  *
  * Tout est persisté dans user_profiles.preferences.restrictions via un
@@ -11,7 +12,7 @@
  */
 
 import { type FC, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { router } from 'expo-router'
 import { useQueryClient } from '@tanstack/react-query'
@@ -28,6 +29,8 @@ import { useProfile } from '@/hooks/useProfile'
 import { QuietButton } from '@/components/design/QuietButton'
 import { InferredRestrictionsCard } from '@/components/profile/InferredRestrictionsCard'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
+import { KeyboardScroll } from '@/components/shared/KeyboardScroll'
+import { useOther } from '@/components/shared/OtherAnswer'
 import { PageTop } from '@/components/shared/PageTop'
 import { SearchBar } from '@/components/shared/SearchBar'
 import { SegmentedControl } from '@/components/shared/SegmentedControl'
@@ -37,6 +40,7 @@ const MAX_INGREDIENTS = 80
 const SEARCH_DEBOUNCE_MS = 250
 /** Les familles montrées d'emblée, en plus des siennes : les plus connues, dans l'ordre de la base. */
 const FIRST_FAMILIES = 10
+const AVOID_SAVE_MS = 800
 
 type Tab = 'families' | 'ingredients'
 
@@ -71,7 +75,7 @@ const RestrictionsScreen: FC = () => {
   const insets = useSafeAreaInsets()
   const { user } = useAuth()
   const userId = user?.id ?? null
-  const { profile, restrictions, updateProfile } = useProfile()
+  const { profile, skin, restrictions, updateProfile, saveSkin } = useProfile()
   const queryClient = useQueryClient()
 
   const [tab, setTab] = useState<Tab>('families')
@@ -217,6 +221,31 @@ const RestrictionsScreen: FC = () => {
     [persist],
   )
 
+  // ── « Autre » : la même case que « Allergies connues » du profil ────
+  const [avoid, setAvoid] = useState<string | null>(null)
+  const pendingAvoid = useRef<{ text: string; timer: ReturnType<typeof setTimeout> } | null>(null)
+  const saveAvoid = useRef<(text: string) => void>(() => {})
+  saveAvoid.current = (text) => {
+    pendingAvoid.current = null
+    saveSkin({ allergiesFreeform: text }).catch((e) =>
+      setError(e instanceof Error ? e.message : 'Une erreur est survenue.'),
+    )
+  }
+  const onChangeAvoid = (text: string) => {
+    setAvoid(text)
+    if (pendingAvoid.current) clearTimeout(pendingAvoid.current.timer)
+    pendingAvoid.current = { text, timer: setTimeout(() => saveAvoid.current(text), AVOID_SAVE_MS) }
+  }
+  // Retour avant la fin du délai : ce qui est écrit part quand même.
+  useEffect(
+    () => () => {
+      if (!pendingAvoid.current) return
+      clearTimeout(pendingAvoid.current.timer)
+      saveAvoid.current(pendingAvoid.current.text)
+    },
+    [],
+  )
+
   // ── Recherche débounce via RPC cosme_check_search ──────────────────
   const onChangeQuery = useCallback((value: string) => {
     setQuery(value)
@@ -274,10 +303,9 @@ const RestrictionsScreen: FC = () => {
           right={isSaving ? <ActivityIndicator size="small" color={colors.inkMuted} /> : null}
         />
 
-        <ScrollView
+        <KeyboardScroll
           contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + spacing['2xl'] }]}
           showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
         >
           {error ? <Text style={styles.error}>{error}</Text> : null}
 
@@ -300,6 +328,8 @@ const RestrictionsScreen: FC = () => {
                 selected={familySet}
                 onToggle={toggleFamily}
                 disabled={isSaving}
+                avoid={avoid ?? skin.allergiesFreeform ?? ''}
+                onChangeAvoid={onChangeAvoid}
               />
               {hiddenFamilies > 0 && !familiesLoading ? (
                 <QuietButton label={`Voir les ${hiddenFamilies} autres familles`} onPress={() => setAllFamilies(true)} />
@@ -319,7 +349,7 @@ const RestrictionsScreen: FC = () => {
               disabled={isSaving}
             />
           )}
-        </ScrollView>
+        </KeyboardScroll>
       </SafeAreaView>
     </View>
   )
@@ -341,51 +371,75 @@ const FamiliesList: FC<{
   selected: Set<string>
   onToggle: (slug: string) => void
   disabled: boolean
-}> = ({ families, searching, loading, selected, onToggle, disabled }) => {
-  if (loading || families.length === 0) {
+  /** Ce qu'elle évite, avec ses mots. */
+  avoid: string
+  onChangeAvoid: (text: string) => void
+}> = ({ families, searching, loading, selected, onToggle, disabled, avoid, onChangeAvoid }) => {
+  const other = useOther({ question: 'avoid', value: avoid, onChange: onChangeAvoid })
+  if (loading) {
     return (
       <View style={[styles.card, styles.cardPadded]}>
-        {loading ? (
-          <ActivityIndicator size="small" color={colors.inkMuted} />
-        ) : (
-          <Text style={styles.emptyText}>
-            {searching
-              ? 'Aucune famille ne porte ce nom. Essaie dans « Ingrédients ».'
-              : 'La liste ne se charge pas. Réessaie dans un instant.'}
-          </Text>
-        )}
+        <ActivityIndicator size="small" color={colors.inkMuted} />
       </View>
     )
   }
   return (
-    <View style={styles.card}>
-      {families.map((fam, i) => {
-        const on = selected.has(fam.slug)
-        return (
-          <Pressable
-            key={fam.slug}
-            onPress={() => onToggle(fam.slug)}
-            disabled={disabled}
-            haptic="selection"
-            pressScale={false}
-            style={[styles.row, i > 0 && styles.rowLine]}
-            accessibilityRole="checkbox"
-            accessibilityState={{ checked: on, disabled }}
-            accessibilityLabel={fam.name}
-          >
-            <Text style={[styles.rowText, on && styles.rowTextOn]}>{fam.name}</Text>
-            {fam.tagSlug ? null : <Text style={styles.soon}>Bientôt</Text>}
-            <Ionicons
-              name={on ? 'checkmark-circle' : 'ellipse-outline'}
-              size={26}
-              color={on ? colors.rose : colors.gray300}
+    <>
+      <View style={styles.card}>
+        {families.length === 0 ? (
+          <Text style={[styles.emptyText, styles.cardPadded]}>
+            {searching
+              ? 'Aucune famille ne porte ce nom. Écris-le dans « Autre ».'
+              : 'La liste ne se charge pas. Réessaie dans un instant.'}
+          </Text>
+        ) : (
+          families.map((fam, i) => (
+            <CheckRow
+              key={fam.slug}
+              label={fam.name}
+              note={fam.tagSlug ? undefined : 'Bientôt'}
+              on={selected.has(fam.slug)}
+              first={i === 0}
+              disabled={disabled}
+              onPress={() => onToggle(fam.slug)}
             />
-          </Pressable>
-        )
-      })}
-    </View>
+          ))
+        )}
+        {/* Toujours le dernier choix, même quand la recherche ne trouve rien. */}
+        <CheckRow label={other.label} on={other.open} onPress={other.toggle} />
+      </View>
+      {other.field}
+    </>
   )
 }
+
+const CheckRow: FC<{
+  label: string
+  note?: string
+  on: boolean
+  first?: boolean
+  disabled?: boolean
+  onPress: () => void
+}> = ({ label, note, on, first = false, disabled = false, onPress }) => (
+  <Pressable
+    onPress={onPress}
+    disabled={disabled}
+    haptic="selection"
+    pressScale={false}
+    style={[styles.row, !first && styles.rowLine]}
+    accessibilityRole="checkbox"
+    accessibilityState={{ checked: on, disabled }}
+    accessibilityLabel={label}
+  >
+    <Text style={[styles.rowText, on && styles.rowTextOn]}>{label}</Text>
+    {note ? <Text style={styles.soon}>{note}</Text> : null}
+    <Ionicons
+      name={on ? 'checkmark-circle' : 'ellipse-outline'}
+      size={26}
+      color={on ? colors.rose : colors.gray300}
+    />
+  </Pressable>
+)
 
 // ─── Un ingrédient précis : le chercher, l'ajouter, le retirer ─────────
 

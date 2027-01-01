@@ -31,7 +31,7 @@ const PRECISION_MAX = 120
 
 function joinPrecision(...parts: (string | null | undefined)[]): string | undefined {
   const text = parts
-    .map((p) => p?.trim())
+    .map(otherText)
     .filter(Boolean)
     .join(' · ')
   return text ? text.slice(0, PRECISION_MAX) : undefined
@@ -39,6 +39,7 @@ function joinPrecision(...parts: (string | null | undefined)[]): string | undefi
 import { CONSENT_VERSION } from '@/lib/legal/consentVersion'
 import { openedReplacements, withOpened } from '@/lib/offer/replacementAccess'
 import type { OnboardingDraft } from '@/lib/onboarding/draft'
+import { otherText } from '@/lib/onboarding/other'
 import { productPart } from '@/lib/onboarding/product'
 import { wastedEuros } from '@/lib/onboarding/qualify'
 
@@ -50,11 +51,12 @@ export function draftToSkinPatch(d: OnboardingDraft): Partial<SkinProfile> {
   const faceText = joinPrecision(d.skinOther, facePrecision(d.skinTests))
   if (faceText) patch.otherSkinTypeFace = faceText
   if (d.bodySkin && d.bodySkin !== 'inconnu') patch.skinTypeBody = d.bodySkin
-  const bodyText = joinPrecision(bodyPrecision(d.bodySkins))
+  const bodyText = joinPrecision(d.bodyOther, bodyPrecision(d.bodySkins))
   if (bodyText) patch.otherSkinTypeBody = bodyText
 
   if (d.concerns.length > 0 || d.concernsNone) patch.concerns = [...d.concerns]
-  if (d.otherConcerns?.trim()) patch.otherConcerns = d.otherConcerns.trim()
+  const concerns = otherText(d.otherConcerns)
+  if (concerns) patch.otherConcerns = concerns
 
   const goals = [...d.goals]
   for (const m of d.motivations) {
@@ -62,10 +64,17 @@ export function draftToSkinPatch(d: OnboardingDraft): Partial<SkinProfile> {
     if (g && !goals.includes(g)) goals.push(g)
   }
   if (goals.length > 0 || d.goalsTouched) patch.goals = goals
-  if (d.otherGoals?.trim()) patch.otherGoals = d.otherGoals.trim()
+  const goal = otherText(d.otherGoals)
+  if (goal) patch.otherGoals = goal
 
   if (d.hair.length > 0 || d.hairOk) patch.hairConcerns = [...d.hair]
-  if (d.allergiesFreeform?.trim()) patch.allergiesFreeform = d.allergiesFreeform.trim()
+  const hair = otherText(d.hairOther)
+  if (hair) {
+    patch.otherHair = hair
+    patch.otherHairConcerns = undefined
+  }
+  const avoid = otherText(d.allergiesFreeform)
+  if (avoid) patch.allergiesFreeform = avoid
 
   return patch
 }
@@ -152,6 +161,9 @@ export function buildOnboardingPreferences(
     wastedEuros: wastedEuros(d.abandoned, d.productPrice),
     since: granted ? (d.since ?? null) : null,
     tried: granted ? [...(d.tried ?? [])] : [],
+    // Écrits avec ses mots, ils peuvent parler de santé : jamais sans l'accord.
+    otherPains: granted ? (otherText(d.otherPains) ?? null) : null,
+    otherTried: granted ? (otherText(d.otherTried) ?? null) : null,
     committed: d.committed === true,
     scannedProduct: d.scanned
       ? {

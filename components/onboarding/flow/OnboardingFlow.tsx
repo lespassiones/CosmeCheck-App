@@ -146,7 +146,7 @@ export const OnboardingFlow: FC<{ mode: FlowMode }> = ({ mode }) => {
       hasProductScore: typeof d.scanned?.score === 'number',
       hasAlternative: Boolean(d.compatSummary && (d.compatSummary.score >= GOOD_FOR_YOU || d.better?.length)),
       hasPaid: Boolean(d.purchased || getPendingPurchase()),
-      hasConcerns: d.concerns.length > 0,
+      hasConcerns: d.concerns.length > 0 || Boolean(d.otherConcerns?.trim()),
       hasAbandoned: Boolean(d.abandoned && d.abandoned !== 'aucun'),
     }),
     [mode, consentAlreadyGiven, knownName],

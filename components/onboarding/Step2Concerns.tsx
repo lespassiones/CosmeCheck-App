@@ -3,9 +3,8 @@
  *
  * Reproduit à l'identique l'onboarding web : une grille unifiée mélange les
  * préoccupations PEAU (SKIN_CONCERNS → concerns) et les PROBLÈMES de cheveux
- * (HAIR_PROBLEM_CONCERNS → hairConcerns), suivie de deux champs texte libre :
- *   - Allergies connues   → allergiesFreeform
- *   - Autre préoccupation → otherConcerns
+ * (HAIR_PROBLEM_CONCERNS → hairConcerns), avec « Autre » en dernier (otherConcerns),
+ * suivie d'un champ libre : allergies connues → allergiesFreeform.
  *
  * Multi-select, aucune limite. Cette étape est entièrement optionnelle.
  *
@@ -29,6 +28,7 @@ import {
 import { colors } from '@/constants/colors'
 import { spacing } from '@/constants/spacing'
 import { Reveal } from '@/components/design/Reveal'
+import { useOther } from '@/components/shared/OtherAnswer'
 import { PackedChips } from '@/components/onboarding/PackedChips'
 import { ChoiceChip, FormSection, formInput } from '@/components/profile/ProfileFormKit'
 
@@ -40,6 +40,8 @@ interface Props {
 export const Step2Concerns: FC<Props> = ({ value, onChange }) => {
   const concerns = value.concerns ?? []
   const hairConcerns = value.hairConcerns ?? []
+
+  const other = useOther({ question: 'concerns', value: value.otherConcerns, onChange: (t) => onChange({ otherConcerns: t }) })
 
   const toggleConcern = (key: SkinConcern) => {
     const set = new Set<SkinConcern>(concerns)
@@ -79,7 +81,9 @@ export const Step2Concerns: FC<Props> = ({ value, onChange }) => {
               onPress={() => toggleHair(key)}
             />
           ))}
+          <ChoiceChip key="__other__" label={other.label} selected={other.open} onPress={other.toggle} />
         </PackedChips>
+        {other.field}
       </FormSection>
 
       {/* ── Allergies connues ────────────────────────────────── */}
@@ -95,18 +99,6 @@ export const Step2Concerns: FC<Props> = ({ value, onChange }) => {
           placeholderTextColor={colors.inkLight}
           multiline
           maxLength={500}
-        />
-      </FormSection>
-
-      {/* ── Autre préoccupation ──────────────────────────────── */}
-      <FormSection title="Autre préoccupation" hint="Un point pas listé ci-dessus ?">
-        <TextInput
-          style={formInput.line}
-          value={value.otherConcerns ?? ''}
-          onChangeText={(t) => onChange({ otherConcerns: t })}
-          placeholder="Décris ta préoccupation"
-          placeholderTextColor={colors.inkLight}
-          maxLength={300}
         />
       </FormSection>
     </Reveal>

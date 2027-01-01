@@ -57,6 +57,8 @@ export interface OnboardingDraft {
   painAck?: boolean
   /** Situations vécues cochées (12/12/2026). */
   pains: PainKey[]
+  /** « Autre » de chaque question, avec ses mots (lib/onboarding/other.ts). */
+  otherPains?: string
   motivations: MotivationKey[]
   /** Réponses cochées au petit test visage (choix multiple). */
   skinTests: SkinTestAnswer[]
@@ -69,6 +71,7 @@ export interface OnboardingDraft {
   bodySkins: BodySkinAnswer[]
   /** Type principal déduit de `bodySkins` (`resolveBodySkin`). */
   bodySkin?: BodySkinAnswer
+  bodyOther?: string
   concerns: SkinConcern[]
   concernsNone?: boolean
   /** Les soucis ont été vus : ne plus les pré-cocher au retour sur l'écran. */
@@ -93,6 +96,7 @@ export interface OnboardingDraft {
   since?: SinceKey
   /** Ce qui a déjà été essayé (12/12/2026, donnée de santé). */
   tried: TriedKey[]
+  otherTried?: string
   /** Score de compatibilité calculé à l'écran compat, repris au paywall. */
   /** `avoids` : il contient ce qu'elle a dit éviter. */
   compatSummary?: { score: number; label: string; watch: number; avoids?: boolean }
@@ -101,10 +105,12 @@ export interface OnboardingDraft {
   scanned?: ScannedProduct | null
   /** Ce que le devant du flacon promet, d'après elle (31/12/2026). */
   promise?: PromiseKey
+  promiseOther?: string
   /** Vrais produits qui lui vont mieux que le sien, trouvés pendant le calcul. */
   better?: BetterProduct[]
   hair: HairConcern[]
   hairOk?: boolean
+  hairOther?: string
   notifications?: 'granted' | 'denied' | 'skipped'
   /** Le paywall d'onboarding a été vu (acheté ou « Plus tard »). */
   paywallSeen?: boolean
@@ -133,7 +139,7 @@ export function emptyDraft(now = new Date()): OnboardingDraft {
 
 /** Un autre produit : tout ce qui avait été dit ou calculé sur l'ancien s'efface. */
 export function withProduct(scanned: ScannedProduct | null | undefined): Partial<OnboardingDraft> {
-  return { scanned, promise: undefined, better: undefined, compatSummary: undefined }
+  return { scanned, promise: undefined, promiseOther: undefined, better: undefined, compatSummary: undefined }
 }
 
 /** Lecture défensive : un brouillon abîmé ou périmé vaut « pas de brouillon ». */

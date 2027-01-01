@@ -96,9 +96,12 @@ import {
   type TriedKey,
   type WasteReceipt,
 } from '@/lib/onboarding/qualify'
+import { OTHER_EXAMPLE, OTHER_LABEL, OTHER_MAX, otherText } from '@/lib/onboarding/other'
 import type { HairConcern, ProfileGoal, SkinConcern } from '@/lib/skin/profile'
 import { ConcernIcon } from '@/components/onboarding/flow/icons'
 import { HapticPressable } from '@/components/shared/HapticPressable'
+import { useFieldFocus } from '@/components/shared/KeyboardScroll'
+import { useOther } from '@/components/shared/OtherAnswer'
 import {
   Cascade,
   Chip,
@@ -114,7 +117,6 @@ import {
   fitFont,
   fitSize,
   selfAnimated,
-  useFieldFocus,
   useFit,
   useRevealDelay,
 } from '@/components/onboarding/flow/ui'
@@ -158,33 +160,6 @@ function useFocusOnOpen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   return { ref, onPressIn: prepareTouch }
-}
-
-/** Champ libre « Autre », ouvert à la demande. */
-const OtherInput: FC<{
-  value: string | undefined
-  placeholder: string
-  onChange: (t: string) => void
-  multiline?: boolean
-}> = ({ value, placeholder, onChange, multiline = true }) => {
-  const { ref, onPressIn } = useFocusOnOpen()
-  return (
-    <Animated.View entering={fadeUp(0, 12, 320)}>
-      <TextInput
-        ref={ref}
-        value={value ?? ''}
-        onChangeText={onChange}
-        onPressIn={onPressIn}
-        placeholder={placeholder}
-        placeholderTextColor={colors.inkLight}
-        style={styles.otherInput}
-        multiline={multiline}
-        maxLength={300}
-        selectionColor={colors.textSelection}
-        accessibilityLabel={placeholder}
-      />
-    </Animated.View>
-  )
 }
 
 /**
@@ -328,7 +303,7 @@ const AnimatedCheck: FC<{ progress: SharedValue<number>; size: number }> = ({ pr
 }
 
 /** Une carte « ça t'est déjà arrivé ? » : la scène, et une case à cocher. */
-const PainCard: FC<(typeof PAIN_CARDS)[number] & { selected: boolean; onPress: () => void }> = ({
+const PainCard: FC<{ icon: IconName; title: string; sub: string; selected: boolean; onPress: () => void }> = ({
   icon,
   title,
   sub,
@@ -423,14 +398,22 @@ export const NameStep: FC<StepProps> = ({ draft, update, next }) => {
 export const PainStep: FC<StepProps> = ({ draft, update, next, firstName }) => {
   const pains = draft.pains ?? []
   const [none, setNone] = useState(draft.painAck === false)
-  const answered = pains.length > 0 || none
+  const other = useOther({
+    question: 'pain',
+    value: draft.otherPains,
+    onChange: (t) => update({ otherPains: t, painAck: pains.length > 0 || Boolean(otherText(t)) }),
+    onOpen: () => setNone(false),
+  })
+  const count = pains.length || (otherText(draft.otherPains) ? 1 : 0)
+  const answered = count > 0 || none
   const pick = (i: number) => {
     const key = PAIN_KEYS[i]
     const nextPains = toggle(pains, key)
     setNone(false)
-    update({ pains: nextPains, painAck: nextPains.length > 0 })
+    update({ pains: nextPains, painAck: nextPains.length > 0 || Boolean(otherText(draft.otherPains)) })
   }
   const pickNone = () => {
+    other.close()
     setNone(true)
     update({ pains: [], painAck: false })
   }
@@ -441,7 +424,7 @@ export const PainStep: FC<StepProps> = ({ draft, update, next, firstName }) => {
         <>
           <PrimaryButton label="Continuer" onPress={next} disabled={!answered} />
           {/* Toujours en page (invisible dès qu'une carte est cochée) : le bouton ne saute pas. */}
-          <FadeAway hidden={pains.length > 0}>
+          <FadeAway hidden={pains.length > 0 || other.open}>
             <TextLink label={PAIN_NONE_LABEL} onPress={pickNone} color={none ? colors.roseDeep : undefined} />
           </FadeAway>
         </>
@@ -450,12 +433,17 @@ export const PainStep: FC<StepProps> = ({ draft, update, next, firstName }) => {
       <PerleBubble>{painQuestion(firstName)}</PerleBubble>
       <Gap h={14} />
       <Cascade from="right" step={90} gap={10}>
-        {PAIN_CARDS.map((c, i) => (
-          <PainCard key={c.title} {...c} selected={pains.includes(PAIN_KEYS[i])} onPress={() => pick(i)} />
-        ))}
+        {[
+          ...PAIN_CARDS.map((c, i) => (
+            <PainCard key={c.title} {...c} selected={pains.includes(PAIN_KEYS[i])} onPress={() => pick(i)} />
+          )),
+          <PainCard key="other" icon="create-outline" title={other.label} sub="Avec tes mots." selected={other.open} onPress={other.toggle} />,
+        ]}
       </Cascade>
+      {other.field ? <Gap h={10} /> : null}
+      {other.field}
       {/* La réaction de Perle se pose juste sous la dernière carte. */}
-      <ReactionSlot text={answered ? painReaction(pains.length) : null} candidates={candidates} />
+      <ReactionSlot text={answered ? painReaction(count) : null} candidates={candidates} />
     </StepLayout>
   )
 }
@@ -511,7 +499,7 @@ export const MotivationStep: FC<StepProps> = ({ draft, update, next }) => {
 const SKIN_REACTIONS = SKIN_TEST_OPTIONS.flatMap((o) => [skinReaction(o.key) ?? '', skinReaction(o.key, true) ?? ''])
 
 export const SkinTestStep: FC<StepProps> = ({ draft, update, next }) => {
-  const [describe, setDescribe] = useState(Boolean(draft.skinOther))
+  const other = useOther({ question: 'face', value: draft.skinOther, onChange: (t) => update({ skinOther: t }) })
   const choose = (key: SkinTestAnswer) => {
     const list = toggleAnswer(draft.skinTests, key, FACE_EXCLUSIVE)
     const r = resolveFaceSkin(list)
@@ -525,35 +513,29 @@ export const SkinTestStep: FC<StepProps> = ({ draft, update, next }) => {
       <PerleBubble>Vers midi, sans retouche, ta peau du visage ressemble à quoi ?</PerleBubble>
       <Gap h={12} />
       <Cascade from="left" step={60} gap={8}>
-        {SKIN_TEST_OPTIONS.map((o) => (
-          <OptionCard
-            key={o.key}
-            label={o.label}
-            minHeight={58}
-            multi
-            selected={draft.skinTests.includes(o.key)}
-            onPress={() => choose(o.key)}
-            left={<FaceIcon answer={o.key} />}
-          />
-        ))}
+        {[
+          ...SKIN_TEST_OPTIONS.map((o) => (
+            <OptionCard
+              key={o.key}
+              label={o.label}
+              minHeight={58}
+              multi
+              selected={draft.skinTests.includes(o.key)}
+              onPress={() => choose(o.key)}
+              left={<FaceIcon answer={o.key} />}
+            />
+          )),
+          <OptionCard key="other" label={other.label} multi selected={other.open} onPress={other.toggle} />,
+        ]}
       </Cascade>
-      {describe ? (
-        <>
-          <Gap h={12} />
-          <OtherInput
-            value={draft.skinOther}
-            placeholder="Ta peau comme tu la ressens, avec tes mots"
-            onChange={(t) => update({ skinOther: t })}
-          />
-        </>
-      ) : null}
+      {other.field ? <Gap h={10} /> : null}
+      {other.field}
       {/* L'aide laisse sa place à la réaction de Perle : rien ne bouge à la réponse. */}
       <View>
         <ReactionSlot text={reaction} candidates={SKIN_REACTIONS} />
-        {!reaction && !describe ? (
+        {!reaction ? (
           <View style={StyleSheet.absoluteFill}>
             <Hint>Tu peux en choisir plusieurs.</Hint>
-            <TextLink label="Je préfère la décrire avec mes mots" onPress={() => setDescribe(true)} />
           </View>
         ) : null}
       </View>
@@ -568,22 +550,29 @@ export const BodySkinStep: FC<StepProps> = ({ draft, update, next, firstName }) 
     const list = toggleAnswer(draft.bodySkins, key, BODY_EXCLUSIVE)
     update({ bodySkins: list, bodySkin: resolveBodySkin(list).primary ?? undefined })
   }
+  const other = useOther({ question: 'body', value: draft.bodyOther, onChange: (t) => update({ bodyOther: t }) })
+  const ok = draft.bodySkins.length > 0 || Boolean(otherText(draft.bodyOther))
   return (
-    <StepLayout footer={<PrimaryButton label="Continuer" onPress={next} disabled={draft.bodySkins.length === 0} />}>
+    <StepLayout footer={<PrimaryButton label="Continuer" onPress={next} disabled={!ok} />}>
       <Eyebrow>TA PEAU</Eyebrow>
       <PerleBubble>{`La peau de ton corps${firstName ? `, ${firstName}` : ''}, elle est comment ?`}</PerleBubble>
       <Gap h={14} />
       <Cascade from="down" step={60} gap={10}>
-        {BODY_SKIN_OPTIONS.map((o) => (
-          <OptionCard
-            key={o.key}
-            label={o.label}
-            multi
-            selected={draft.bodySkins.includes(o.key)}
-            onPress={() => choose(o.key)}
-          />
-        ))}
+        {[
+          ...BODY_SKIN_OPTIONS.map((o) => (
+            <OptionCard
+              key={o.key}
+              label={o.label}
+              multi
+              selected={draft.bodySkins.includes(o.key)}
+              onPress={() => choose(o.key)}
+            />
+          )),
+          <OptionCard key="other" label={other.label} multi selected={other.open} onPress={other.toggle} />,
+        ]}
       </Cascade>
+      {other.field ? <Gap h={10} /> : null}
+      {other.field}
       <Hint>Tu peux en choisir plusieurs.</Hint>
     </StepLayout>
   )
@@ -592,7 +581,12 @@ export const BodySkinStep: FC<StepProps> = ({ draft, update, next, firstName }) 
 // ── A9 : ce qui t'embête ─────────────────────────────────────────────────
 
 export const ConcernsStep: FC<StepProps> = ({ draft, update, next, firstName }) => {
-  const [other, setOther] = useState(Boolean(draft.otherConcerns))
+  const other = useOther({
+    question: 'concerns',
+    value: draft.otherConcerns,
+    onChange: (t) => update({ otherConcerns: t }),
+    onOpen: () => update({ concernsNone: false }),
+  })
 
   // « Chauffe ou rougit » au petit test : on pré-coche « Rougeurs » une seule
   // fois. C'est ce souci que la compatibilité lit comme une sensibilité du
@@ -606,7 +600,10 @@ export const ConcernsStep: FC<StepProps> = ({ draft, update, next, firstName }) 
   }, [])
 
   const pick = (key: SkinConcern) => update({ concerns: toggle(draft.concerns, key), concernsNone: false })
-  const none = () => update({ concerns: [], concernsNone: !draft.concernsNone })
+  const none = () => {
+    other.close()
+    update({ concerns: [], concernsNone: !draft.concernsNone })
+  }
   const ok = draft.concerns.length > 0 || draft.concernsNone || Boolean(draft.otherConcerns?.trim())
   // Liste verticale de cases à cocher (demande du 24/10/2026), compacte : onze
   // lignes doivent tenir au-dessus du bouton, StepLayout resserre le reste.
@@ -632,20 +629,20 @@ export const ConcernsStep: FC<StepProps> = ({ draft, update, next, firstName }) 
             selected={Boolean(draft.concernsNone)}
             onPress={none}
           />,
+          <OptionCard
+            key="other"
+            label={other.label}
+            checkbox
+            minHeight={44}
+            labelSize={15}
+            selected={other.open}
+            onPress={other.toggle}
+            left={<Ionicons name="create-outline" size={19} color={other.open ? colors.roseDeep : colors.ink} />}
+          />,
         ]}
       </Cascade>
-      {other ? (
-        <>
-          <Gap h={10} />
-          <OtherInput
-            value={draft.otherConcerns}
-            placeholder="Ce que les cases n'ont pas dit : tiraillements, allergie connue…"
-            onChange={(t) => update({ otherConcerns: t })}
-          />
-        </>
-      ) : (
-        <TextLink label="+ Autre chose" onPress={() => setOther(true)} color={colors.roseDeep} />
-      )}
+      {other.field ? <Gap h={10} /> : null}
+      {other.field}
     </StepLayout>
   )
 }
@@ -674,7 +671,7 @@ const ConcernRow: FC<{
 // ── Ajouté : objectifs ───────────────────────────────────────────────────
 
 export const GoalsStep: FC<StepProps> = ({ draft, update, next, firstName }) => {
-  const [other, setOther] = useState(Boolean(draft.otherGoals))
+  const other = useOther({ question: 'goals', value: draft.otherGoals, onChange: (t) => update({ otherGoals: t }) })
   const [preCount] = useState(() => (draft.goalsTouched ? 0 : preselectedGoals(draft.concerns).length))
 
   // Première arrivée : on coche ce que ses soucis impliquent déjà.
@@ -704,17 +701,11 @@ export const GoalsStep: FC<StepProps> = ({ draft, update, next, firstName }) => 
         </View>
       ))}
       <Gap h={16} />
-      {other ? (
-        <OtherInput
-          value={draft.otherGoals}
-          placeholder="Ton objectif à toi, en une phrase"
-          onChange={(t) => update({ otherGoals: t })}
-        />
-      ) : (
-        <View style={styles.chips}>
-          <Chip label="+ Un objectif à moi" dashed onPress={() => setOther(true)} />
-        </View>
-      )}
+      <View style={styles.chips}>
+        <Chip label={other.label} selected={other.open} onPress={other.toggle} />
+      </View>
+      {other.field ? <Gap h={10} /> : null}
+      {other.field}
       <Hint>Tu pourras les modifier à tout moment.</Hint>
     </StepLayout>
   )
@@ -723,7 +714,7 @@ export const GoalsStep: FC<StepProps> = ({ draft, update, next, firstName }) => 
 // ── A11 : ingrédients à éviter ───────────────────────────────────────────
 
 /**
- * Champ « + Autre » avec suggestions : au fil de la frappe, les ingrédients de
+ * Champ « Autre » avec suggestions : au fil de la frappe, les ingrédients de
  * la base qui correspondent (y compris par leur nom français) s'affichent ; un
  * tap les ajoute à la liste à éviter. Ce qui reste tapé sans correspondance est
  * gardé tel quel comme précision (allergie, remarque).
@@ -798,13 +789,13 @@ const IngredientPicker: FC<{
           value={text}
           onChangeText={onText}
           onPressIn={onPressIn}
-          placeholder="Un ingrédient précis, une allergie…"
+          placeholder={OTHER_EXAMPLE.avoid}
           placeholderTextColor={colors.inkLight}
           style={styles.searchInput}
           autoCorrect={false}
-          maxLength={120}
+          maxLength={OTHER_MAX}
           selectionColor={colors.textSelection}
-          accessibilityLabel="Un ingrédient précis, une allergie"
+          accessibilityLabel={`Autre, avec tes mots. ${OTHER_EXAMPLE.avoid}`}
         />
         {loading ? <ActivityIndicator size="small" color={colors.rose} /> : null}
       </Animated.View>
@@ -868,7 +859,22 @@ export const RestrictionsStep: FC<StepProps> = ({ draft, update, next }) => {
     update({ restrictions: nextList, restrictionsNone: false })
     setLast(nextList.includes(key) ? key : nextList[nextList.length - 1] ?? null)
   }
+  // « Autre » a ici son propre champ : il propose les ingrédients de la base. Le refermer
+  // retire ce qui y est, le rouvrir le rend (même règle que `useOther`).
+  const kept = useRef<Pick<typeof draft, 'allergiesFreeform' | 'restrictionIngredients'>>({ restrictionIngredients: [] })
+  const closeOther = () => {
+    if (!other) return
+    kept.current = { allergiesFreeform: draft.allergiesFreeform, restrictionIngredients: draft.restrictionIngredients }
+    setOther(false)
+    update({ allergiesFreeform: '', restrictionIngredients: [] })
+  }
+  const toggleOther = () => {
+    if (other) return closeOther()
+    setOther(true)
+    update({ ...kept.current, restrictionsNone: false })
+  }
   const none = () => {
+    closeOther()
     update({ restrictions: [], restrictionsNone: !draft.restrictionsNone })
     setLast(draft.restrictionsNone ? null : 'none')
   }
@@ -901,7 +907,7 @@ export const RestrictionsStep: FC<StepProps> = ({ draft, update, next }) => {
             <Chip key={r.key} label={r.label} selected={draft.restrictions.includes(r.key)} onPress={() => pick(r.key)} />
           )),
           <Chip key="none" label="Aucun pour l'instant" selected={Boolean(draft.restrictionsNone)} onPress={none} />,
-          other ? null : <Chip key="other" label="+ Autre" dashed onPress={() => setOther(true)} />,
+          <Chip key="other" label={OTHER_LABEL} selected={other} onPress={toggleOther} />,
         ]}
       </Cascade>
       {explain ? (
@@ -1502,6 +1508,13 @@ const FOLD_AFTER = 380
 
 export const TriedStep: FC<StepProps> = ({ draft, update, next, firstName }) => {
   const tried = draft.tried ?? []
+  const other = useOther({
+    question: 'tried',
+    value: draft.otherTried,
+    onChange: (t) => update({ otherTried: t }),
+    onOpen: () => update({ tried: tried.filter((k) => k !== 'rien') }),
+  })
+  const wrote = Boolean(otherText(draft.otherTried))
   const since = SINCE_OPTIONS.find((o) => o.key === draft.since)
   const [folded, setFolded] = useState(Boolean(since))
   const folding = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -1534,6 +1547,7 @@ export const TriedStep: FC<StepProps> = ({ draft, update, next, firstName }) => 
 
   const pick = (key: TriedKey) => {
     if (key === 'rien') {
+      other.close()
       update({ tried: tried.includes('rien') ? [] : ['rien'] })
       return
     }
@@ -1543,23 +1557,28 @@ export const TriedStep: FC<StepProps> = ({ draft, update, next, firstName }) => 
     (t): t is string => Boolean(t),
   )
   return (
-    <StepLayout key="essaye" footer={<PrimaryButton label="Continuer" onPress={next} disabled={tried.length === 0} />}>
+    <StepLayout key="essaye" footer={<PrimaryButton label="Continuer" onPress={next} disabled={tried.length === 0 && !wrote} />}>
       <SinceFolded label={since.since} onChange={() => setFolded(false)} />
       <Gap h={14} />
       <PerleBubble>{TRIED_QUESTION}</PerleBubble>
       <Gap h={14} />
       <Cascade from="pop" step={45} style={styles.grid} itemStyle={styles.gridItem}>
-        {TRIED_OPTIONS.map((o) => (
-          <TriedTile
-            key={o.key}
-            label={o.label}
-            icon={TRIED_ICONS[o.key]}
-            selected={tried.includes(o.key)}
-            onPress={() => pick(o.key)}
-          />
-        ))}
+        {[
+          ...TRIED_OPTIONS.map((o) => (
+            <TriedTile
+              key={o.key}
+              label={o.label}
+              icon={TRIED_ICONS[o.key]}
+              selected={tried.includes(o.key)}
+              onPress={() => pick(o.key)}
+            />
+          )),
+          <TriedTile key="other" label={other.label} icon="create-outline" selected={other.open} onPress={other.toggle} />,
+        ]}
       </Cascade>
-      <ReactionSlot text={triedReaction(tried)} candidates={candidates} />
+      {other.field ? <Gap h={10} /> : null}
+      {other.field}
+      <ReactionSlot text={triedReaction(tried, wrote)} candidates={candidates} />
     </StepLayout>
   )
 }
@@ -1572,14 +1591,21 @@ const HAIR_NOTED = {
 } as const
 
 export const HairStep: FC<StepProps> = ({ draft, update, next, firstName }) => {
+  const other = useOther({
+    question: 'hair',
+    value: draft.hairOther,
+    onChange: (t) => update({ hairOther: t }),
+    onOpen: () => update({ hairOk: false }),
+  })
   const pick = (key: HairConcern | 'ok') => {
     if (key === 'ok') {
+      other.close()
       update({ hair: [], hairOk: !draft.hairOk })
       return
     }
     update({ hair: toggle(draft.hair, key), hairOk: false })
   }
-  const answered = draft.hair.length > 0 || draft.hairOk
+  const answered = draft.hair.length > 0 || draft.hairOk || Boolean(otherText(draft.hairOther))
   return (
     <StepLayout
       footer={
@@ -1593,15 +1619,20 @@ export const HairStep: FC<StepProps> = ({ draft, update, next, firstName }) => {
       <PerleBubble>{`Tes cheveux${firstName ? `, ${firstName}` : ''}, ils sont plutôt comment ?`}</PerleBubble>
       <Gap h={16} />
       <Cascade from="pop" step={45} style={styles.chips}>
-        {HAIR_OPTIONS.map((h) => (
-          <Chip
-            key={h.key}
-            label={h.label}
-            selected={h.key === 'ok' ? Boolean(draft.hairOk) : draft.hair.includes(h.key)}
-            onPress={() => pick(h.key)}
-          />
-        ))}
+        {[
+          ...HAIR_OPTIONS.map((h) => (
+            <Chip
+              key={h.key}
+              label={h.label}
+              selected={h.key === 'ok' ? Boolean(draft.hairOk) : draft.hair.includes(h.key)}
+              onPress={() => pick(h.key)}
+            />
+          )),
+          <Chip key="other" label={other.label} selected={other.open} onPress={other.toggle} />,
+        ]}
       </Cascade>
+      {other.field ? <Gap h={12} /> : null}
+      {other.field}
       {answered ? (
         <Animated.View entering={fadeUp(0, 12, 320)} style={styles.noted}>
           <Animated.View entering={softScaleIn(120, 0.6, 240)} style={styles.notedDot}>
@@ -1637,21 +1668,6 @@ const styles = StyleSheet.create({
     fontFamily: fontFamilies.regular,
     fontSize: 19,
     color: colors.ink,
-  },
-  otherInput: {
-    minHeight: 64,
-    borderRadius: 18,
-    borderWidth: 1.5,
-    borderColor: colors.rose,
-    backgroundColor: colors.surface,
-    paddingHorizontal: 16,
-    paddingTop: 14,
-    paddingBottom: 14,
-    fontFamily: fontFamilies.regular,
-    fontSize: 16,
-    lineHeight: 22,
-    color: colors.ink,
-    textAlignVertical: 'top',
   },
   // Écrans de qualification (12/12/2026). Fond et liseré des cartes : animés
   // (`useCardColors`), même épaisseur cochée ou non.

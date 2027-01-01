@@ -67,6 +67,10 @@ export function promiseKept(promise: PromiseKey | null | undefined, family: Fami
   return `${PROMISE_FOR[promise]} : ${answer.detail.charAt(0).toLowerCase()}${answer.detail.slice(1)}`
 }
 
+/** Une promesse écrite avec ses mots, que la liste ne permet pas de vérifier : on le dit, sans deviner. */
+export const PROMISE_UNREAD = (words: string): string =>
+  `« ${words} » : sa liste d'ingrédients ne me permet pas de te répondre là-dessus.`
+
 /** Ce qu'on cherche dans la liste pour chaque souci. Rien pour les cernes et les vergetures. */
 const CONCERN_LOOKS_FOR: Partial<Record<SkinConcern, Exclude<PromiseKey, 'autre'>>> = {
   acne: 'imperfections',

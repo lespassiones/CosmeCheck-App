@@ -173,11 +173,13 @@ export const TRIED_OPTIONS: { key: TriedKey; label: string }[] = [
 
 export const TRIED_QUESTION = 'Et tu as déjà essayé quoi ? Coche tout.'
 
-export function triedReaction(tried: readonly TriedKey[]): string | null {
-  if (tried.length === 0) return null
+/** `other` : une piste de plus, écrite avec ses mots. */
+export function triedReaction(tried: readonly TriedKey[], other = false): string | null {
+  const count = tried.length + (other ? 1 : 0)
+  if (count === 0) return null
   if (tried.includes('rien')) return "Parfait, on commence par le plus simple : lire ce qu'il y a vraiment dedans."
-  if (tried.length === 1) return "Il te reste la piste la plus simple : lire ce qu'il y a vraiment dedans."
-  return `${tried.length} pistes essayées. Il en reste une : lire ce qu'il y a vraiment dedans.`
+  if (count === 1) return "Il te reste la piste la plus simple : lire ce qu'il y a vraiment dedans."
+  return `${count} pistes essayées. Il en reste une : lire ce qu'il y a vraiment dedans.`
 }
 
 /** « la pharmacie, les avis en ligne et des produits plus chers » : ses réponses, dites à la suite. */
@@ -200,15 +202,16 @@ const listFr = (items: readonly string[]): string =>
  *   - « Rien encore » : on commence par le plus simple ;
  *   - une réponse pas donnée : la phrase saute. Aucune cause n'est annoncée.
  */
-export function storyLine(p: { mine: string | null; since: SinceKey | null | undefined; tried: readonly TriedKey[] }): string | null {
+export function storyLine(p: { mine: string | null; since: SinceKey | null | undefined; tried: readonly TriedKey[]; /** « Autre » rempli : on le compte, sans répéter ses mots. */ other?: boolean }): string | null {
   const since = SINCE_OPTIONS.find((o) => o.key === p.since)?.since
-  if (!p.mine || !since || p.tried.length === 0) return null
+  if (!p.mine || !since || (p.tried.length === 0 && !p.other)) return null
   const start = `${p.mine.charAt(0).toUpperCase()}${p.mine.slice(1)}, ${since}.`
   if (p.tried.includes('dermato')) return `${start} En plus de ton suivi, une piste simple : savoir ce que tu mets sur ta peau.`
   if (p.tried.includes('rien')) return `${start} On commence par le plus simple : savoir ce que tu mets sur ta peau.`
   const said = p.tried
     .filter((k): k is keyof typeof TRIED_SAID => k in TRIED_SAID)
     .map((k) => TRIED_SAID[k])
+  if (p.other) said.push(said.length > 0 ? "d'autres pistes" : 'plusieurs pistes')
   return `${start} Tu as essayé ${listFr(said)}. Il te reste une piste : savoir ce que tu mets sur ta peau.`
 }
 

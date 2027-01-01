@@ -77,6 +77,7 @@ function readStory(onboarding: Json, concerns: string | null): OfferPerson['stor
     mine: concerns,
     since: onboarding.since as SinceKey | null | undefined,
     tried: Array.isArray(onboarding.tried) ? (onboarding.tried as TriedKey[]) : [],
+    other: str(onboarding.otherTried) !== null,
   })
   if (!text) return null
   return { text, strong: text.slice(text.lastIndexOf('. ', text.length - 2) + 2) }

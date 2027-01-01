@@ -13,7 +13,7 @@
  */
 
 import { type FC, useCallback, useState } from 'react'
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Alert, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { router } from 'expo-router'
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons'
@@ -34,6 +34,7 @@ import { useProfile } from '@/hooks/useProfile'
 import { useCredits } from '@/hooks/useCredits'
 import { QuietButton } from '@/components/design/QuietButton'
 import { Reveal } from '@/components/design/Reveal'
+import { KeyboardScroll } from '@/components/shared/KeyboardScroll'
 import { ConsentSheet } from '@/components/consent/ConsentSheet'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
@@ -186,7 +187,7 @@ export const ProfileScreen: FC = () => {
           <PageTop onBack={closeEditing} title="Profil beauté" right={<SaveMark status={formStatus} />} />
         ) : null}
 
-        <ScrollView
+        <KeyboardScroll
           // Le formulaire s'ouvre en haut, et le profil se retrouve en haut.
           key={editing ? 'edition' : 'profil'}
           contentContainerStyle={[
@@ -195,8 +196,6 @@ export const ProfileScreen: FC = () => {
             { paddingBottom: insets.bottom + TAB_BAR_HEIGHT + spacing.xl },
           ]}
           showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          automaticallyAdjustKeyboardInsets
         >
           {editing ? (
             <BeautyProfileForm
@@ -347,7 +346,7 @@ export const ProfileScreen: FC = () => {
               </View>
             </Reveal>
           )}
-        </ScrollView>
+        </KeyboardScroll>
       </SafeAreaView>
 
       {/* Déconnexion : action neutre (bouton encre), pas destructive. */}
