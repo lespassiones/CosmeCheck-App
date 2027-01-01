@@ -14,6 +14,7 @@
  * wording). Concern/type values are rendered as stored.
  */
 
+import { profilPourIA } from "../../_shared/accordSante.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 type Prefs = Record<string, unknown> | null;
@@ -142,7 +143,7 @@ export async function loadProfileAndRestrictions(
     const prefs = (data?.preferences ?? null) as Prefs;
     if (!prefs) return { profileBlock: null, restrictionsBlock: null };
 
-    const profileBlock = formatSkinProfile(prefs);
+    const profileBlock = formatSkinProfile(profilPourIA(prefs));
 
     // Only fetch the families label map if restrictions reference families.
     let restrictionsBlock: string | null = null;

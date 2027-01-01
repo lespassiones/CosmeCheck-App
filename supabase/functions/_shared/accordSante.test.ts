@@ -1,0 +1,156 @@
+/**
+ * L'accord santé dans les vraies fonctions, sans réseau : ce qui part chez l'IA avec et
+ * sans accord, et la réponse rendue à l'appli, qui doit rester la même.
+ *   npx deno test --no-lock --no-check --allow-env --allow-net --allow-read \
+ *     --config supabase/functions/deno.json supabase/functions/_shared/accordSante.test.ts
+ */
+import { assert, assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
+import { profilPourIA } from "./accordSante.ts";
+
+const PRECISION = "enceinte de cinq mois";
+const PREOCCUPATION = "poils incarnés";
+const ALLERGIE = "allergie au nickel";
+const ID = "00000000-0000-4000-8000-000000000001";
+const PERSONNE = { id: ID, aud: "authenticated", role: "authenticated", email: "essai@example.com", app_metadata: {}, user_metadata: {}, created_at: "2026-12-31T00:00:00Z" };
+
+const INCI = ["AQUA", "GLYCERIN", "RETINOL", "PARFUM", "ALCOHOL DENAT."];
+const items = INCI.map((nom, i) => ({
+  position: i + 1, input: nom, slug: nom.toLowerCase(), name: nom, tags: [], colorRating: i < 2 ? "Vert" : "Orange",
+  primaryFunction: "essai", allFunctions: [], translationFr: nom, casNumber: null, thresholdLabel: null, confidence: 1,
+}));
+const resultat = {
+  items, score: 9, scoreLabel: "Moyen", scoreTone: "orange", counts: { vert: 2, jaune: 0, orange: 3, rouge: 0 },
+  observations: [], category: "serum visage", catalogCategory: "serum visage", synthesis: null, productType: "sérum visage",
+};
+const analyse = (n: number) => ({
+  id: `00000000-0000-4000-8000-0000000000a${n}`, user_id: ID, name: `Sérum ${n}`, product_label: `Sérum ${n}`, brand: "Essai",
+  product_type: "sérum visage", score: 9 + n, category: "serum visage", category_precise: "serum visage", ean: null,
+  input_text: INCI.join(", "), result_json: resultat,
+});
+const ANALYSES = [analyse(0), analyse(1)];
+
+const monde = { prefs: {} as Record<string, unknown>, envois: [] as string[], credits: 0 };
+
+/** Une réponse d'IA que chaque fonction sait lire : elle pioche ce qui la concerne. */
+const BLOC = { title: "Essai", text: "Un texte d'essai assez long pour être gardé.", good: [], bad: [], items: [], bullets: ["Un point"] };
+const REPONSE_IA = JSON.stringify({
+  goals: BLOC, skin: BLOC, watch: BLOC, compatibility: { score: 60, reasons: [], pros: [], cons: [] },
+  suggestions: [{ text: "Mets une protection solaire le matin." }], portraitA: "Plus riche.", portraitB: "Plus léger.", common: "Hydratants.", howToChoose: "Selon ta peau.", winner: "A",
+  promises: [{ quote: "Hydrate la peau", promise: "Hydrate la peau", claim: "hydratation", status: "held" }], conclusion: "Conclusion",
+  insights: ["Un constat"], results: [{ best_indices: [1], reason: "Plus doux" }], items: [], text: "Texte",
+});
+
+const rendre = (corps: unknown, status = 200, entetes: Record<string, string> = {}) =>
+  new Response(JSON.stringify(corps), { status, headers: { "content-type": "application/json", ...entetes } });
+const ALTERNATIVE = {
+  ean: "3600000000001", brand: "Doux", name: "Sérum doux", category: "serum visage", score: 19, image_url: null,
+  ingredients_text: "AQUA, GLYCERIN", count_total: 2, count_vert: 2, count_jaune: 0, count_orange: 0, count_rouge: 0,
+};
+const RPC: Record<string, unknown> = {
+  cosme_check_check_rate_limit: { ok: true, remaining: 10, reset_at: "" },
+  cosme_check_consume_credit: { ok: true, used: 1, limit: 50, remaining: 49 },
+  cosme_check_get_credits: { used: 0, limit: 50, remaining: 50 },
+  cosme_check_alternatives_by_category_exact: [ALTERNATIVE],
+  cosme_check_alternatives_by_category_prefix: [ALTERNATIVE],
+  cosme_check_classify_product_category: [{ category: "serum visage", score: 0.9, similarity: 0.9, votes: 9 }],
+  cosme_check_upsert_analysis: ANALYSES[0].id,
+};
+
+globalThis.fetch = async (entree: RequestInfo | URL, init?: RequestInit) => {
+  const req = new Request(entree, init);
+  const url = new URL(req.url);
+  const texte = req.method === "GET" || req.method === "HEAD" ? "" : await req.text();
+  if (/openai|anthropic|mistral/.test(url.host)) {
+    monde.envois.push(texte);
+    return rendre({ id: "c", object: "chat.completion", model: "essai", choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant", content: REPONSE_IA } }], usage: { prompt_tokens: 1, completion_tokens: 1 } });
+  }
+  if (url.host !== "base.test") return new Response("rien", { status: 404 });
+  if (url.pathname === "/auth/v1/user") return rendre(PERSONNE);
+  const rpc = /\/rpc\/(.+)$/.exec(url.pathname)?.[1];
+  if (rpc) return rendre(RPC[rpc] ?? []);
+  if (req.method !== "GET" && req.method !== "HEAD") return rendre([], 201);
+  const filtre = url.searchParams.get("id") ?? "";
+  const lignes = url.pathname.endsWith("/user_profiles") ? [{ id: ID, preferences: monde.prefs }]
+    : url.pathname.endsWith("/analyses") ? ANALYSES.filter((a) => !filtre || filtre.includes(a.id))
+    : url.pathname.endsWith("/routine_items") ? ANALYSES.map((a) => ({ frequency: "daily", time_of_day: "evening", kind: "soin", analyses: a }))
+    : [];
+  if ((req.headers.get("accept") ?? "").includes("vnd.pgrst.object")) {
+    return lignes.length === 1 ? rendre(lignes[0]) : rendre({ code: "PGRST116", message: "0 rows" }, 406);
+  }
+  return rendre(lignes, 200, { "content-range": lignes.length ? `0-${lignes.length - 1}/${lignes.length}` : "*/0" });
+};
+
+for (const [k, v] of Object.entries({
+  OPENAI_API_KEY: "essai", MISTRAL_API_KEY: "essai", SUPABASE_URL: "http://base.test", SUPABASE_SERVICE_ROLE_KEY: "essai", SUPABASE_ANON_KEY: "essai",
+})) Deno.env.set(k, v);
+
+type Handler = (req: Request) => Response | Promise<Response>;
+let attrape: Handler | null = null;
+// deno-lint-ignore no-explicit-any
+(Deno as any).serve = (a: any, b: any) => { attrape = typeof a === "function" ? a : b; return { finished: Promise.resolve() }; };
+
+const FONCTIONS: Record<string, unknown> = {
+  "analyser": { text: INCI.join(", "), productLabel: "Sérum 0", withSynthesis: true },
+  "coherence-analyze": { analysis_id: ANALYSES[0].id, description: "Ce sérum hydrate la peau et lisse les rides dès la première semaine." },
+  "compare-insights": { aId: ANALYSES[0].id, bId: ANALYSES[1].id },
+  "personal-insights": { analysisId: ANALYSES[0].id, compat: true },
+  "routine-smart-suggest": { items: [{ analysisId: ANALYSES[0].id, name: "Sérum 0", category: "serum visage", productType: "sérum visage", ingredients: INCI, counts: resultat.counts, score: 9 }] },
+  "routine-suggest": {},
+  "synthesis": { analysisId: ANALYSES[0].id },
+};
+
+const profil = (data_consent?: unknown) => ({
+  skin: { skinTypeFace: "sensible", concerns: ["rougeurs"], allergiesFreeform: ALLERGIE, otherConcerns: PREOCCUPATION, otherNotes: PRECISION },
+  restrictions: { families: [], ingredients: [] },
+  ...(data_consent ? { data_consent } : {}),
+});
+
+async function appeler(handler: Handler, corps: unknown, prefs: Record<string, unknown>) {
+  monde.prefs = prefs;
+  monde.envois = [];
+  const rep = await handler(new Request("http://base.test/functions/v1/x", {
+    method: "POST",
+    headers: { "content-type": "application/json", Authorization: "Bearer essai", "x-forwarded-for": "192.0.2.1" },
+    body: JSON.stringify(corps),
+  }));
+  const reponse = await rep.json();
+  await new Promise((r) => setTimeout(r, 20)); // écritures non attendues
+  return { status: rep.status, reponse, envoye: monde.envois.join("\n") };
+}
+
+const handlers: Record<string, Handler> = {};
+const reponses: Record<string, string> = {};
+
+for (const [nom, corps] of Object.entries(FONCTIONS)) {
+  // Les recos de la routine n'ont jamais lu « Autres précisions ».
+  const precision = nom !== "routine-smart-suggest";
+  const essai = (titre: string, accord: unknown, textes: boolean) =>
+    Deno.test({
+      name: `${nom} : ${titre}`, sanitizeOps: false, sanitizeResources: false,
+      fn: async () => {
+        handlers[nom] ??= await (async () => { attrape = null; await import(`../${nom}/index.ts`); return attrape!; })();
+        const { status, reponse, envoye } = await appeler(handlers[nom], corps, profil(accord));
+        if (Deno.env.get("VOIR")) console.log(nom, status, JSON.stringify(reponse).slice(0, 300));
+        assertEquals(status, 200);
+        assert(!("error" in reponse), JSON.stringify(reponse));
+        assert(envoye.includes(ALLERGIE), "le profil est bien parti");
+        const forme = JSON.stringify(reponse, (k, v) => k === "computedAt" ? undefined : v);
+        assertEquals(forme, reponses[nom] ??= forme, "même réponse à l'appli, accord ou non");
+        assertEquals([envoye.includes(PRECISION), envoye.includes(PREOCCUPATION)], [textes && precision, textes]);
+      },
+    });
+  essai("avec accord, les textes libres partent", { granted: true, at: "", version: 1 }, true);
+  essai("sans accord, elle répond pareil, sans les textes libres", undefined, false);
+}
+
+Deno.test("sans accord, seuls les deux textes libres disparaissent ; l'original n'est pas touché", () => {
+  for (const accord of [undefined, { granted: false, version: 3 }, { granted: "true", version: 3 }]) {
+    const prefs = profil(accord);
+    const { otherConcerns: _c, otherNotes: _n, ...reste } = prefs.skin;
+    assertEquals(profilPourIA(prefs) as unknown, { ...prefs, skin: reste });
+    assertEquals(prefs.skin.otherNotes, PRECISION);
+  }
+  assertEquals(profilPourIA(null), null);
+  const avec = profil({ granted: true, version: 3 });
+  assert(profilPourIA(avec) === avec);
+});

@@ -17,6 +17,7 @@
  * null sans jamais throw. Profil / restrictions absents = synthèse non
  * personnalisée (mêmes templates que la variante analyser).
  */
+import { profilPourIA } from "../_shared/accordSante.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   AI_MODEL,
@@ -418,7 +419,7 @@ export async function loadUserContext(
     const prefs = (data?.preferences ?? null) as Record<string, unknown> | null;
 
     // Profil peau
-    const skin = readSkinProfile(prefs);
+    const skin = readSkinProfile(profilPourIA(prefs));
     const profileBlock = formatSkinProfileForPrompt(skin);
 
     // Restrictions
