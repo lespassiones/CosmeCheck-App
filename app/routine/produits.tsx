@@ -1,6 +1,6 @@
 /**
  * « Mes produits » : toute sa routine. Un filtre par partie du corps dès qu'elle en couvre
- * deux, et un toucher sur un produit pour ses réglages (`/routine/item/[id]`).
+ * deux, et un toucher sur un produit ouvre sa fiche.
  *
  * En bas, toujours au même endroit : par quoi les remplacer, et ses favoris.
  */
@@ -103,7 +103,7 @@ const ProduitsScreen: FC = () => {
                       scores={scores}
                       detail={EVERY[it.frequency]}
                       divided={i > 0}
-                      onPress={() => router.push({ pathname: '/routine/item/[id]', params: { id: it.id } })}
+                      onPress={() => router.push(ROUTES.ANALYSE.DETAIL(it.analysis_id))}
                     />
                   ) : null,
                 )}

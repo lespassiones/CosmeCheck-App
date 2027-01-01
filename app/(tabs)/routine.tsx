@@ -87,7 +87,7 @@ const RoutineScreen: FC = () => {
                     product={it.analysis}
                     scores={scores}
                     divided={i > 0}
-                    onPress={() => router.push({ pathname: '/routine/item/[id]', params: { id: it.id } })}
+                    onPress={() => router.push(ROUTES.ANALYSE.DETAIL(it.analysis_id))}
                   />
                 ) : null,
               )}

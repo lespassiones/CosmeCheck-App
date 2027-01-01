@@ -39,10 +39,8 @@ export function usePersonalCheck(p: {
   hair: boolean
   /** Elle vient de toucher « Voir mon score » : ça part sans deuxième toucher. */
   asked: boolean
-  /** Page d'un produit de la routine : rien ne part sans un toucher, pas même avec Premium. */
-  byHand?: boolean
 }): { state: CheckState; check: () => void } {
-  const { analysisId, result, hair, byHand = false } = p
+  const { analysisId, result, hair } = p
   const queryClient = useQueryClient()
   const premium = useIsPremium()
   const { profile, skin, dataConsentGiven } = useProfile()
@@ -70,14 +68,14 @@ export function usePersonalCheck(p: {
   )
   /** Un départ se compte une fois : « Réessayer » n'en est pas un deuxième. */
   const counted = useRef(false)
-  const count = useCallback((from: 'home' | 'sheet' | 'routine') => {
+  const count = useCallback((from: 'home' | 'sheet') => {
     if (!counted.current) phCapture('check_started', { from })
     counted.current = true
   }, [])
   const check = useCallback(() => {
-    count(byHand ? 'routine' : 'sheet')
+    count('sheet')
     void run(false)
-  }, [byHand, count, run])
+  }, [count, run])
 
   // Pas de réseau pour lire ce qu'il lui reste : on demande quand même, le serveur tranche.
   const left = credits?.remaining !== undefined ? credits.remaining > 0 : creditsLoading ? null : true
@@ -89,11 +87,8 @@ export function usePersonalCheck(p: {
 
   const ranFor = useRef<string | null>(null)
   const answered = isProfileStarted(skin)
-  /** Déjà payé, ou promis : il ne lui faut aucune réponse. */
-  const owed = isPaidFor(result) || isFirstAnalysis(analysisId)
-  const free = isBeingChecked(analysisId) || (!byHand && (premium || owed))
-  const next = checkStart({ ready: Boolean(profile) && dataConsentGiven && answered, saved, free, asked, left })
-  const start = byHand && next === 'refresh' ? 'stay' : next
+  const free = premium || isPaidFor(result) || isFirstAnalysis(analysisId) || isBeingChecked(analysisId)
+  const start = checkStart({ ready: Boolean(profile) && dataConsentGiven && answered, saved, free, asked, left })
   useEffect(() => {
     if (start === 'drop') return setAsked(false)
     if ((start !== 'run' && start !== 'refresh') || ranFor.current === since) return
@@ -111,8 +106,8 @@ export function usePersonalCheck(p: {
     if (!dataConsentGiven) return { status: 'consent' }
     if (!answered) return { status: 'profileIncomplete', missingSection: hair ? 'hair' : 'skin' }
     if (start === 'run' || start === 'wait') return { status: 'loading' }
-    return left === false && !(byHand && owed) ? { status: 'locked' } : { status: 'ask' }
-  }, [answer, saved, busy, profile, dataConsentGiven, answered, hair, start, left, byHand, owed])
+    return left === false ? { status: 'locked' } : { status: 'ask' }
+  }, [answer, saved, busy, profile, dataConsentGiven, answered, hair, start, left])
 
   return { state, check }
 }

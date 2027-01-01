@@ -29,6 +29,7 @@ import { router, useLocalSearchParams, type Href } from 'expo-router'
 import { SafeAreaView } from 'react-native-safe-area-context'
 
 import { AnalysisResultPanel } from '@/components/analysis/AnalysisResultPanel'
+import { InRoutineSheet } from '@/components/analysis/InRoutineSheet'
 import { ProductTopCard } from '@/components/analysis/ProductTopCard'
 import { SubmitProductPhotosSheet } from '@/components/analysis/SubmitProductPhotosSheet'
 import { PaperGrain } from '@/components/design/PaperGrain'
@@ -113,7 +114,7 @@ const AnalyseDetailScreen: FC = () => {
   const asked = voir === 'score'
   const show = useShowBlock(asked)
   const { restrictions } = useProfile()
-  const { addToRoutine, isInRoutine } = useRoutine()
+  const { items: routineItems, addToRoutine } = useRoutine()
   const { config: appConfig } = useAppConfig()
   const [routinePending, setRoutinePending] = useState(false)
   // Ouverture de la modale « Ajouter une photo » depuis le placeholder image du
@@ -337,7 +338,9 @@ const AnalyseDetailScreen: FC = () => {
     [state, effectiveVerdictScore],
   )
 
-  const alreadyInRoutine = id ? isInRoutine(id) : false
+  const routineItem = routineItems.find((it) => it.analysis_id === id)
+  const alreadyInRoutine = routineItem !== undefined
+  const [routineSheetOpen, setRoutineSheetOpen] = useState(false)
 
   // Tap sur « Ajouter à ma routine » : ajout direct (liste unifiée, aucun choix
   // de bloc). Parité avec le web.
@@ -446,7 +449,7 @@ const AnalyseDetailScreen: FC = () => {
             routineBusy={routinePending}
             onAddPhoto={() => setPhotoSheetOpen(true)}
             onPromise={handleVoirPromesse}
-            onRoutine={() => void handleAddRoutine()}
+            onRoutine={() => (routineItem ? setRoutineSheetOpen(true) : void handleAddRoutine())}
             onIngredients={() => openIngredients()}
           />
 
@@ -484,6 +487,10 @@ const AnalyseDetailScreen: FC = () => {
           productType={state.productType}
           analysisId={id ?? null}
         />
+      ) : null}
+
+      {routineItem ? (
+        <InRoutineSheet item={routineItem} visible={routineSheetOpen} onClose={() => setRoutineSheetOpen(false)} />
       ) : null}
 
       {/* Modale « Ajouter une photo » — ouverte depuis le placeholder image du

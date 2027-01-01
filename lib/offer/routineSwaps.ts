@@ -25,12 +25,13 @@ export interface RoutineAnalysis {
   created_at?: string | null
 }
 
-/** Un produit de la routine, tel que la recherche le lit. `null` : sa liste est illisible. */
-export function routineScanned(a: RoutineAnalysis): ScannedProduct | null {
+/** Un produit de la routine et son score, comme sur sa fiche. `null` : illisible, ou sans note. */
+export function routineProduct(preferences: unknown, a: RoutineAnalysis) {
   const parsed = parseAnalyseResponse(a.result_json)
   if (!parsed) return null
+  const read = readFromItems(parsed.items)
   const inOrder = [...parsed.items].sort((x, y) => x.position - y.position)
-  return {
+  const product: ScannedProduct = {
     ean: a.ean,
     brand: a.brand,
     name: decodeHtml(catalogTitle(a, '')) || '',
@@ -41,14 +42,6 @@ export function routineScanned(a: RoutineAnalysis): ScannedProduct | null {
     category: a.category_precise,
     sheet: sheetOf(a.result_json, a.score ?? parsed.score, a.category_precise),
   }
-}
-
-/** Un produit de la routine et son score, comme sur sa fiche. `null` : illisible, ou sans note. */
-export function routineProduct(preferences: unknown, a: RoutineAnalysis) {
-  const parsed = parseAnalyseResponse(a.result_json)
-  const product = routineScanned(a)
-  if (!parsed || !product) return null
-  const read = readFromItems(parsed.items)
   const draft = draftFromProfile(preferences, product)
   const score = readSavedCheck(a.result_json)?.compatibility?.score ?? compatFor(draft, product, read)?.score
   return score === undefined ? null : { product, draft, score }

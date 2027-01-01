@@ -50,6 +50,7 @@ export const ProductTopCard: FC<{
   routineBusy: boolean
   onAddPhoto: () => void
   onPromise: () => void
+  /** L'ajoute, ou ouvre ses réglages s'il y est déjà. */
   onRoutine: () => void
   onIngredients: () => void
 }> = ({ tight = false, title, brand, category, imageUrl, score, band, inRoutine, routineBusy, onAddPhoto, onPromise, onRoutine, onIngredients }) => {
@@ -136,10 +137,10 @@ export const ProductTopCard: FC<{
         <QuietButton
           // Le même mot dans les deux cas : la coche dit le reste, et il tient en entier.
           label="Ma routine"
-          accessibilityLabel={inRoutine ? 'Dans ma routine' : 'Ajouter à ma routine'}
+          accessibilityLabel={inRoutine ? 'Dans ma routine. Régler ou retirer' : 'Ajouter à ma routine'}
           icon={inRoutine ? 'checkmark' : 'add'}
           iconColor={inRoutine ? colors.rating.vert.DEFAULT : colors.ink}
-          disabled={inRoutine || routineBusy}
+          disabled={routineBusy}
           onPress={onRoutine}
           style={[styles.action, tight && styles.actionTight]}
         />
