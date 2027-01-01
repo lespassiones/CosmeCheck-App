@@ -476,7 +476,7 @@ export const ROUTINE_SWAPS = {
 export const SWAPS = {
   /** `null` : on cherche encore, pas de nombre. */
   title: (n: number | null): string =>
-    n === null ? 'Tes remplacements' : n === 0 ? 'Tes produits à remplacer' : n === 1 ? 'Ton remplacement' : `Tes ${n}${NB}remplacements`,
+    n === null ? 'Tes remplacements' : n === 0 ? 'Tes produits à remplacer' : n === 1 ? 'Ton remplacement' : `Tes ${n} remplacements`,
   mine: (n: number): string => (n > 1 ? 'Tes produits' : 'Ton produit'),
   /** Ce que ce produit coche, pour elle. Deux faits au plus, tous les deux vérifiés dans sa liste. */
   why: (f: {

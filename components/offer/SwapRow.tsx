@@ -141,10 +141,13 @@ export const SwapRow: FC<{
           <Name brand={product.brand} name={product.name} height={nameHeight} />
           <Marks note={mine.note} band={mine.band} score={product.score} personal={personal} />
         </Side>
-        <View style={styles.arrow}>
-          {best ? <Ionicons name="arrow-forward" size={20} color={colors.ink} /> : null}
-        </View>
+        <View style={styles.gap} />
         {right()}
+        {best ? (
+          <View style={styles.arrow} pointerEvents="none">
+            <Ionicons name="arrow-forward" size={22} color={colors.ink} />
+          </View>
+        ) : null}
       </View>
       {state === 'open' ? (
         <View style={styles.why} accessible={false} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
@@ -159,8 +162,18 @@ export const SwapRow: FC<{
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'stretch' },
   side: { flex: 1, minWidth: 0, gap: 6 },
-  // À hauteur des photos.
-  arrow: { width: ARROW_ROOM, height: PHOTO, alignItems: 'center', justifyContent: 'center' },
+  gap: { width: ARROW_ROOM },
+  // Au milieu du vide entre les deux photos, à leur hauteur.
+  arrow: {
+    position: 'absolute',
+    top: 0,
+    left: PHOTO,
+    right: '50%',
+    marginRight: -ARROW_ROOM / 2,
+    height: PHOTO,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   brand: { fontFamily: fontFamilies.medium, fontSize: 12, lineHeight: BRAND_LINE, color: colors.inkMuted },
   name: { fontFamily: fontFamilies.semiBold, fontSize: 14, lineHeight: NAME_LINE, color: colors.ink },
   stars: { height: 16, alignSelf: 'flex-start', justifyContent: 'center' },

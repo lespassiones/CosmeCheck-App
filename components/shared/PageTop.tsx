@@ -73,7 +73,8 @@ export const PageTop: FC<Props> = ({ onBack, title, subtitle, right, inline = fa
       {right}
     </View>
     {!inline && title ? (
-      <Text style={styles.title} numberOfLines={2} accessibilityRole="header">
+      // Déjà en grand : au-delà, un mot long serait coupé sur un petit téléphone.
+      <Text style={styles.title} numberOfLines={2} maxFontSizeMultiplier={1.3} accessibilityRole="header">
         {title}
       </Text>
     ) : null}
