@@ -107,7 +107,8 @@ const OtherField: FC<{ question: OtherQuestion; value: string; onChange: (text: 
         onChangeText={onChange}
         onPressIn={prepareTouch}
         placeholder={OTHER_EXAMPLE[question]}
-        placeholderTextColor={colors.inkLight}
+        placeholderTextColor={colors.inkMuted}
+        cursorColor={colors.rose}
         style={styles.input}
         maxLength={max}
         multiline

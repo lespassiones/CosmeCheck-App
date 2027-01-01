@@ -64,7 +64,7 @@ export const Step2Concerns: FC<Props> = ({ value, onChange }) => {
         title="Ce qui te préoccupe"
         hint="Peau et cheveux : tout ce qui te concerne."
       >
-        <PackedChips>
+        <PackedChips last={<ChoiceChip label={other.label} selected={other.open} onPress={other.toggle} />}>
           {SKIN_CONCERNS.map((key) => (
             <ChoiceChip
               key={key}
@@ -81,7 +81,6 @@ export const Step2Concerns: FC<Props> = ({ value, onChange }) => {
               onPress={() => toggleHair(key)}
             />
           ))}
-          <ChoiceChip key="__other__" label={other.label} selected={other.open} onPress={other.toggle} />
         </PackedChips>
         {other.field}
       </FormSection>

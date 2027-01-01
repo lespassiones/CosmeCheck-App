@@ -54,7 +54,7 @@ export const MultiSelectStep: FC<MultiSelectProps> = ({ options, values, onToggl
   const other = useOther(config)
   return (
     <View style={styles.stack}>
-      <PackedChips>
+      <PackedChips last={<ChoiceChip label={other.label} selected={other.open} onPress={other.toggle} />}>
         {options.map((opt) => (
           <ChoiceChip
             key={opt.key}
@@ -63,7 +63,6 @@ export const MultiSelectStep: FC<MultiSelectProps> = ({ options, values, onToggl
             onPress={() => onToggle(opt.key)}
           />
         ))}
-        <ChoiceChip key="__other__" label={other.label} selected={other.open} onPress={other.toggle} />
       </PackedChips>
       {other.field}
     </View>

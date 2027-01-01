@@ -70,7 +70,7 @@ export const Step1Skin: FC<Props> = ({ value, onChange }) => {
     <Reveal stagger={70} style={styles.root}>
       {/* ── Visage ───────────────────────────────────────────── */}
       <FormSection title="Ton type de peau (visage)" hint="Choisis ce qui te ressemble le plus.">
-        <PackedChips>
+        <PackedChips last={<ChoiceChip label={face.label} selected={face.open} onPress={face.toggle} />}>
           {SKIN_TYPES_FACE.map((key) => (
             <ChoiceChip
               key={key}
@@ -79,19 +79,13 @@ export const Step1Skin: FC<Props> = ({ value, onChange }) => {
               onPress={() => selectFace(key)}
             />
           ))}
-          <ChoiceChip
-            key="__other__"
-            label={face.label}
-            selected={face.open}
-            onPress={face.toggle}
-          />
         </PackedChips>
         {face.field}
       </FormSection>
 
       {/* ── Corps ────────────────────────────────────────────── */}
       <FormSection title="Ton type de peau (corps)" hint="Comment se comporte la peau de ton corps ?">
-        <PackedChips>
+        <PackedChips last={<ChoiceChip label={body.label} selected={body.open} onPress={body.toggle} />}>
           {SKIN_TYPES_BODY.map((key) => (
             <ChoiceChip
               key={key}
@@ -100,12 +94,6 @@ export const Step1Skin: FC<Props> = ({ value, onChange }) => {
               onPress={() => selectBody(key)}
             />
           ))}
-          <ChoiceChip
-            key="__other__"
-            label={body.label}
-            selected={body.open}
-            onPress={body.toggle}
-          />
         </PackedChips>
         {body.field}
       </FormSection>
@@ -115,7 +103,7 @@ export const Step1Skin: FC<Props> = ({ value, onChange }) => {
         title="L'état de tes cheveux"
         hint="Plusieurs choix possibles."
       >
-        <PackedChips>
+        <PackedChips last={<ChoiceChip label={hair.label} selected={hair.open} onPress={hair.toggle} />}>
           {HAIR_STATE_CONCERNS.map((key) => (
             <ChoiceChip
               key={key}
@@ -124,12 +112,6 @@ export const Step1Skin: FC<Props> = ({ value, onChange }) => {
               onPress={() => toggleHair(key)}
             />
           ))}
-          <ChoiceChip
-            key="__other__"
-            label={hair.label}
-            selected={hair.open}
-            onPress={hair.toggle}
-          />
         </PackedChips>
         {hair.field}
       </FormSection>

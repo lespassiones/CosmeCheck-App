@@ -17,6 +17,7 @@ import { fontFamilies } from '@/constants/typography'
 import { productFamily } from '@/lib/onboarding/product'
 import { otherText } from '@/lib/onboarding/other'
 import { guessPromise, PROMISE_OPTIONS, writtenPromise } from '@/lib/onboarding/promise'
+import { unbroken } from '@/lib/utils/unbroken'
 import { useOther } from '@/components/shared/OtherAnswer'
 import { ProductPhoto } from '@/components/onboarding/flow/product'
 import { readIngredients } from '@/components/onboarding/flow/useIngredientRead'
@@ -48,7 +49,7 @@ const Front: FC<{ product: ScannedProduct }> = ({ product }) => {
           </Text>
         ) : null}
         <Text style={[styles.name, { fontSize: name, lineHeight: Math.round(name * 1.26) }]} numberOfLines={2}>
-          {product.name}
+          {unbroken(product.name)}
         </Text>
       </View>
     </View>

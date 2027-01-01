@@ -4,6 +4,9 @@
  * laisse un simple `flexWrap` (qui remplit ligne par ligne dans l'ordre, sans
  * revenir combler les trous des lignes précédentes).
  *
+ * `last` ne comble jamais un trou : « Autre » reste le dernier choix, sur la dernière
+ * ligne, juste au-dessus de son champ.
+ *
  * Fonctionnement :
  *   1. Une couche de mesure cachée (absolute + opacity 0) rend les puces une
  *      fois pour capter leur largeur réelle via onLayout.
@@ -24,13 +27,16 @@ import { spacing } from '@/constants/spacing'
 
 interface Props {
   children: ReactNode
+  /** Le choix qui reste le dernier, quelle que soit sa largeur. */
+  last?: ReactNode
   /** Espace horizontal ET vertical entre les puces. */
   gap?: number
 }
 
-export function PackedChips({ children, gap = spacing.sm }: Props) {
-  const items = Children.toArray(children).filter(isValidElement)
-  const keys = items.map((c, i) => String(c.key ?? i))
+export function PackedChips({ children, last, gap = spacing.sm }: Props) {
+  const chips = Children.toArray(children).filter(isValidElement)
+  const items = [...chips, ...Children.toArray(last).filter(isValidElement)]
+  const keys = items.map((c, i) => (i < chips.length ? String(c.key ?? i) : 'last'))
 
   const [containerW, setContainerW] = useState(0)
   const widthsRef = useRef<Map<string, number>>(new Map())
@@ -61,7 +67,8 @@ export function PackedChips({ children, gap = spacing.sm }: Props) {
       const k = keys[i]
       const w = widthsRef.current.get(k) ?? 0
       let placed = false
-      for (let j = 0; j < packed.length; j++) {
+      const from = i < chips.length ? 0 : Math.max(0, packed.length - 1)
+      for (let j = from; j < packed.length; j++) {
         if (rowW[j] + gap + w <= containerW + 0.5) {
           packed[j].push({ key: k, node })
           rowW[j] += gap + w

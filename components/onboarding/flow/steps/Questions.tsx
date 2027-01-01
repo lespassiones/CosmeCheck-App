@@ -227,7 +227,7 @@ const ReactionSlot: FC<{ text: string | null; candidates: readonly string[]; del
 // ── Choix animés des écrans de qualification (12/12/2026) ────────────────
 //
 // Cocher ne fait plus « sauter » la carte d'un état à l'autre : le fond, le
-// liseré, la pastille d'icône et la case passent au rose en fondu court
+// liseré, l'icône et la case passent au rose en fondu court
 // (timing, jamais de ressort, « réduire les animations » respecté). Le liseré
 // garde la même épaisseur dans les deux états : rien ne bouge d'un pixel.
 
@@ -239,7 +239,7 @@ const ROSE_SOFT = colors.roseSoft
 const LINE = colors.border
 const BOX = colors.gray300
 
-/** Version pleine d'une icône « -outline » : la pastille se remplit quand on coche. */
+/** Version pleine d'une icône « -outline » : elle se remplit quand on coche. */
 const filledIcon = (name: IconName): IconName =>
   name.endsWith('-outline') ? (name.slice(0, -'-outline'.length) as IconName) : name
 
@@ -260,26 +260,22 @@ function useCardColors(p: SharedValue<number>) {
   }))
 }
 
-/** Pastille ronde : icône au trait sur rose pâle, puis icône pleine blanche sur rose. */
-const IconBadge: FC<{ icon: IconName; progress: SharedValue<number>; size: number }> = ({ icon, progress, size }) => {
-  const bg = useAnimatedStyle(() => ({
-    backgroundColor: interpolateColor(progress.value, [0, 1], [ROSE_SOFT, ROSE]),
-  }))
+/** Au trait, puis pleine et rose quand on coche. Rien derrière : le dessin suffit. */
+const AnswerIcon: FC<{ icon: IconName; progress: SharedValue<number>; size: number }> = ({ icon, progress, size }) => {
   const off = useAnimatedStyle(() => ({ opacity: 1 - progress.value }))
   const on = useAnimatedStyle(() => ({
     opacity: progress.value,
     transform: [{ scale: 0.75 + 0.25 * progress.value }],
   }))
-  const glyph = Math.round(size * 0.52)
   return (
-    <Animated.View style={[styles.badge, { width: size, height: size, borderRadius: size / 2 }, bg]}>
+    <View style={[styles.center, { width: size, height: size }]}>
       <Animated.View style={off}>
-        <Ionicons name={icon} size={glyph} color={ROSE} />
+        <Ionicons name={icon} size={size} color={colors.ink} />
       </Animated.View>
       <Animated.View style={[StyleSheet.absoluteFill, styles.center, on]}>
-        <Ionicons name={filledIcon(icon)} size={glyph} color={SURFACE} />
+        <Ionicons name={filledIcon(icon)} size={size} color={ROSE} />
       </Animated.View>
-    </Animated.View>
+    </View>
   )
 }
 
@@ -326,7 +322,7 @@ const PainCard: FC<{ icon: IconName; title: string; sub: string; selected: boole
       accessibilityLabel={`${title}. ${sub}`}
     >
       <Animated.View style={[styles.painCard, { paddingVertical: fitSize(11, fit), gap: fitSize(14, fit) }, card]}>
-        <IconBadge icon={icon} progress={p} size={fitSize(40, fit)} />
+        <AnswerIcon icon={icon} progress={p} size={fitSize(26, fit)} />
         <View style={styles.painTexts}>
           <Text style={[styles.painTitle, { fontSize: titleSize, lineHeight: Math.round(titleSize * 1.32) }]}>{title}</Text>
           <Text style={[styles.painSub, { fontSize: subSize, lineHeight: Math.round(subSize * 1.36) }]}>{sub}</Text>
@@ -629,16 +625,7 @@ export const ConcernsStep: FC<StepProps> = ({ draft, update, next, firstName }) 
             selected={Boolean(draft.concernsNone)}
             onPress={none}
           />,
-          <OptionCard
-            key="other"
-            label={other.label}
-            checkbox
-            minHeight={44}
-            labelSize={15}
-            selected={other.open}
-            onPress={other.toggle}
-            left={<Ionicons name="create-outline" size={19} color={other.open ? colors.roseDeep : colors.ink} />}
-          />,
+          <ConcernRow key="other" label={other.label} icon="autre" selected={other.open} onPress={other.toggle} />,
         ]}
       </Cascade>
       {other.field ? <Gap h={10} /> : null}
@@ -650,11 +637,12 @@ export const ConcernsStep: FC<StepProps> = ({ draft, update, next, firstName }) 
 /** Une ligne de la liste des soucis : icône, libellé, case à cocher. */
 const ConcernRow: FC<{
   label: string
-  icon: ConcernIconKey
+  icon: ConcernIconKey | 'autre'
   selected: boolean
   onPress: () => void
 }> = ({ label, icon, selected, onPress }) => {
-  const fit = useFit()
+  const size = fitSize(19, useFit())
+  const color = selected ? colors.roseDeep : colors.ink
   return (
     <OptionCard
       label={label}
@@ -663,7 +651,13 @@ const ConcernRow: FC<{
       labelSize={15}
       selected={selected}
       onPress={onPress}
-      left={<ConcernIcon name={icon} size={fitSize(19, fit)} color={selected ? colors.roseDeep : colors.ink} />}
+      left={
+        icon === 'autre' ? (
+          <Ionicons name="create-outline" size={size} color={color} />
+        ) : (
+          <ConcernIcon name={icon} size={size} color={color} />
+        )
+      }
     />
   )
 }
@@ -1468,7 +1462,7 @@ const TriedTile: FC<{ label: string; icon: IconName; selected: boolean; onPress:
       <Animated.View
         style={[styles.triedTile, { minHeight: fitSize(58, fit), paddingVertical: fitSize(8, fit), gap: fitSize(10, fit) }, card]}
       >
-        <IconBadge icon={icon} progress={p} size={fitSize(34, fit)} />
+        <AnswerIcon icon={icon} progress={p} size={fitSize(24, fit)} />
         <Text
           style={[styles.triedLabel, { fontSize: size, lineHeight: Math.round(size * 1.28) }, selected && styles.triedLabelOn]}
           numberOfLines={2}
@@ -1674,14 +1668,13 @@ const styles = StyleSheet.create({
   center: { alignItems: 'center', justifyContent: 'center' },
   grow: { flexGrow: 1 },
   ghost: { opacity: 0 },
-  badge: { alignItems: 'center', justifyContent: 'center' },
   checkSquare: { borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   painCard: {
     flexDirection: 'row',
     alignItems: 'center',
     borderRadius: 20,
     borderWidth: 1.5,
-    paddingHorizontal: 14,
+    paddingHorizontal: 16,
   },
   painTexts: { flex: 1, gap: 2 },
   painTitle: { fontFamily: fontFamilies.semiBold, color: colors.ink },
@@ -1770,7 +1763,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderRadius: 18,
     borderWidth: 1.5,
-    paddingHorizontal: 10,
+    paddingHorizontal: 14,
   },
   triedLabel: { flex: 1, fontFamily: fontFamilies.regular, color: colors.ink },
   triedLabelOn: { fontFamily: fontFamilies.medium, color: colors.roseDeep },

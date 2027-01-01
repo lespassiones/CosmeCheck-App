@@ -92,7 +92,7 @@ const GoalGroup: FC<
   return (
     <View style={styles.group}>
       <FormGroupLabel>{label}</FormGroupLabel>
-      <PackedChips>
+      <PackedChips last={<ChoiceChip label={own.label} selected={own.open} onPress={own.toggle} />}>
         {goals.map((key) => (
           <ChoiceChip
             key={key}
@@ -101,7 +101,6 @@ const GoalGroup: FC<
             onPress={() => onToggle(key)}
           />
         ))}
-        <ChoiceChip key="__other__" label={own.label} selected={own.open} onPress={own.toggle} />
       </PackedChips>
       {own.field}
     </View>
