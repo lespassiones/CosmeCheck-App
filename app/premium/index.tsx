@@ -31,6 +31,7 @@ import { colors } from '@/constants/colors'
 import { ROUTES } from '@/constants/routes'
 import { spacing } from '@/constants/spacing'
 import { fontFamilies } from '@/constants/typography'
+import { useFirstSwap } from '@/hooks/useFirstSwap'
 import { useOfferPerson } from '@/hooks/useOfferPerson'
 import { useProfile } from '@/hooks/useProfile'
 import { useScreenFocused } from '@/hooks/useScreenActive'
@@ -50,6 +51,7 @@ const PremiumWelcomeScreen: FC = () => {
   const { profile } = useProfile()
   const { person } = useOfferPerson()
   const [tick, setTick] = useState(0)
+  const [opening, setOpening] = useState(false)
   const focused = useScreenFocused()
 
   useEffect(() => haptic.success(), [])
@@ -66,19 +68,22 @@ const PremiumWelcomeScreen: FC = () => {
   }, [waiting, tick, queryClient])
 
   const { bilan, personal } = person
-  const plan = planFor({ bilan, personal, premium: true, answers: null, when: null })
+  const { swap, resolve } = useFirstSwap(bilan.checked, bilan.replace > 0 && !bilan.left)
+  const plan = planFor({ bilan, personal, premium: true, answers: null, when: null, swappable: swap?.kind !== 'none' })
   const slots = bilanSlots(bilan)
   const [before, after] = AFTER_PURCHASE.title.text.split(AFTER_PURCHASE.title.strong)
 
   // Retour aux onglets EXISTANTS : l'écran d'achat ne reste pas derrière, et
   // `replace` vers les onglets en empilait une deuxième copie.
   const goHome = () => router.dismissTo(ROUTES.TABS.HOME)
-  const goOn = () => {
+  const goOn = async () => {
     if (plan.does !== 'sheet' || !plan.analysisId) {
       return router.dismissTo({ pathname: ROUTES.TABS.SCAN, params: { mode: 'barcode' } })
     }
+    setOpening(true)
+    const first = await resolve()
     goHome()
-    router.push(ROUTES.ANALYSE.DETAIL(plan.analysisId))
+    router.push(ROUTES.ANALYSE.DETAIL(first.kind === 'found' ? first.analysisId : plan.analysisId))
   }
 
   return (
@@ -102,7 +107,7 @@ const PremiumWelcomeScreen: FC = () => {
         </View>
 
         <View style={styles.footer}>
-          <PrimaryButton label={plan.button} onPress={goOn} />
+          <PrimaryButton label={plan.button} loading={opening} onPress={() => void goOn()} />
           <Pressable onPress={goHome} style={styles.later} accessibilityRole="button" hitSlop={6}>
             <Text style={styles.laterText}>{AFTER_PURCHASE.later}</Text>
           </Pressable>

@@ -7,7 +7,7 @@
  * Sous une fiche, elle se tait quand elle n'aide pas : en gratuit sans réponse, la
  * carte fermée juste au-dessus dit déjà tout.
  */
-import type { FC } from 'react'
+import { useState, type FC } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { router } from 'expo-router'
 
@@ -21,6 +21,7 @@ import { ROUTES } from '@/constants/routes'
 import { spacing } from '@/constants/spacing'
 import { fontFamilies } from '@/constants/typography'
 import { useCredits } from '@/hooks/useCredits'
+import { useFirstSwap } from '@/hooks/useFirstSwap'
 import { useIsPremium } from '@/hooks/useIsPremium'
 import { useOfferPerson } from '@/hooks/useOfferPerson'
 import { useOfferRules } from '@/hooks/useOfferRules'
@@ -44,6 +45,11 @@ export const PlanCard: FC<{
   const { credits, remaining } = useCredits()
   const rules = useOfferRules()
   const premium = useIsPremium()
+  const [opening, setOpening] = useState(false)
+  const { swap, resolve } = useFirstSwap(
+    person.bilan.checked,
+    person.bilan.replace > 0 && !person.bilan.left && (where === 'home' || premium),
+  )
   // Sur l'accueil, la carte garde sa place : le reste ne saute pas quand elle arrive.
   if (isLoading) return where === 'home' ? <WhiteCard style={styles.waiting}>{null}</WhiteCard> : null
 
@@ -54,15 +60,22 @@ export const PlanCard: FC<{
     premium,
     answers: credits?.ok ? remaining : null,
     when: nextFreeAnswer(rules, new Date()),
+    swappable: swap?.kind !== 'none',
   })
   if (where === 'sheet' && !helps(plan, premium)) return null
 
   const slots = bilanSlots(bilan)
   const mind = where === 'home' && personal ? PLAN.mind(person) : null
-  const go = () => {
+  const go = async () => {
     if (where === 'home') phCapture('home_plan_tapped', { action: plan.action })
     if (plan.does === 'offer') return openOffer('credits')
-    if (plan.does === 'sheet' && plan.analysisId) return router.push(ROUTES.ANALYSE.DETAIL(plan.analysisId))
+    if (plan.does === 'sheet' && plan.analysisId) {
+      // Le moins bon qui a vraiment un remplaçant. Souvent déjà trouvé, sinon on l'attend ici.
+      setOpening(true)
+      const first = await resolve()
+      setOpening(false)
+      return router.push(ROUTES.ANALYSE.DETAIL(first.kind === 'found' ? first.analysisId : plan.analysisId))
+    }
     const scan = { pathname: ROUTES.TABS.SCAN, params: { mode: 'barcode' } } as const
     // Depuis une fiche, on revient aux onglets : jamais deux copies de l'appli empilées.
     if (where === 'sheet') router.dismissTo(scan)
@@ -92,9 +105,9 @@ export const PlanCard: FC<{
       {plan.line ? <Text style={styles.line}>{plan.line}</Text> : null}
       <View style={styles.button}>
         {quiet ? (
-          <QuietButton label={plan.button} onPress={go} />
+          <QuietButton label={plan.button} onPress={() => void go()} />
         ) : (
-          <PrimaryButton compact label={plan.button} onPress={go} />
+          <PrimaryButton compact label={plan.button} loading={opening} onPress={() => void go()} />
         )}
       </View>
     </WhiteCard>

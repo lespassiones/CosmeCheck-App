@@ -37,6 +37,11 @@ describe('ce qu il reste à faire', () => {
     })
     expect(plan([84, 90, 12], 3).button).toBe('Voir par quoi le remplacer')
   })
+  it('cherché partout, rien de mieux : le bouton ne promet plus de remplaçant', () => {
+    expect(plan([84, 12], 2, { swappable: false })).toMatchObject({
+      action: 'scan', does: 'scan', title: '2 produits vérifiés : 1 à garder, 1 à remplacer', button: 'Scanner avant mon prochain achat',
+    })
+  })
   it('trop long pour une ligne : les mêmes comptes, en plus court', () => {
     expect(plan([84, 90, 12], 3).short).toBe('2 à garder, 1 à remplacer')
     expect(plan([39, 0, 60], null).title).toBe('3 produits vérifiés : tous à remplacer')

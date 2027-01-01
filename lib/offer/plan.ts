@@ -4,7 +4,7 @@
  * produit vérifié, et juste après l'achat.
  *
  *   - il en reste à vérifier : le suivant ;
- *   - tout est vérifié : remplacer le moins bon ;
+ *   - tout est vérifié : remplacer le moins bon qui peut l'être (`hooks/useFirstSwap.ts`) ;
  *   - tout lui va : scanner avant le prochain achat.
  *
  * Pur, essayé dans `lib/__tests__/offerPlan.test.ts`.
@@ -38,6 +38,8 @@ export function planFor(p: {
   answers: number | null
   /** Quand revient une réponse gratuite : « lundi ». */
   when: string | null
+  /** Faux : ceux qui ne lui vont pas ont été cherchés, aucun n'a mieux (`firstSwap.ts`). */
+  swappable?: boolean
 }): Plan {
   const { bilan, premium } = p
   const left = bilan.left ?? 0
@@ -68,7 +70,7 @@ export function planFor(p: {
   const worst = bilan.checked
     .filter((c) => c.analysisId)
     .reduce<Bilan['checked'][number] | null>((low, c) => (low && low.score <= c.score ? low : c), null)
-  if (bilan.replace > 0 && worst?.analysisId) {
+  if (bilan.replace > 0 && worst?.analysisId && p.swappable !== false) {
     return { action: 'replace', does: 'sheet', title, short, line: null, button: PLAN.replace(bilan), analysisId: worst.analysisId }
   }
   return { action: 'scan', does: 'scan', title, short, line: null, button: PLAN.another, analysisId: null }
