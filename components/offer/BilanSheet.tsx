@@ -13,7 +13,7 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
 import Animated from 'react-native-reanimated'
 
 import { Slots } from '@/components/offer/OfferHero'
-import { ROSE_ON_NIGHT } from '@/components/offer/theme'
+import { ROSE_ON_NIGHT, SOFT_ON_NIGHT } from '@/components/offer/theme'
 import { fadeUp } from '@/components/onboarding/flow/motion'
 import { PrimaryButton } from '@/components/onboarding/flow/ui'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
@@ -152,7 +152,7 @@ const styles = StyleSheet.create({
     fontFamily: fontFamilies.regular,
     fontSize: 16,
     lineHeight: 22,
-    color: 'rgba(255,255,255,0.82)',
+    color: SOFT_ON_NIGHT,
     textAlign: 'center',
     marginTop: spacing.sm,
   },

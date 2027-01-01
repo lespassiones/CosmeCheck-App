@@ -188,7 +188,7 @@ export const ConsentForm: FC<{
 }
 
 const styles = StyleSheet.create({
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(17,24,39,0.45)' },
+  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: colors.scrim },
   sheetHost: { flex: 1, justifyContent: 'flex-end' },
   sheet: { backgroundColor: colors.surface, width: '100%', alignSelf: 'center' },
   sheetFloating: {

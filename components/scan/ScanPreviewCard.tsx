@@ -19,6 +19,7 @@ import { STARS_BY_TONE, STAR_PALETTE_BY_TONE, STAR_EMPTY_PALETTE } from '@/lib/a
 import { verdictToneFromScore, type VerdictTone } from '@/lib/essentiel/engine'
 import { applyColorCap } from '@/lib/analysis/scoreCap'
 import { colors } from '@/constants/colors'
+import { floating } from '@/constants/shadows'
 import { radius, spacing } from '@/constants/spacing'
 import { typography } from '@/constants/typography'
 
@@ -152,11 +153,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderRadius: radius.lg,
     padding: spacing.md,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.18,
-    shadowRadius: 20,
-    elevation: 12,
+    ...floating,
   },
   topRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
   imageWrap: { width: 72, height: 72, borderRadius: radius.md, overflow: 'hidden', backgroundColor: '#F1F5F9' },

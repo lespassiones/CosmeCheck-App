@@ -2,10 +2,10 @@
  * ScreenHeader — en-tête commun aux onglets (Accueil, Routine, Historique).
  * Aligne visuellement les écrans :
  *   - même paddingTop (safe-area + spacing.base)
- *   - titre à gauche (typography.h3) avec ornement optionnel (icône, emoji)
+ *   - titre à gauche (typography.h2), avec ornement optionnel
  *   - CreditsPill à droite, sauf si `right` la remplace (Historique : « Comparer »)
  *   - `below` : bloc optionnel sous le titre (sélecteur d'onglets de l'Historique)
- *   - filet hairline (#c5ccd6) qui déborde la marge horizontale
+ *   - aucun trait dessous (01/01/2027) : le papier continue, l'écran respire
  *   - plus de place réservée à droite : le bouton menu flottant a disparu avec
  *     le menu latéral (28/09/2026), la CreditsPill se cale au bord.
  *
@@ -71,7 +71,13 @@ export const ScreenHeader: FC<Props> = ({
               <Ionicons name="chevron-back" size={22} color={colors.ink} />
             </Pressable>
           ) : null}
-          <Text style={styles.title} numberOfLines={1}>
+          <Text
+            style={styles.title}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.75}
+            accessibilityRole="header"
+          >
             {title}
           </Text>
           {titleAdornment}
@@ -81,7 +87,6 @@ export const ScreenHeader: FC<Props> = ({
         </View>
       </View>
       {below ? <View style={styles.below}>{below}</View> : null}
-      <View style={styles.hairline} />
     </View>
   )
 }
@@ -89,6 +94,7 @@ export const ScreenHeader: FC<Props> = ({
 const styles = StyleSheet.create({
   stickyHeader: {
     paddingHorizontal: spacing.base,
+    paddingBottom: spacing.md,
     backgroundColor: colors.bg,
     zIndex: 20,
   },
@@ -118,22 +124,12 @@ const styles = StyleSheet.create({
     marginLeft: -6,
   },
   title: {
-    ...typography.h3,
+    ...typography.h2,
     color: colors.ink,
     flexShrink: 1,
-    // lineHeight 32 (= h3 naturel) : NE PAS resserrer à 24, sinon les jambages
-    // (j, g, p, y) sont rognés et le bord de la zone de texte devient visible.
-    // L'alignement avec la CreditsPill est assuré par alignItems:'center' de la row.
-    lineHeight: 32,
+    // Ne pas resserrer la ligne sous sa hauteur naturelle : les j, g, p et y seraient
+    // rognés. L'alignement avec la pastille vient du `alignItems: 'center'` de la rangée.
     includeFontPadding: false,
   },
-  // Alignée sur le centre du titre via alignItems:'center' (lineHeight 32
-  // rétablie) : plus besoin d'abaisser la pastille manuellement.
   creditsWrap: {},
-  hairline: {
-    height: 1,
-    backgroundColor: '#c5ccd6',
-    marginTop: spacing.md,
-    marginHorizontal: -spacing.base,
-  },
 })

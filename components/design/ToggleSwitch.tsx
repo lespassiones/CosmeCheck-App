@@ -6,6 +6,8 @@
  * l'interrupteur sortait décalé vers le haut dans sa ligne (Profil > Notifications).
  * Ce composant a une taille fixe, un rendu identique iOS / Android, et une
  * animation en durée seule (aucun ressort, cf. règle motion du projet).
+ *
+ * Allumé, il est rose partout : deux couleurs d'interrupteur voulaient dire deux choses.
  */
 import { memo, useEffect } from 'react'
 import { Pressable, StyleSheet } from 'react-native'
@@ -31,9 +33,6 @@ interface Props {
   onValueChange: (next: boolean) => void
   disabled?: boolean
   accessibilityLabel?: string
-  /** Couleur de la piste activée (défaut : encre). */
-  activeColor?: string
-  inactiveColor?: string
 }
 
 export const ToggleSwitch = memo(function ToggleSwitch({
@@ -41,8 +40,6 @@ export const ToggleSwitch = memo(function ToggleSwitch({
   onValueChange,
   disabled = false,
   accessibilityLabel,
-  activeColor = colors.gray900,
-  inactiveColor = colors.gray300,
 }: Props) {
   const progress = useSharedValue(value ? 1 : 0)
 
@@ -55,7 +52,7 @@ export const ToggleSwitch = memo(function ToggleSwitch({
   }, [value, progress])
 
   const trackStyle = useAnimatedStyle(() => ({
-    backgroundColor: interpolateColor(progress.value, [0, 1], [inactiveColor, activeColor]),
+    backgroundColor: interpolateColor(progress.value, [0, 1], [colors.gray300, colors.rose]),
   }))
   const thumbStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: progress.value * TRAVEL }],
@@ -90,12 +87,7 @@ const styles = StyleSheet.create({
     width: THUMB,
     height: THUMB,
     borderRadius: THUMB / 2,
-    backgroundColor: '#FFFFFF',
-    shadowColor: '#000000',
-    shadowOpacity: 0.18,
-    shadowRadius: 3,
-    shadowOffset: { width: 0, height: 1 },
-    elevation: 2,
+    backgroundColor: colors.surface,
   },
   disabled: { opacity: 0.5 },
 })

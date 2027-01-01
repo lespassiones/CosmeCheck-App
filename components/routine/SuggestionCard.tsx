@@ -8,6 +8,7 @@ import { Image } from 'expo-image'
 import { Ionicons } from '@expo/vector-icons'
 
 import { colors } from '@/constants/colors'
+import { cardEdge } from '@/constants/shadows'
 import { radius, spacing } from '@/constants/spacing'
 import { typography } from '@/constants/typography'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
@@ -144,11 +145,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderRadius: radius.card,
     padding: spacing.lg,
-    shadowColor: '#0F172A',
-    shadowOpacity: 0.12,
-    shadowRadius: 24,
-    shadowOffset: { width: 0, height: 12 },
-    elevation: 6,
+    ...cardEdge,
   },
   reason: { ...typography.small, color: colors.ink, textAlign: 'center', marginTop: spacing.base },
   label: { ...typography.xsSemiBold, color: colors.inkMuted },

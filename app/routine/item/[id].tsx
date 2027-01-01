@@ -19,6 +19,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { Image } from 'expo-image'
 
 import { colors } from '@/constants/colors'
+import { cardEdge } from '@/constants/shadows'
 import { spacing, radius } from '@/constants/spacing'
 import { fontFamilies, typography } from '@/constants/typography'
 import { ROUTES } from '@/constants/routes'
@@ -240,11 +241,7 @@ const styles = StyleSheet.create({
     paddingRight: spacing.base,
     minHeight: 64 + spacing.base * 2,
     marginBottom: spacing.lg,
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    elevation: 3,
+    ...cardEdge,
   },
   // Visuel collé aux bords gauche, haut et bas de la carte (comme les cartes de
   // l'onglet routine) : il reprend l'ancienne marge pour que le texte ne bouge pas.

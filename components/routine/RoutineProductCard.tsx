@@ -18,6 +18,7 @@ import { Image } from 'expo-image'
 import { PressableScale } from '@/components/design/motion'
 
 import { colors } from '@/constants/colors'
+import { cardEdge } from '@/constants/shadows'
 import { spacing, radius } from '@/constants/spacing'
 import { fontFamilies } from '@/constants/typography'
 import type { BlobCounts } from '@/components/design/IngredientBlob'
@@ -140,11 +141,7 @@ const styles = StyleSheet.create({
     paddingRight: spacing.sm,
     flexDirection: 'row',
     gap: spacing.sm,
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    elevation: 3,
+    ...cardEdge,
   },
   // Coins gauches = ceux de la carte, côté droit droit. Arrondi porté par le
   // visuel (pas d'overflow hidden sur la carte, qui couperait l'ombre iOS).

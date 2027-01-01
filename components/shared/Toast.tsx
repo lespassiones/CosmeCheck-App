@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { create } from 'zustand'
 
 import { colors } from '@/constants/colors'
+import { floating } from '@/constants/shadows'
 import { radius, spacing } from '@/constants/spacing'
 import { typography } from '@/constants/typography'
 
@@ -99,11 +100,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.base,
     paddingVertical: spacing.md,
     borderRadius: radius.md,
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.2,
-    shadowRadius: 14,
-    elevation: 8,
+    ...floating,
   },
   text: {
     ...typography.smallMedium,

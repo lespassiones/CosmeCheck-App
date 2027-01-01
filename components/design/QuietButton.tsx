@@ -44,7 +44,7 @@ export const QuietButton: FC<{
 
 const styles = StyleSheet.create({
   button: {
-    height: 46,
+    height: 48,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -52,7 +52,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: colors.gray300,
+    borderColor: colors.gray200,
     backgroundColor: colors.surface,
   },
   label: { flexShrink: 1, fontFamily: fontFamilies.semiBold, fontSize: 15, color: colors.ink },

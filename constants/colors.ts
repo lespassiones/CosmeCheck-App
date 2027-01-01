@@ -1,61 +1,76 @@
 /**
- * Tokens de couleurs du design system CosmeCheck.
- * Reprend exactement les valeurs du web app (CosmetWiki).
+ * Les couleurs de CosmeCheck (direction du 01/01/2027, `docs/DESIGN_SYSTEM.md`).
+ *
+ *   - le papier d'une étiquette pour fond, des cartes blanches posées dessus ;
+ *   - une encre prune, celle de la nuit de l'offre, et jamais un gris bleuté ;
+ *   - le rose pour agir, et rien d'autre ;
+ *   - vert, jaune, orange, rouge pour noter, et rien d'autre : les mêmes sur la bande,
+ *     les étoiles et la pastille.
+ *
+ * Aucune couleur ne s'écrit ailleurs qu'ici.
  */
 
 export const colors = {
   // ── Couleurs de base ──────────────────────────────────────────────
-  bg: '#FAFAFA',           // Fond d'écran principal
-  surface: '#FFFFFF',      // Fond des cartes, modals
-  ink: '#1F2937',          // Texte principal
-  inkMuted: '#6B7280',     // Texte secondaire / labels
-  inkLight: '#9CA3AF',     // Texte désactivé, placeholders
-  border: '#E5E7EB',       // Bordures légères
-  borderMuted: 'rgba(0,0,0,0.06)', // Bordures très subtiles
+  bg: '#F9F2EB',           // Le papier : fond de tous les écrans, crème de l'offre comprise
+  surface: '#FFFFFF',      // Les cartes et les feuilles
+  ink: '#2B1B24',          // Le texte (14,7 de contraste sur le papier)
+  inkMuted: '#6B5962',     // Le texte de second rang (5,9 sur le papier)
+  inkLight: '#8A7881',     // Flèches, texte d'un champ vide (3,7) : jamais une information
+  border: '#EFE3D9',       // Le filet d'une carte
+  borderMuted: '#F5ECE4',  // Le trait entre deux lignes d'une même carte
+  track: '#F1E7DE',        // Le rail d'un choix (onglets, barres) posé sur le papier
+  scrim: 'rgba(43,27,36,0.5)', // Le voile derrière une feuille
 
   // ── Le rose de la marque : la SEULE couleur d'action (01/01/2027) ──
   // Boutons, liens, onglet actif, choix sélectionné. Le vert, le jaune, l'orange et le
   // rouge ne servent qu'à NOTER (étoiles, anneau, score, alerte) ; l'or, à Premium.
   // Un score n'est jamais en rose : son chiffre est en encre, sa couleur est sa note.
   rose: '#F43F5E',         // Fond des boutons, icônes
-  roseDeep: '#E11D48',     // Texte rose (lisible sur blanc), bouton appuyé
+  roseDeep: '#D11A43',     // Texte rose (lisible sur le blanc et sur le papier), bouton appuyé
   roseSoft: '#FFE4E6',     // Fond très clair d'un choix sélectionné
   // L'ancien violet : mêmes valeurs que le rose, pour les écrans qui lisent `accent`.
   accent: '#F43F5E',
-  accentDeep: '#E11D48',
-  accentDark: '#E11D48',
+  accentDeep: '#D11A43',
+  accentDark: '#D11A43',
   accentSoft: '#FFE4E6',
 
   // ── Système de notation (Rating) ─────────────────────────────────
-  // text (couleur texte), bg/soft (fond chip), ink (texte foncé sur fond clair), DEFAULT (couleur pleine)
+  // DEFAULT : la couleur pleine, la même sur la bande, les étoiles et la pastille ;
+  // `on` : un chiffre posé dessus ; `text` : un mot de cette couleur sur du blanc ;
+  // bg/soft : un fond clair ; ink : le texte sur ce fond clair.
   rating: {
     vert: {
-      text: '#16A34A',
+      text: '#15803D',
       bg: '#DCFCE7',
       soft: '#DCFCE7',
       ink: '#14532D',
       DEFAULT: '#16A34A',
+      on: '#FFFFFF',
     },
     jaune: {
-      text: '#CA8A04',
-      bg: '#FEF9C3',
-      soft: '#FEF9C3',
+      text: '#A16207',
+      bg: '#FEF3C7',
+      soft: '#FEF3C7',
       ink: '#713F12',
-      DEFAULT: '#CA8A04',
+      DEFAULT: '#FBBF24',
+      on: '#2B1B24',
     },
     orange: {
-      text: '#EA580C',
+      text: '#C2410C',
       bg: '#FFEDD5',
       soft: '#FFEDD5',
       ink: '#7C2D12',
-      DEFAULT: '#EA580C',
+      DEFAULT: '#F97316',
+      on: '#2B1B24',
     },
     rouge: {
-      text: '#DC2626',
+      text: '#B91C1C',
       bg: '#FEE2E2',
       soft: '#FEE2E2',
       ink: '#7F1D1D',
       DEFAULT: '#DC2626',
+      on: '#FFFFFF',
     },
   },
 
@@ -67,10 +82,11 @@ export const colors = {
   },
 
   // ── Glassmorphisme ───────────────────────────────────────────────
+  // Le verre a disparu (01/01/2027) : des fonds pleins, pour les derniers fichiers qui lisent ces noms.
   glass: {
-    bg: 'rgba(255,255,255,0.70)',  // Fond semi-transparent
-    bgStrong: 'rgba(255,255,255,0.90)', // Fond plus opaque (tab bar)
-    border: 'rgba(0,0,0,0.06)',   // Bordure ring subtile
+    bg: '#FFFFFF',
+    bgStrong: '#FFFFFF',
+    border: '#EFE3D9',
   },
 
   // ── États & Feedback ─────────────────────────────────────────────
@@ -87,30 +103,31 @@ export const colors = {
   // ── Premium (or) ─────────────────────────────────────────────────
   // Réservé au statut Premium : pastille de crédits, badge de profil. Ne pas
   // réutiliser ailleurs, la couleur ne doit signifier qu'une seule chose.
-  // `gold` est assombri par rapport à l'or pur pour rester lisible sur blanc
-  // (un #FFD700 sur fond clair passe sous le seuil de contraste).
-  gold: '#B8860B',
+  // `gold` est assombri par rapport à l'or pur pour se lire sur le blanc (5,3)
+  // comme sur son fond doré clair.
+  gold: '#8A6508',
   goldBright: '#D4A017', // Icône et accents, sur fond doré clair
   goldSoft: '#FDF3D7', // Fond de pastille
   goldBorder: '#EBCF8A',
 
   // ── Niveaux de gris utilitaires ──────────────────────────────────
-  gray50: '#F9FAFB',
-  gray100: '#F3F4F6',
-  gray200: '#E5E7EB',
-  gray300: '#D1D5DB',
-  gray400: '#9CA3AF',
-  gray500: '#6B7280',
-  gray600: '#4B5563',
-  gray700: '#374151',
-  gray800: '#1F2937',
-  gray900: '#111827',
+  // Réchauffés : du papier à l'encre, sans jamais passer par un gris bleuté.
+  gray50: '#FBF7F3',
+  gray100: '#F5EEE8',
+  gray200: '#EADFD8',
+  gray300: '#D9CCC5',
+  gray400: '#A3949A',
+  gray500: '#6E5C65',
+  gray600: '#57464F',
+  gray700: '#44343D',
+  gray800: '#2B1B24',
+  gray900: '#1F131A',
 
   // ⚠️ VERT UNIQUE (28/09/2026) : tout vert « bon » = #16A34A (= success). Textes foncés #15803D/#166534, fonds #F0FDF4/#DCFCE7,
   // liserés #BBF7D0. Plus d'émeraude (#10B981/#34D399…) ni de vert lime.
 
   // ── Blob / Donut (IngredientBlob) — DISTINCT des chips rating ─────
-  blob: { vert: '#16A34A', jaune: '#F6CE5A', orange: '#F49B43', rouge: '#E0432A' },
+  blob: { vert: '#16A34A', jaune: '#FBBF24', orange: '#F97316', rouge: '#DC2626' },
   // Ombres colorées neumorphiques par tranche
   blobShadow: {
     vert: 'rgba(22,163,74,0.60)',
@@ -118,14 +135,14 @@ export const colors = {
     orange: 'rgba(214,118,40,0.68)',
     rouge: 'rgba(190,52,28,0.68)',
   },
-  blobText: { vert: '#16A34A', jaune: '#D4A017', orange: '#E07F2C', rouge: '#C73523' },
+  blobText: { vert: '#15803D', jaune: '#A16207', orange: '#C2410C', rouge: '#B91C1C' },
 
   // ── HalfDonut (composant séparé) — palette HARD, distincte du blob ─
   // Le rouge d'une note est un vrai rouge : le rose est réservé aux boutons.
-  halfDonut: { vert: '#16A34A', jaune: '#FBBF24', orange: '#F97316', rouge: '#DC2626', empty: '#E5E7EB' },
+  halfDonut: { vert: '#16A34A', jaune: '#FBBF24', orange: '#F97316', rouge: '#DC2626', empty: '#E3D6CD' },
 
   // ── Spectrum (carrés analyse) ─────────────────────────────────────
-  spectrum: { vert: '#16A34A', jaune: '#FBBF24', orange: '#FB923C', rouge: '#DC2626', empty: '#E5E7EB' },
+  spectrum: { vert: '#16A34A', jaune: '#FBBF24', orange: '#F97316', rouge: '#DC2626', empty: '#E3D6CD' },
 
   // ── Verdict (PROMESSES) — source unique de vérité ─────────────────
   verdict: {

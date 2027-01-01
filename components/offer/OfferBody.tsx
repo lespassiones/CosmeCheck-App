@@ -8,11 +8,10 @@ import { StyleSheet, Text, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 
 import { colors } from '@/constants/colors'
-import { shadows } from '@/constants/shadows'
 import { fontFamilies } from '@/constants/typography'
 import { StaggerItem } from '@/components/design/motion'
 import { scoreColor } from '@/components/offer/ProductTile'
-import { PAYWALL_NIGHT, ROSE_ON_NIGHT } from '@/components/offer/theme'
+import { PAYWALL_NIGHT, ROSE_ON_NIGHT, SOFT_ON_NIGHT } from '@/components/offer/theme'
 import { ProductPhoto } from '@/components/onboarding/flow/product'
 import { CATALOG_SIZE_LABEL } from '@/lib/onboarding/content'
 import { formatEuros, type OfferMoney } from '@/lib/offer/money'
@@ -192,7 +191,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     padding: 16,
-    ...shadows.light,
   },
 
   sides: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center' },
@@ -242,7 +240,7 @@ const styles = StyleSheet.create({
     fontFamily: fontFamilies.regular,
     fontSize: 13.5,
     lineHeight: 18,
-    color: 'rgba(255,255,255,0.78)',
+    color: SOFT_ON_NIGHT,
     marginTop: 2,
   },
 
@@ -257,7 +255,7 @@ const styles = StyleSheet.create({
     fontFamily: fontFamilies.medium,
     fontSize: 13,
     lineHeight: 17,
-    color: 'rgba(255,255,255,0.78)',
+    color: SOFT_ON_NIGHT,
     marginTop: 2,
   },
 

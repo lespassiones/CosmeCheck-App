@@ -37,7 +37,7 @@ export const ProcessingOverlay: FC<Props> = ({ visible, message = 'Analyse en co
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.55)',
+    backgroundColor: colors.scrim,
     alignItems: 'center',
     justifyContent: 'center',
     padding: spacing.xl,

@@ -36,6 +36,7 @@ import { Ionicons } from '@expo/vector-icons'
 
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 import { colors } from '@/constants/colors'
+import { floatingUp } from '@/constants/shadows'
 import { spacing, radius } from '@/constants/spacing'
 import { fontFamilies } from '@/constants/typography'
 
@@ -241,18 +242,14 @@ const SmallOption: FC<{
 
 const styles = StyleSheet.create({
   overlay: { flex: 1, justifyContent: 'flex-end' },
-  backdrop: { backgroundColor: 'rgba(15,23,42,0.45)' },
+  backdrop: { backgroundColor: colors.scrim },
   sheet: {
     backgroundColor: '#FFFFFF',
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.sm,
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: -8 },
-    shadowOpacity: 0.18,
-    shadowRadius: 24,
-    elevation: 20,
+    ...floatingUp,
   },
   handle: {
     alignSelf: 'center',
@@ -337,11 +334,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.full,
     paddingHorizontal: 7,
     paddingVertical: 2,
-    shadowColor: '#F43F5E',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.35,
-    shadowRadius: 4,
-    elevation: 3,
   },
   badgeText: {
     fontFamily: fontFamilies.bold,

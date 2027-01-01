@@ -31,6 +31,7 @@ import Animated, {
 } from 'react-native-reanimated'
 
 import { colors } from '@/constants/colors'
+import { cardEdge } from '@/constants/shadows'
 import { fontFamilies } from '@/constants/typography'
 import { requestPermission } from '@/lib/notifications/scheduler'
 import {
@@ -328,11 +329,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderRadius: 22,
     padding: 14,
-    shadowColor: '#0F172A',
-    shadowOpacity: 0.08,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 3,
+    ...cardEdge,
   },
   notifIcon: { width: 38, height: 38, borderRadius: 9 },
   notifHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },

@@ -351,11 +351,6 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     borderWidth: 1,
     borderColor: colors.border,
-    shadowColor: colors.ink,
-    shadowOpacity: 0.06,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 3,
   },
   cardSide: { flex: 1, alignItems: 'flex-start' },
   brand: {

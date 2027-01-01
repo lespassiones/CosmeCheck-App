@@ -1,15 +1,14 @@
 /**
- * WhiteCard — surface blanche avec drop shadow doux, alternative à NeuCard.
- *
- * Utilisée sur le dashboard (Astuce du jour, Dernière analyse, Ta routine) pour
- * un look "carte propre" plutôt que neumorphique. Si `onPress` est fourni, la
- * carte devient interactive (haptic + léger scale au press).
+ * La carte de l'appli : du blanc plein posé sur le papier, un filet, aucune ombre
+ * (01/01/2027). Avec `onPress`, toute la carte se touche.
  */
 
 import { type FC, type ReactNode } from 'react'
 import { Pressable, View, type StyleProp, type ViewStyle } from 'react-native'
 import * as Haptics from 'expo-haptics'
 
+import { colors } from '@/constants/colors'
+import { cardEdge } from '@/constants/shadows'
 import { radius as radiusTokens } from '@/constants/spacing'
 
 interface Props {
@@ -29,14 +28,10 @@ export const WhiteCard: FC<Props> = ({
 }) => {
   const base: ViewStyle = {
     width: '100%',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
     borderRadius,
     padding,
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.08,
-    shadowRadius: 20,
-    elevation: 6,
+    ...cardEdge,
   }
 
   if (!onPress) {
@@ -51,7 +46,7 @@ export const WhiteCard: FC<Props> = ({
       }}
       style={({ pressed }) => [
         base,
-        pressed && { opacity: 0.96, transform: [{ scale: 0.99 }] },
+        pressed && { backgroundColor: colors.gray50 },
         style,
       ]}
     >

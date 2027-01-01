@@ -14,7 +14,6 @@
 
 import { useEffect, useState, type FC } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
-import { LinearGradient } from 'expo-linear-gradient'
 import { Image } from 'expo-image'
 import { router } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
@@ -23,7 +22,7 @@ import Animated from 'react-native-reanimated'
 import { useQueryClient } from '@tanstack/react-query'
 
 import { Slots } from '@/components/offer/OfferHero'
-import { NIGHT_GRADIENT, ROSE_ON_NIGHT } from '@/components/offer/theme'
+import { PAYWALL_NIGHT, ROSE_ON_NIGHT, SOFT_ON_NIGHT } from '@/components/offer/theme'
 import { fadeUp } from '@/components/onboarding/flow/motion'
 import { FLOW_MAX_WIDTH, PrimaryButton } from '@/components/onboarding/flow/ui'
 import { Confetti } from '@/components/premium/Confetti'
@@ -83,7 +82,7 @@ const PremiumWelcomeScreen: FC = () => {
   }
 
   return (
-    <LinearGradient colors={NIGHT_GRADIENT} style={styles.root}>
+    <View style={styles.root}>
       {focused ? <StatusBar style="light" /> : null}
       <Confetti />
       <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
@@ -110,14 +109,14 @@ const PremiumWelcomeScreen: FC = () => {
           <Text style={styles.waiting}>{waiting ? AFTER_PURCHASE.waiting : ' '}</Text>
         </View>
       </SafeAreaView>
-    </LinearGradient>
+    </View>
   )
 }
 
 export default PremiumWelcomeScreen
 
 const styles = StyleSheet.create({
-  root: { flex: 1 },
+  root: { flex: 1, backgroundColor: PAYWALL_NIGHT },
   safe: { flex: 1, width: '100%', maxWidth: FLOW_MAX_WIDTH, alignSelf: 'center' },
   center: { flex: 1, justifyContent: 'center', paddingHorizontal: spacing.xl },
   head: { alignItems: 'center' },
@@ -136,14 +135,14 @@ const styles = StyleSheet.create({
     fontFamily: fontFamilies.regular,
     fontSize: 18,
     lineHeight: 26,
-    color: 'rgba(255,255,255,0.85)',
+    color: SOFT_ON_NIGHT,
     textAlign: 'center',
     marginTop: spacing.lg,
   },
   footer: { paddingHorizontal: spacing.lg, paddingBottom: spacing.sm },
   later: { alignSelf: 'center', paddingVertical: spacing.md, paddingHorizontal: spacing.lg, marginTop: spacing.xs },
   laterText: { fontFamily: fontFamilies.semiBold, fontSize: 16, lineHeight: 22, color: colors.surface },
-  waiting: { fontFamily: fontFamilies.regular, fontSize: 13, lineHeight: 18, color: 'rgba(255,255,255,0.7)', textAlign: 'center' },
+  waiting: { fontFamily: fontFamilies.regular, fontSize: 13, lineHeight: 18, color: SOFT_ON_NIGHT, textAlign: 'center' },
 })
 
 // Erreur de rendu : seule cette page est remplacée (pas toute l'app).

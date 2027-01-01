@@ -1003,11 +1003,6 @@ const styles = StyleSheet.create({
   },
   searchBarFocused: {
     borderColor: colors.accent,
-    shadowColor: colors.accent,
-    shadowOpacity: 0.28,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 0 },
-    elevation: 6,
   },
   searchInput: {
     ...typography.body,

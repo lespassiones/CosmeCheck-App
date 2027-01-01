@@ -250,7 +250,7 @@ export const AddProductModal = memo(function AddProductModal({
 })
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(15,23,42,0.45)' },
+  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.scrim },
   backdropPress: { ...StyleSheet.absoluteFillObject },
   sheet: {
     backgroundColor: colors.surface,

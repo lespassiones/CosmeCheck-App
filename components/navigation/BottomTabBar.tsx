@@ -2,7 +2,7 @@
  * BottomTabBar : barre d'onglets COLLÉE en bas de l'écran (28/09/2026).
  *
  * Elle ne flotte plus : fond blanc sur toute la largeur, coins du haut arrondis
- * (24 px), ombre noire vers le haut, et elle descend jusqu'au bord de l'écran
+ * (24 px), une ombre légère vers le haut, et elle descend jusqu'au bord de l'écran
  * (la zone du geste système est incluse dans son fond). Les onglets restent
  * centrés sur 520 px au plus.
  *
@@ -27,6 +27,9 @@ import {
   UserIcon,
 } from '@/components/navigation/NavIcons'
 import { ScanFAB } from '@/components/navigation/ScanFAB'
+import { colors } from '@/constants/colors'
+import { floatingUp } from '@/constants/shadows'
+import { typography } from '@/constants/typography'
 import { ScanMethodSheet, type ScanMethod } from '@/components/scan/ScanMethodSheet'
 
 type IconCmp = FC<{ size?: number; color?: string; filled?: boolean }>
@@ -39,9 +42,9 @@ const TAB_META: Record<string, { label: string; Icon: IconCmp }> = {
   profil: { label: 'Profil', Icon: UserIcon },
 }
 
-// Couleurs reprises du web : actif #F43F5E, inactif #4B5563.
-const ACTIVE = '#F43F5E'
-const INACTIVE = '#4B5563'
+// L'icône et son mot : rose quand l'onglet est ouvert, encre douce sinon.
+const ACTIVE = colors.roseDeep
+const INACTIVE = colors.inkMuted
 
 /** Hauteur de la barre hors zone du geste système (le bouton flottant s'y cale). */
 export const TAB_BAR_HEIGHT = 66
@@ -101,11 +104,11 @@ export const BottomTabBar: FC<BottomTabBarProps> = ({ state, navigation }) => {
       >
         {/* L'item actif : icône pleine, sans bloc coloré autour. */}
         <View style={styles.iconWrap}>
-          <Icon size={20} color={tint} filled={focused} />
+          <Icon size={22} color={tint} filled={focused} />
         </View>
         <Text
           allowFontScaling={false}
-          style={[styles.label, focused ? styles.labelActive : null, { color: tint }]}
+          style={[focused ? typography.tabLabelActive : typography.tabLabel, { color: tint }]}
         >
           {meta.label}
         </Text>
@@ -164,18 +167,17 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     paddingTop: 4,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
     // Coins du haut arrondis ; le filet suit la courbe (haut + côtés).
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderLeftWidth: StyleSheet.hairlineWidth,
-    borderRightWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(0,0,0,0.08)',
-    // Ombre noire vers le haut. `boxShadow` (nouvelle architecture) suit les
-    // coins arrondis sur Android comme sur iOS ; l'`elevation` d'Android, elle,
-    // ne projette presque rien vers le haut.
-    boxShadow: '0px -6px 20px rgba(0, 0, 0, 0.14)',
+    borderTopWidth: 1,
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+    borderColor: colors.border,
+    // `boxShadow` (nouvelle architecture) suit les coins arrondis sur Android comme sur
+    // iOS ; l'`elevation` d'Android, elle, ne projette presque rien vers le haut.
+    ...floatingUp,
   },
   centered: {
     alignSelf: 'center',
@@ -199,20 +201,10 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   iconWrap: {
-    height: 32,
+    height: 30,
     width: 32,
-    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  label: {
-    fontSize: 10,
-    fontWeight: '500',
-    letterSpacing: -0.1,
-    lineHeight: 12,
-  },
-  labelActive: {
-    fontWeight: '700',
   },
   fabGap: {
     width: 64,
