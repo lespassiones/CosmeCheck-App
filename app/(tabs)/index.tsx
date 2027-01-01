@@ -4,7 +4,7 @@
  * L'ordre est celui de Brian (01/01/2027, `DESIGN-EPURE.md`) : chercher un produit ; ce
  * qu'il lui reste à faire et LE bouton rose (`PlanCard`) ; « Vérifie ta compatibilité » ;
  * « Est-ce qu'il tient sa promesse ? » ; et tout en bas le questionnaire « Vrai ou faux »,
- * entier. La pépite du jour passe juste avant lui, quand le serveur l'allume. La routine a
+ * entier. Les pépites du jour passent juste avant lui, quand le serveur l'allume. La routine a
  * son onglet. Rien n'y bouge tout seul, rien n'y est montré deux fois.
  *
  * Le bas attend que ses produits soient lus : rien ne saute sous son doigt.

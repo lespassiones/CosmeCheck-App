@@ -136,6 +136,8 @@ export const EVENTS = {
   screen_viewed: { screen: SCREENS },
   /** La carte du haut de l'accueil. */
   home_plan_tapped: { action: ['verify', 'replace', 'scan', 'goals', 'ask'] },
+  /** Une pépite du jour touchée : sa place dans le carrousel, 1 pour la première. La question : glisse-t-on jusqu'au bout ? */
+  nugget_tapped: { position: 'count' },
   scan_completed: { source: ['barcode', 'ocr', 'search', 'manual', 'link'] },
   scan_not_found: { where: WHERE },
   /**
