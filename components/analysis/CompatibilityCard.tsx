@@ -412,7 +412,7 @@ export const CompatibilityCard: FC<Props> = ({
   ) : null
 
   return (
-    <WhiteCard padding={spacing.base} style={styles.card}>
+    <WhiteCard padding={compact ? spacing.base : spacing.lg} style={styles.card}>
       {inOneRow ? null : (
         <>
           <Text style={styles.cardTitle} accessibilityRole="header">

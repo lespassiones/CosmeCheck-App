@@ -862,17 +862,20 @@ const styles = StyleSheet.create({
   accent: { color: colors.rose, fontFamily: fontFamilies.bold },
 
   btnRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
+  // Une hauteur minimale et un texte qui se replie au centre : à 320 de large ou avec de
+  // gros caractères, « Vérifier pour mes cheveux » prend deux lignes sans sortir du bouton.
   primary: {
-    height: 56,
+    minHeight: 56,
+    paddingVertical: 6,
     borderRadius: 999,
     backgroundColor: colors.rose,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 20,
   },
-  primaryCompact: { height: 48 },
+  primaryCompact: { minHeight: 48 },
   primaryOff: { backgroundColor: colors.border, shadowOpacity: 0, elevation: 0 },
-  primaryText: { fontFamily: fontFamilies.semiBold, fontSize: 17, color: colors.surface },
+  primaryText: { flexShrink: 1, fontFamily: fontFamilies.semiBold, fontSize: 17, color: colors.surface, textAlign: 'center' },
   primaryTextOff: { color: colors.inkLight },
   secondary: {
     height: 56,

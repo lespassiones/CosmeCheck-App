@@ -27,7 +27,7 @@ const Way: FC<{ icon: keyof typeof Ionicons.glyphMap; label: string; onPress: ()
   label,
   onPress,
 }) => (
-  <Pressable onPress={onPress} style={styles.way} accessibilityRole="button">
+  <Pressable onPress={onPress} style={styles.way} accessibilityRole="button" accessibilityLabel={label}>
     <Ionicons name={icon} size={20} color={colors.surface} />
     <Text style={styles.wayText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
       {label}
