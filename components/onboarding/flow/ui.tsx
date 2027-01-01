@@ -40,7 +40,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
   type LayoutChangeEvent,
   type StyleProp,
@@ -64,6 +63,7 @@ import { colors } from '@/constants/colors'
 import { fontFamilies } from '@/constants/typography'
 import { AnimatedGaugeFill, PressableScale } from '@/components/design/motion'
 import { haptic } from '@/lib/haptics'
+import { FieldFocus } from '@/components/shared/KeyboardScroll'
 import { keyboardPadding, useKeyboardAwareScroll } from '@/hooks/useKeyboardHeight'
 import { EASE_OUT, RM, fade, fadeSide, fadeUp, softScaleIn } from '@/components/onboarding/flow/motion'
 
@@ -575,16 +575,6 @@ function blockEntrance(type: unknown, delay: number) {
 }
 
 // ── Mise en page d'une étape ─────────────────────────────────────────────
-
-/**
- * Focus d'un champ placé bas dans l'écran (voir `prepareFocus` dans
- * hooks/useKeyboardHeight.ts) : jamais `autoFocus` sur un champ « Autre ».
- */
-const FieldFocus = createContext<{ prepareFocus: (input: TextInput | null) => void; prepareTouch: () => void }>({
-  prepareFocus: (input) => input?.focus(),
-  prepareTouch: () => {},
-})
-export const useFieldFocus = () => useContext(FieldFocus)
 
 /**
  * Corps + barre d'actions fixe en bas.
