@@ -10,12 +10,14 @@ import { useRef, useState } from 'react'
 import { showToast } from '@/components/shared/Toast'
 import { useAuth } from '@/hooks/useAuth'
 import { useKeepFavorite } from '@/hooks/useKeepFavorite'
+import { useReplaceInRoutine, type InRoutine } from '@/hooks/useReplaceInRoutine'
 import { useRoutine, type RoutineItem } from '@/hooks/useRoutine'
 import { myAnalysisOf } from '@/lib/analysis/myAnalysis'
 import { phCapture } from '@/lib/analytics/posthog'
 import { canonicalCode } from '@/lib/history/codes'
 import type { SwapLine } from '@/hooks/useSwapList'
 import type { SwapRow } from '@/lib/offer/swapList'
+import { productKey } from '@/lib/offer/replaced'
 import { SWAPS } from '@/lib/offer/words'
 import { asCatalogProduct } from '@/lib/onboarding/alternative'
 
@@ -30,10 +32,11 @@ const sameCode = (a: string | null | undefined, b: string | null | undefined): b
 
 export function useSwapIntoRoutine() {
   const { user } = useAuth()
-  const { items, replaceInRoutine } = useRoutine()
+  const { items } = useRoutine()
+  const replace = useReplaceInRoutine()
   const { ensureAnalysisId } = useKeepFavorite()
   const [busy, setBusy] = useState<string | null>(null)
-  const [done, setDone] = useState<Record<string, { itemId: string; before: string }>>({})
+  const [done, setDone] = useState<Record<string, { itemId: string; before: InRoutine; after: InRoutine }>>({})
   const running = useRef(false)
 
   const itemOf = ({ product, mine }: SwapLine): RoutineItem | undefined =>
@@ -73,8 +76,10 @@ export function useSwapIntoRoutine() {
       if (!best || !item || !user) return
       const id = (await myAnalysisOf(user.id, best.ean).catch(() => null)) ?? (await ensureAnalysisId(asCatalogProduct(best)))
       if (!id) throw new Error('swap_not_ready')
-      await replaceInRoutine(item.id, id)
-      setDone((d) => ({ ...d, [ask.product.key]: { itemId: item.id, before: item.analysis_id } }))
+      const before = { analysisId: item.analysis_id, key: productKey({ analysisId: item.analysis_id, ean: item.analysis?.ean }) }
+      const after = { analysisId: id, key: productKey({ analysisId: id, ean: best.ean }) }
+      await replace({ itemId: item.id, from: before, to: after })
+      setDone((d) => ({ ...d, [ask.product.key]: { itemId: item.id, before, after } }))
       phCapture('routine_item_replaced', { undone: false })
     })
 
@@ -83,7 +88,7 @@ export function useSwapIntoRoutine() {
       const { key } = row.ask.product
       const was = done[key]
       if (!was) return
-      await replaceInRoutine(was.itemId, was.before)
+      await replace({ itemId: was.itemId, from: was.after, to: was.before, undo: true })
       setDone(({ [key]: _, ...rest }) => rest)
       phCapture('routine_item_replaced', { undone: true })
     })

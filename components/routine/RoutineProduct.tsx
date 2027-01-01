@@ -32,7 +32,8 @@ import { usePersonalCheck } from '@/hooks/usePersonalCheck'
 import { useProductForMe } from '@/hooks/useProductForMe'
 import { useProfile } from '@/hooks/useProfile'
 import { usePromiseOf } from '@/hooks/usePromiseOf'
-import { useRoutine, type RoutineItem, type RoutineJoinedAnalysis } from '@/hooks/useRoutine'
+import { useReplaceInRoutine } from '@/hooks/useReplaceInRoutine'
+import { type RoutineItem, type RoutineJoinedAnalysis } from '@/hooks/useRoutine'
 import { myAnalysisOf } from '@/lib/analysis/myAnalysis'
 import { avoidsSomething } from '@/lib/analysis/refusedWords'
 import { parseAnalyseResponse, type AnalyseResponse } from '@/lib/analysis/types'
@@ -41,6 +42,7 @@ import { phCapture } from '@/lib/analytics/posthog'
 import { haptic } from '@/lib/haptics'
 import { readAnalysisInci } from '@/lib/history/loadAnalyses'
 import { openOffer } from '@/lib/offer/openOffer'
+import { productKey } from '@/lib/offer/replaced'
 import { accessCode } from '@/lib/offer/replacementAccess'
 import { routineScanned } from '@/lib/offer/routineSwaps'
 import { ROUTINE_ITEM, SWAPS } from '@/lib/offer/words'
@@ -89,7 +91,7 @@ const Readable: FC<Props & { result: AnalyseResponse; product: ScannedProduct }>
   const { data: families = [] } = useIngredientFamilies()
   const premium = useIsPremium()
   const rules = useOfferRules()
-  const { replaceInRoutine } = useRoutine()
+  const replace = useReplaceInRoutine()
   const { ensureAnalysisId } = useKeepFavorite()
   const { analyze, isAnalyzing } = useLaunchAlternative()
 
@@ -176,7 +178,11 @@ const Readable: FC<Props & { result: AnalyseResponse; product: ScannedProduct }>
       try {
         const id = (await mineOf(p)) ?? (await ensureAnalysisId(asCatalogProduct(p)))
         if (!id) throw new Error('alternative_not_read')
-        await replaceInRoutine(item.id, id)
+        await replace({
+          itemId: item.id,
+          from: { analysisId: analysis.id, key: productKey({ analysisId: analysis.id, ean: analysis.ean }) },
+          to: { analysisId: id, key: productKey({ analysisId: id, ean: p.ean }) },
+        })
         phCapture('routine_item_replaced', { undone: false })
         haptic.success()
         showToast(ROUTINE_ITEM.done, 'success')

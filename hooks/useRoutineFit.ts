@@ -36,11 +36,11 @@ export interface RoutineFit {
 export function useRoutineFit(items: readonly RoutineItem[]): RoutineFit {
   const { answers: preferences, settled } = useAnswers()
   const { person, isLoading } = useOfferPerson()
-  const { checked } = person.bilan
+  const { scored } = person
   return useMemo(() => {
     const personal = knowsHer(preferences)
     // Le même produit vérifié sur une autre de ses analyses : son score vaut ici aussi.
-    const known = new Map(personal ? checked.map((c) => [c.key, c.score]) : [])
+    const known = new Map(personal ? scored.map((c) => [c.key, c.score]) : [])
     const all = items.flatMap((item): RoutineLow[] => {
       const { analysis } = item
       const mine = analysis && routineProduct(preferences, analysis)
@@ -51,5 +51,5 @@ export function useRoutineFit(items: readonly RoutineItem[]): RoutineFit {
     })
     const lows = all.filter((a) => a.score < GOOD_FOR_YOU)
     return { ready: settled && !isLoading, personal, scores: all.map((a) => a.score), low: lows.length, lows }
-  }, [items, preferences, settled, checked, isLoading])
+  }, [items, preferences, settled, scored, isLoading])
 }

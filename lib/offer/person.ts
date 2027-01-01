@@ -13,8 +13,9 @@ import { SKIN_TYPE_SHORT } from '@/lib/onboarding/content'
 import { concernsBeside, myConcerns } from '@/lib/onboarding/promiseVerdict'
 import { painFixes, storyLine, type SinceKey, type TriedKey } from '@/lib/onboarding/qualify'
 import { canonicalCode } from '@/lib/history/codes'
-import { buildBilan, type Bilan, type CheckedProduct } from '@/lib/offer/bilan'
+import { buildBilan, oncePerProduct, type Bilan, type CheckedProduct } from '@/lib/offer/bilan'
 import { GOOD_FOR_YOU } from '@/lib/offer/goodForYou'
+import { readReplaced } from '@/lib/offer/replaced'
 import { STOPPED_SAID } from '@/lib/offer/words'
 import { isProfileStarted, readSkinProfile, type SkinProfile } from '@/lib/skin/profile'
 import { avoidsSomething, readAvoided } from '@/lib/analysis/refusedWords'
@@ -43,6 +44,8 @@ export interface OfferPerson {
   /** Depuis quand, et ce qu'elle a essayé. `strong` : la fin, mise en avant. */
   story: { text: string; strong: string } | null
   bilan: Bilan
+  /** Tous ses produits vérifiés, ceux qu'elle a remplacés compris : pour montrer un score. */
+  scored: CheckedProduct[]
   /** Le produit du parcours et son remplaçant, `null` si rien n'a été trouvé. */
   first: CheckedProduct | null
   better: BetterFound | null
@@ -126,6 +129,8 @@ export function readOfferPerson(
   // Vérifié depuis dans l'appli : c'est ce score-là, celui de sa fiche.
   const first = scanned && (checked.find((c) => c.key === scanned.key) ?? scanned)
   const found = first && first.score < GOOD_FOR_YOU ? readBetter(onboarding) : null
+  // Le produit du parcours compte tant que l'appli ne l'a pas vérifié elle-même.
+  const scored = oncePerProduct(first ? [...checked, first] : checked)
   const wasted = num(onboarding.wastedEuros)
   // Un souci de peau n'a rien à faire à côté d'un shampooing.
   const concerns = part === 'cheveux' ? [] : (skin.concerns ?? [])
@@ -142,8 +147,8 @@ export function readOfferPerson(
     avoids: personal && avoidsSomething(readAvoided(prefs)),
     goals: skin.goals?.length ?? 0,
     story: personal ? readStory(onboarding, myConcerns(concerns)) : null,
-    // Le produit du parcours compte tant que l'appli ne l'a pas vérifié elle-même.
-    bilan: buildBilan(first ? [...checked, first] : checked, num(onboarding.productsPerDay)),
+    bilan: buildBilan(scored, num(onboarding.productsPerDay), readReplaced(prefs)),
+    scored,
     first,
     better: found && first && found.score > first.score ? found : null,
     fixes: painFixes(onboarding.pains, personal),

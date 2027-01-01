@@ -29,6 +29,7 @@ import { avoidedNames, draftFromProfile, skinRead } from '@/lib/offer/profileDra
 import { givenReplacement, localAccess, madeBefore, openedReplacements } from '@/lib/offer/replacementAccess'
 import { helpedConcern } from '@/lib/offer/sheetAlternatives'
 import { inOrder, swapRows, toOffer, type SwapAsk, type SwapRow, type SwapSearch } from '@/lib/offer/swapList'
+import { productKey, readReplaced } from '@/lib/offer/replaced'
 import { findSwaps, readSwapMine, type SwapMine } from '@/lib/offer/swapSource'
 import { SWAPS } from '@/lib/offer/words'
 import { searchFloor, wantedScore } from '@/lib/onboarding/alternative'
@@ -73,7 +74,12 @@ export function useSwapList(fromRoutine = false): SwapList {
   const preferences = profile?.preferences
   const { answers: read, ready } = useAnswers()
 
-  const { checked } = person.bilan
+  const { scored } = person
+  // Remplacés avant d'ouvrir l'écran : ils n'y sont plus. Remplacés d'ici : la rangée reste, avec
+  // « Annuler », et seul le nombre du titre baisse.
+  const replaced = readReplaced(preferences)
+  const [gone, setGone] = useState<string[] | null>(null)
+  if (gone === null && profile) setGone(replaced)
   // Sa routine telle qu'à l'ouverture : un produit remplacé d'ici reste sous ses yeux, avec « Annuler ».
   const routine = useRoutine()
   const [opening, setOpening] = useState<RoutineItem[] | null>(null)
@@ -91,9 +97,9 @@ export function useSwapList(fromRoutine = false): SwapList {
           const { brand, title } = readMyProduct(item.analysis)
           return [{ key: item.analysis.id, brand, name: title, imageUrl: null, score, analysisId: item.analysis.id }]
         })
-      : checked.filter((c) => c.score < GOOD_FOR_YOU)
+      : scored.filter((c) => c.score < GOOD_FOR_YOU && !gone?.includes(c.key))
     return mine.sort((a, b) => a.score - b.score)
-  }, [fromRoutine, fit.lows, checked])
+  }, [fromRoutine, fit.lows, scored, gone])
   const mineQuery = useQuery({
     queryKey: ['swap-mine', userId, low.map((c) => `${c.key}:${c.analysisId ?? ''}`)],
     enabled: Boolean(userId) && low.length > 0,
@@ -126,7 +132,7 @@ export function useSwapList(fromRoutine = false): SwapList {
   })
 
   // Déjà vérifié : son vrai score, celui de sa fiche.
-  const known = new Map(person.personal ? checked.map((c) => [c.key, c.score]) : [])
+  const known = new Map(person.personal ? scored.map((c) => [c.key, c.score]) : [])
   const asks = mine.flatMap((m, i): SwapLine[] => {
     const line = low.find((c) => c.key === m.key)
     if (!line) return []
@@ -196,10 +202,15 @@ export function useSwapList(fromRoutine = false): SwapList {
             ? 'ready'
             : 'loading'
 
+  const now = new Set(replaced.filter((k) => !gone?.includes(k)))
+  const here = (
+    fromRoutine ? fit.lows.map(({ item }) => productKey({ analysisId: item.analysis_id, ean: item.analysis?.ean })) : low.map((c) => c.key)
+  ).filter((k) => now.has(k)).length
+
   return {
     kind,
     rows,
-    count: isLoading || failed || routineFailed || routineWaits ? null : low.length,
+    count: isLoading || failed || routineFailed || routineWaits ? null : low.length - here,
     personal: person.personal,
     settled: kind === 'ready' && rows.every((r) => r.state !== 'waiting'),
     why,

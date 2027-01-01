@@ -39,10 +39,21 @@ const MANY = 10
 
 export const EMPTY_BILAN: Bilan = { checked: [], keep: 0, replace: 0, total: null, left: null, atLeast: false }
 
-export function buildBilan(products: readonly CheckedProduct[], perDay: number | null | undefined): Bilan {
+/** Un par produit, le premier donné. */
+export function oncePerProduct(products: readonly CheckedProduct[]): CheckedProduct[] {
   const byKey = new Map<string, CheckedProduct>()
   for (const p of products) if (!byKey.has(p.key)) byKey.set(p.key, p)
-  const checked = [...byKey.values()]
+  return [...byKey.values()]
+}
+
+export function buildBilan(
+  products: readonly CheckedProduct[],
+  perDay: number | null | undefined,
+  /** Remplacés dans sa routine : elle ne les utilise plus (`lib/offer/replaced.ts`). */
+  replaced: readonly string[] = [],
+): Bilan {
+  const all = oncePerProduct(products)
+  const checked = all.filter((p) => !replaced.includes(p.key))
   const keep = checked.filter((p) => p.score >= GOOD_FOR_YOU).length
   const atLeast = Boolean(perDay && perDay > MANY)
   const total = perDay && perDay > 0 ? (atLeast ? MANY + 1 : perDay) : null
@@ -51,7 +62,8 @@ export function buildBilan(products: readonly CheckedProduct[], perDay: number |
     keep,
     replace: checked.length - keep,
     total,
-    left: total === null ? null : Math.max(0, total - checked.length),
+    // Tout était vérifié : en remplacer un ne redemande pas de scanner.
+    left: total === null ? null : all.length >= total ? 0 : total - checked.length,
     atLeast,
   }
 }

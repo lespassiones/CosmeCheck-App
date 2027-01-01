@@ -11,7 +11,7 @@ import { useOfferPerson } from '@/hooks/useOfferPerson'
 export function useMyScores(): ReadonlyMap<string, number> {
   const { person } = useOfferPerson()
   return useMemo(
-    () => new Map(person.personal ? person.bilan.checked.map((c) => [c.key, c.score]) : []),
+    () => new Map(person.personal ? person.scored.map((c) => [c.key, c.score]) : []),
     [person],
   )
 }

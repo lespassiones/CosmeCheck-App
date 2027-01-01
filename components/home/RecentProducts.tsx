@@ -54,7 +54,7 @@ export function useRecentProducts(): { ready: boolean; list: RecentProduct[]; pe
 /** `personal` : l'accord santé est donné, on peut parler de son score. */
 export const RecentProducts: FC<{ list: readonly RecentProduct[]; personal: boolean }> = ({ list, personal }) => {
   const { person } = useOfferPerson()
-  const checked = useMemo(() => new Map(person.bilan.checked.map((c) => [c.key, c])), [person.bilan.checked])
+  const checked = useMemo(() => new Map(person.scored.map((c) => [c.key, c])), [person.scored])
   const { openScanned, openingEan, isAnalyzing } = useOpenScanned()
   if (list.length === 0) return null
 

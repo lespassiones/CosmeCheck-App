@@ -2,6 +2,7 @@
  * Constantes de routes Expo Router pour CosmeCheck.
  * Centralise toutes les routes de l'app pour éviter les strings hardcodées.
  */
+import type { Href } from 'expo-router'
 
 export const ROUTES = {
   // ── Auth ────────────────────────────────────────────────────────
@@ -60,7 +61,9 @@ export const ROUTES = {
   REMPLACEMENTS: {
     INDEX: '/remplacements',
     /** `from` : d'où elle vient. Depuis sa routine, l'écran ne montre que les produits de sa routine. */
-    FROM: (from: 'home' | 'sheet' | 'purchase' | 'routine') => `/remplacements?from=${from}` as const,
+    // `Href` : sous Windows, Metro range une page ajoutée en route sous « /remplacements/index » dans
+    // ses types générés (barres obliques inverses). L'adresse, elle, est la bonne.
+    FROM: (from: 'home' | 'sheet' | 'purchase' | 'routine') => `/remplacements?from=${from}` as Href,
   },
 
   // ── Promesses ───────────────────────────────────────────────────
