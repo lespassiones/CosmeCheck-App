@@ -1,54 +1,30 @@
-# Design System Components
+# Composants de base
 
-Composants de base du design system de CosmeCheck.
-Implémentent le neumorphisme et le glassmorphisme définis dans DESIGN_SYSTEM.md.
+Les briques communes à tous les écrans. Règles de style : `.claude/CLAUDE.md`, parties « Les couleurs » et « Design system ».
 
-## Composants
+| Composant | À quoi il sert |
+| --- | --- |
+| `WhiteCard` | La carte par défaut : blanche, pleine, ombre douce. Avec `onPress`, elle se touche |
+| `GlassCard` | La même, sans largeur forcée. Le nom vient de l'ancien style en verre, retiré le 01/01/2027 |
+| `QuietButton` | Le bouton de second rang : blanc, bordé, à côté du seul bouton rose de l'écran |
+| `BackgroundGlow` | Le fond de chaque écran : uni, `colors.bg`. Plus de ronds pastel |
+| `ColorBadge` | La couleur d'une note (`dot`, `chip`, `full`) |
+| `IngredientBlob` | Le demi-cercle qui montre la part d'ingrédients verts, jaunes, orange et rouges |
+| `ToggleSwitch` | L'interrupteur |
+| `Reveal`, `motion.tsx` | Les entrées en fondu. Aucun ressort, aucun rebond, `ReduceMotion.System` |
 
-### `GlassCard.tsx`
-Carte glassmorphique (fond blanc semi-transparent + blur + ring).
+`NeuCard`, `HalfDonut` et `Text` sont encore là, mais aucun écran ne s'en sert.
 
-### `NeuCard.tsx`
-Carte neumorphique avec ombres portées/creuses. Variants: flat/raised/pressed.
+## À tenir
 
-### `ColorBadge.tsx`
-Badge de couleur de notation (Vert/Jaune/Orange/Rouge). Variants: dot/chip/full.
+- Le rose est la seule couleur d'action. Vert, jaune, orange et rouge notent, ils ne sont jamais un bouton.
+- Un seul bouton rose par écran, en haut. Le reste en `QuietButton`.
+- Ni verre, ni flou, ni transparence, ni icône dans une pastille.
+- Un bouton passe par `components/shared/HapticPressable`, importé sous le nom `Pressable`. Un `style` en fonction coupe son petit effet au toucher.
 
-### `BackgroundGlow.tsx`
-Orbes pastels en arrière-plan pour l'effet de profondeur.
-
-### `Reveal.tsx`
-Animation d'apparition fade-in + translateY avec stagger optionnel.
-
-## Utilisation
-
-```typescript
-// Carte glassmorphique
-<GlassCard style={{ marginBottom: 16 }}>
-  <Text>Contenu</Text>
-</GlassCard>
-
-// Carte neumorphique
-<NeuCard variant="raised" onPress={handlePress}>
-  <Text>Contenu pressable</Text>
-</NeuCard>
-
-// Badge de score
-<ColorBadge rating="vert" variant="chip" label="Excellent" />
-<ColorBadge rating="rouge" variant="dot" />
-<ColorBadge rating="orange" variant="full" score={7} />
-
-// Animation d'apparition
-<Reveal stagger={50}>
-  <ChipA />
-  <ChipB />
-  <ChipC />
-</Reveal>
+```tsx
+<WhiteCard>
+  <Text style={typography.cardTitle}>Est-ce qu'il te va ?</Text>
+  <QuietButton label="Ce qu'il faut retenir" onPress={open} />
+</WhiteCard>
 ```
-
-## Notes d'implémentation
-
-- GlassCard utilise `expo-blur` (BlurView) pour le backdrop blur
-- NeuCard nécessite deux ombres (sombre + claire) — iOS supporte nativement,
-  Android nécessite une bibliothèque (react-native-neumorphism ou implémentation custom)
-- Reveal utilise `react-native-reanimated` (useAnimatedStyle + withTiming/withDelay)

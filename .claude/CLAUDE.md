@@ -25,13 +25,15 @@ app/                          # expo-router
   profile/{index,restrictions}  advisor/  offre/  legal/{cgu,privacy,mentions,about}
 components/
   analysis/  promesses/  routine/  history/  scan/  advisor/  compare/  home/  ingredient/
-  design/      # primitives (WhiteCard, NeuCard, GlassCard, BackgroundGlow, IngredientBlob)
+  design/      # primitives (WhiteCard, QuietButton, GlassCard = carte pleine, BackgroundGlow = fond uni, IngredientBlob)
+  offer/       # l'offre, le bilan, la carte du haut de l'accueil, les remplaçants
   navigation/  shared/  onboarding/  profile/  auth/  legal/{LegalScreen}
 constants/    # colors, typography, spacing, gradients, motion, routes, shadows
 hooks/        # useAuth, useProfile, useCredits, useRoutine, useAnalysis
 lib/
   supabase/   # client.ts (db()), types.ts (Database)
   analysis/ coherence/ essentiel/ routine/ inci/ ai/ blob/ skin/ dailyPicks/
+  offer/ history/ catalog/ scan/ onboarding/ analytics/ paywall/
   storage/    # session, cacheCore, queryPersist, aiCache
   credits/ categoryLabel.ts euAllergens.ts inciCommonNames.ts tips.ts
   __tests__/  # tests Jest (env node, logique pure)
@@ -69,7 +71,8 @@ supabase/
 `mistral-small-latest` répond 429 en permanence sur notre clé (offre gratuite) ; `ministral-14b-latest` passe. Constante `MISTRAL_MODEL` dans `_shared/aiClient.ts` + 6 copies en dur (analyser, synthesis, advisor-chat, product-*/lib/extract.ts).
 
 ### RPCs maison utilisées par l'app
-- `cosme_check_get_credits` — retourne le solde du jour (latest `daily_limit` de `user_credits`, fallback 60).
+- `cosme_check_get_credits` : le solde de la période (gratuit : par semaine, Premium : par jour).
+- `cosme_check_replacement_access(p_ean, p_claim)` : qui peut voir les remplaçants d'un produit, et qui a pris celui qui est offert (jamais deux).
 - `cosme_check_consume_credit(p_feature)` — débit.
 - `cosme_check_get_routine_tags(p_limit)` — **NEW juin 2026** : projection routine compacte pour `advisor-chat` (évite 360 KB de `result_json`). Guard `jsonb_typeof = 'array'` obligatoire (v2 après bug "cannot extract from scalar").
 - `cosme_check_search_catalog(p_query, p_limit, p_offset)` — **réécrite 11 juin 2026** : plpgsql, prédicats positifs `LIKE '%token%'` par token (un AND par mot) servis par l'index GIN trigram `catalog_search_unaccent_trgm` sur `lower(f_unaccent(brand||' '||name))`. **Insensible casse + accents + ordre** (wrapper immuable `cosme_check.f_unaccent`). Tri `score DESC, count_total DESC` (le `word_similarity` a été retiré : il recalculait par ligne → +1–1,4 s sur les requêtes larges). **~40 ms à chaud vs 2 224 ms avant** (seq scan). NE garder qu'UNE surcharge 3-args. Retourne `ingredients_text` (utilisé direct par la sélection produit pour éviter un 2ᵉ fetch).
@@ -93,13 +96,63 @@ analyser, advisor-chat, coherence-analyze, compare-insights, deep-fetch, ecommer
 
 ---
 
+## L'offre « gratuit serré » et l'appli refaite autour (01/01/2027) : PRIME sur tout ce qui est écrit plus bas
+
+Demande de Brian : montrer la valeur d'abord, peu de gratuit, tout mesurer. Dossier du chantier : `C:\Chantier\cosmecheck-conversion\` (`OFFRE.md` la règle et les mots, `MESURE.md` ce qu'on regarde et quand, `LIVRAISON-APPLI.md` chaque changement, avant et après).
+
+### La règle
+- **Gratuit : tu sais ce qui ne te va pas. Premium : tu sais quoi mettre à la place, pour tous tes produits.**
+- **Jamais fermés** : scan, recherche, note, ingrédients, historique, favoris, routine, analyses déjà faites. **L'alerte sur un ingrédient qu'elle évite : toujours, en entier, même sans réponse.**
+- 3 produits vérifiés la première semaine (1, plus 2 de bienvenue), puis 1 par semaine, et 1 remplaçant offert par compte. **Rien en dur** : `credit_tiers` et `app_config` (`free_replacements`, `free_welcome_credits`, `paywall_return_days`) lus par `useOfferRules` → `lib/offer/rules.ts`. Brian peut desserrer sans nouvelle version.
+- **Une réponse gratuite ne se dépense jamais toute seule** : `usePersonalCheck` rend `ask`, c'est elle qui touche « Vérifier pour ma peau ». Partent seuls : Premium, le produit du parcours, ce qui est déjà payé. `checkForMe` : un seul appel à la fois par analyse, sinon deux réponses partent.
+- **Ce qui est annoncé est exactement ce qui s'ouvre** : la même liste donne le nombre et l'écran. Zéro trouvé : pas de bloc, pas d'évènement, on le dit. Jamais de flou sur du vide.
+- **Jamais « garde-le » quand ce qu'elle évite est dedans**, quel que soit le score (`KEEP_WARNED`, `compatSummary.avoids`).
+- Sans l'accord santé : jamais « pour toi » ni « ta peau », la note sur 20 à la place du score.
+- Anciens comptes : ce qui a été analysé avant reste ouvert en entier (`preferences.offer_since`, écrit une fois par `components/offer/OfferSince.tsx`, lu par `madeBefore`).
+
+### Les mots
+- La personne lit **« réponse de Perle »**, jamais « crédit » ; « Perle », jamais « Beauty Advisor » ni « conseillère ». Dans le code et la base, `credits` et `advisor` gardent leur nom. Garde-fou : `perleWords.test.ts` relit tout le code.
+- **Tous les mots de l'offre, du bilan, de la fiche et de l'accueil sont dans `lib/offer/words.ts`**, et nulle part ailleurs. Jamais « illimité », ni compte à rebours, ni promesse sur la peau, ni « cause ».
+
+### Où sont les choses
+- **`openOffer(source, { count, below })`** (`lib/offer/openOffer.ts`) : la SEULE porte vers `/offre`. La source choisit le titre ET part avec chaque évènement de l'achat. Jamais `ROUTES.OFFRE.INDEX` en direct.
+- L'écran : `OnboardingPaywall.tsx` dessine ce que rend `offerView` (`lib/offer/view.ts`), à partir de `readOfferPerson` (ses réponses), `buildBilan` (ses produits vérifiés) et `freeFinishDate` (sa vraie date). Un seul chemin pour l'invité et le membre.
+- `GOOD_FOR_YOU` = 70 : à partir de là, un produit se garde. Une seule limite partout.
+- **Remplaçants** : `findBetter` (`lib/onboarding/alternative.ts`), la même recherche partout (parcours, fiche, routine), sans IA : même rayon et même geste (`lib/catalog/sameUse.ts`), d'abord une marque qu'on trouve ici (`knownBrands.ts`, jamais payée), sans ce qu'elle évite. `useReplacements` ajoute le droit de voir : `askAccess` demande au serveur, `localAccess` décide s'il ne répond pas.
+- **« Ton bilan »** : `CreditsExhaustedModal` → `BilanSheet`. Remplace « Plus de crédits ». « Je te préviens lundi » = une notification locale, seulement si elle dit oui (`freeAnswerReminder.ts`).
+- **Accueil** : `PlanCard` (`planFor` : une seule chose à faire, un seul bouton rose), `RecentProducts` (`lib/history/recent.ts`), `HomeTools`. Sans nombre de produits déclaré, pas de « sur 5 » : son bilan, ou le scan.
+- **Historique** : tous les produits scannés (`scan_events`), une ligne par produit. `lastBigDay` : 5 produits ou plus le même jour → `BigDayCard`.
+- **Scan** : un code n'est accepté que lu deux fois de suite (`lib/scan/stableBarcode.ts`), 34 lectures fausses sur 39 codes « inconnus ».
+- **Inscription** : le produit du parcours devient sa première analyse, vérifiée (`lib/onboarding/firstProduct.ts`).
+- **Ingrédients** : `shownName` (`lib/inci/displayName.ts`) et `InciLine` : le nom français d'abord, l'INCI en petit.
+- **Accord santé** : `ConsentForm` sert au parcours et à la fiche (`ConsentSheet`). Texte changé = `CONSENT_VERSION` + 1. Il nomme OpenAI, Anthropic et Mistral, l'ordre réel du relais.
+- **Conseils** : `PERSONAL_BLOCKS_VERSION` doit être égale à celle du serveur (`personal-insights/prompt.ts`) : un essai compare. Serveur en ligne avant l'appli, ou en même temps.
+- `useIsPremium` : abonnée d'où que vienne la preuve (serveur, magasin, achat à rattacher). Ne jamais relire `tier` seul. `useNoAnswerLine` : la phrase d'un refus là où la feuille ne peut pas s'ouvrir.
+
+### La mesure
+- **Liste blanche** `lib/analytics/events.ts` : un évènement, une propriété ou une valeur absents ne partent pas. Jamais une réponse de santé, une promesse choisie, un produit. `offer: 2` sur chaque évènement sépare avant et après.
+- Un morceau fermé : `lock_viewed` quand il s'affiche, `lock_tapped` quand l'offre s'ouvre, avec la même source.
+- Contrôle d'un essai : `node C:/Chantier/cosmecheck-conversion/mesure/verifier.mjs journal.txt`.
+- Pas encore envoyés : sources `return` et `coach`, `how_opened {where: 'app'}`.
+
+### Les couleurs
+- **Le rose est la seule couleur d'action.** `accent` a les mêmes valeurs que `rose` : plus de violet. Vert, jaune, orange, rouge = une note, jamais un bouton. Rouge d'une note : `#DC2626`, pas le rose. Or = Premium.
+- Un titre de score est en encre (`typography.cardTitle`), sa couleur est dans l'anneau. Un bouton rose ne se colle pas à une alerte rouge.
+- **Un seul bouton rose par écran, en haut.** Le reste : `QuietButton` (`components/design/`).
+- Fond uni (`BackgroundGlow`), cartes blanches pleines (`WhiteCard`, `GlassCard`) : ni verre, ni flou, ni ronds pastel, ni icône dans une pastille.
+
+### Essayer sur un petit écran
+375 x 667, c'est `adb shell wm size 1125x2001; wm density 480`. Une place se mesure après l'arrivée de la marge du haut : `SafeAreaView` la pose juste après la première mise en page (`useIllustrationFit`, `Hooks.tsx`).
+
+---
+
 ## Paywall classique (31 déc 2026) : PRIME sur tout ce qui est écrit plus bas sur le paywall
 
-- **Le mur sans sortie (1.0.8 à 1.0.10, du 12 au 31/12/2026) est RETIRÉ** : zéro vente en dix-neuf jours. Décision de Brian : retour au gratuit, 5 crédits par semaine. Ne pas le remettre sans qu'il le demande. Ordre : parcours invité (un scan offert) → engagement (`commit`, « une promesse, pas un achat ») → **offre AVANT le compte** (étape `paywall`) → s'abonner OU « Plus tard » → compte → accueil.
+- **Le mur sans sortie (1.0.8 à 1.0.10, du 12 au 31/12/2026) est RETIRÉ** : zéro vente en dix-neuf jours. Décision de Brian : retour au gratuit (5 réponses par semaine le 31/12 au soir, resserré la nuit même : voir la partie du dessus). Ne pas le remettre sans qu'il le demande. Ordre : parcours invité (un scan offert) → son score → son remplaçant offert → **offre AVANT le compte** (étape `paywall`) → s'abonner OU « Plus tard » → compte → accueil.
 - **« Plus tard » est obligatoire sur chaque paywall** (`onLater` n'est pas facultatif dans `OnboardingPaywall`) et lisible (0,8 d'opacité, contraste 12:1). Le retour Android vaut « Plus tard ». Dans le parcours il pose `paywallSeen` → `preferences.paywall_shown` : l'offre ne se remontre pas après l'inscription.
 - **Plus rien ne lit ni n'écrit `preferences.hard_paywall`** (garde-fou : `softPaywall.test.ts` relit toutes les sources). Côté base, un déclencheur remet la marque à faux quoi qu'écrive une ancienne version.
 - **Reprise d'un parcours arrêté** : `lib/onboarding/resume.ts` (`guestResume`). Un brouillon des versions à mur, coincé devant l'offre, la retrouve avec « Plus tard ».
-- **Le gratuit a TOUTES les fonctions, seul le nombre de crédits change** : jamais « Premium débloque » ni « illimité ». Les chiffres sont lus dans `credit_tiers`.
+- **Ce que le gratuit donne et ce que Premium ajoute** : voir « L'offre gratuit serré » plus haut. Les nombres sont lus dans `credit_tiers` et `app_config`. Jamais « illimité ».
 - **Essai gratuit de 3 jours sur l'ANNUEL** (24/12/2026, version 1.0.10, choix de Brian qui remplace le « pas d'essai » du 31/10) : l'essai passe par le magasin. Mensuel sans essai. App Store : offre d'introduction `FREE_TRIAL` `THREE_DAYS` sur `premium_yearly`, tous les pays, sans date de fin. Play : offre `free-trial` du forfait `yearly`, réservée à qui n'a jamais eu d'abonnement dans l'app (`anySubscriptionInApp`, même règle qu'Apple) ; celle du mensuel reste INACTIVE.
 - **Affichage de l'essai** : tout vient de `trialOffer()` (`lib/paywall/prices.ts`), `null` si le magasin ne l'accorde pas à cette personne : l'écran redevient alors celui sans essai, tout seul. Avec essai : prix ANNUEL en grand sur la carte (jamais le prix par jour, Apple 3.1.2), bouton « Commencer mes 3 jours gratuits », dessous « puis 59,99 € par an » et le jour du premier paiement. Rappel local DEUX jours avant la fin (Apple prélève si l'on annule à moins de 24 h). `trial` dans les évènements PostHog : `purchase_completed` + `trial: true` = essai commencé, pas encore d'argent.
 - **Échec du magasin** (`checkout_failed`, Guadeloupe 19/12) : l'alerte dit quoi vérifier et propose « Réessayer » et « Moyen de paiement » ; la boucle de réessai vit dans `handlePurchase` (et vérifie d'abord que l'abonnement n'est pas déjà passé). La mesure porte `code`, `name`, `native` et `storefront` (`purchaseErrorTrace`, jamais le message brut).
@@ -107,8 +160,8 @@ analyser, advisor-chat, coherence-analyze, compare-insights, deep-fetch, ecommer
 - **Écriture du parcours à la connexion** (`applyDraft.ts`) : `cancelQueries` avant et après l'écriture, sinon la lecture du profil déjà en vol écrase `onboardingShown` et le questionnaire recommence (bug du 12/12, `onboardingFlushRace.test.ts`).
 - **Xcode 27** exigé par Apple en avril 2027 (ITMS-90725) : ne PAS changer l'image EAS sur SDK 54, une app compilée avec Xcode 27 sans cycle de vie UIScene ne démarre pas sur iOS 27. Passer d'abord à Expo SDK 57+.
 - Abonné = `tier === 'premium'` OU droit vu par le SDK (`lib/revenucat/entitlementStore.ts`), pour les secondes avant le webhook.
-- Qualification (`lib/onboarding/qualify.ts`) : douleurs en choix multiple, `since`, `tried`, `price` (euros perdus = produits arrêtés × prix moyen), points à surveiller dans `compat`. Chaque chiffre vient des réponses. Repris au paywall par `paywallDiagnostic.ts`.
-- **Mesure du parcours et du paywall** (17/12/2026, `lib/analytics/funnel.ts`, PostHog) : `onboarding_step_viewed` → `paywall_viewed` → `checkout_started` (`_cancelled` / `_failed` / `_blocked`) → `purchase_completed` → `signup` → `purchase_linked`. Jamais une réponse de la personne. En dev : affiché `[mesure]`, pas envoyé. `phReset` seulement sur `SIGNED_OUT`, sinon chaque lancement d'un visiteur compte comme une nouvelle personne.
+- Qualification (`lib/onboarding/qualify.ts`) : douleurs en choix multiple, `since`, `tried`, `price` (euros perdus = produits arrêtés × prix moyen), points à surveiller dans `compat`. Chaque chiffre vient des réponses. Repris par l'offre (`lib/offer/person.ts`).
+- **Mesure du parcours et du paywall** (17/12/2026, `lib/analytics/funnel.ts`, PostHog) : `onboarding_step_viewed` → `paywall_viewed` → `checkout_started` (`_cancelled` / `_failed` / `_blocked`) → `purchase_completed` → `signup` → `purchase_linked`. Jamais une réponse de la personne : tout passe par la liste blanche `events.ts`. En dev : affiché `[mesure]`, pas envoyé. `phReset` seulement sur `SIGNED_OUT`, sinon chaque lancement d'un visiteur compte comme une nouvelle personne.
 - Envoi aux magasins : `scripts/publier-store.mjs` (Play, puis Apple) et `scripts/fiches-store.mjs --appliquer --sans-fr-ca`. Monter la version aussi dans `android/app/build.gradle` ET `expo_runtime_version` de `android/app/src/main/res/values/strings.xml`.
 
 ---
@@ -118,15 +171,16 @@ analyser, advisor-chat, coherence-analyze, compare-insights, deep-fetch, ecommer
 Remplace le carrousel `PreOnboardingCarousel`, l'ancien wizard 12 étapes et l'écran `/consent` (supprimés). Mascotte **Perle** (goutte 3D), assets optimisés dans `assets/images/onboarding/` (sources lourdes dans `assets/New Onboarding/`, non référencées).
 
 - **Un parcours, deux modes** (`components/onboarding/flow/OnboardingFlow.tsx`) : `guest` sur `(preonboarding)` (personne non connectée) et `member` sur `(onboarding)` (connecté sans profil, compte review Apple rejoué).
-- **Ordre** : accroche (2) → consentement art. 9 en feuille (case qui NOMME OpenAI/ChatGPT/Mistral, texte intégral via `components/consent/ConsentDetails.tsx`) → prénom → questions avec réactions de Perle → **premier scan réel sans compte** → verdict → cheveux → alertes → montage → **paywall** (étape `paywall` du parcours invité, `OnboardingPaywall embedded`, fond `PREMIUM_CREAM`, « Plus tard » toujours visible) → **compte** (`(auth)/welcome` = « On garde tout ça ? »).
-- **Fin du parcours (24 oct 2026)** : montage → **score de compatibilité** (`steps/Compat.tsx`, `lib/onboarding/compat.ts` : moteur `composeCompatScore` de personal-insights sur des lignes déterministes, bons points seulement) → **couverture des objectifs** (`steps/GoalsCoverage.tsx`, `lib/onboarding/goalsCoverage.ts`, Edge publique `onboarding-goals` : l'IA note le produit 0..3 par objectif, en cache pour tous, et suggère des objectifs ; le % vient du moteur de goals-coverage). Sous 3 objectifs cochés on complète jusqu'à 5 (suggestions IA, règle de secours `fallbackSuggestions`) ; 3 ou plus, rien d'ajouté ; aucune base (ni objectif ni profil) = écran sauté. Bouton = « Compléter mes N objectifs » (N = objectifs sous 70 %), puis paywall.
+- **Ordre depuis le 31/12/2026** (`STEP_ORDER`, 18 écrans au lieu de 29, 14 sans l'accord santé) : accroche → prénom → ses problèmes → **scan réel, au 4e écran** → ce que le flacon promet → **verdict devant et derrière, avec la pépite** → accord santé → questions selon le produit (cheveux, corps ou visage) → soucis → depuis quand et déjà essayé → ce qu'elle évite → combien de produits → arrêtés et leur prix → calcul → **score** → **« J'ai trouvé mieux pour toi »** ou « Garde-le » → **offre** (« Plus tard » toujours visible) → **compte**. Une question reste seulement si sa réponse change un écran qu'elle voit ensuite. Les 11 écrans sortis restent dans le code (`RETIRED_STEPS`) et reviennent en une ligne.
+- **La promesse** (`lib/onboarding/promise.ts`, `promiseVerdict.ts`) : sans IA, avec des places dans la liste, jamais un pourcentage. « Comment je le sais ? » donne la source (`HowSheet`).
+- **Score du parcours** (`steps/Compat.tsx`, `lib/onboarding/compat.ts`) : moteur `composeCompatScore` de personal-insights sur des lignes déterministes, bons points seulement. La couverture des objectifs (`goalsCoverage`, Edge `onboarding-goals`) est sortie du parcours le 31/12/2026.
 - **Champs « Autre » placés bas** : jamais `autoFocus`, passer par `useFieldFocus().prepareFocus` (réserve la place du clavier avant le focus, sinon Android `adjustPan` double la remontée).
 - **Paywall AVANT le compte (depuis le 28 sept 2026, comme MemoryPilot)** : achat ANONYME RevenueCat autorisé UNIQUEMENT ici (`usePaywallCheckout({ guest: true })` → `purchase(plan, { allowAnonymous: true })` ; partout ailleurs `ensurePurchaseIdentity` bloque). À la connexion, `RevenueCatInit` (`app/_layout.tsx`) appelle `Purchases.logIn(user.id)`, qui rattache l'achat anonyme au compte. Le brouillon garde `paywallSeen` + `purchased` → `preferences.paywall_shown = true` (le paywall ne se remontre pas après l'inscription) et `onboarding.purchasedBeforeAccount`. ⚠️ Trou accepté par le produit : l'événement `INITIAL_PURCHASE` part AVANT le `logIn`, ses `aliases` ne contiennent que l'ID anonyme, donc le webhook l'ignore ; `user_profiles.tier` ne passe `premium` qu'au prochain événement (conversion de l'essai, renouvellement…), dont les `aliases` portent alors l'UUID Supabase. Or l'app lit `profile.tier` (pas le SDK) : pendant l'essai de 3 jours, la personne reste affichée Gratuit. Pour fermer ce trou il faudrait un appel serveur au `logIn` (ex. relire l'abonné via l'API RevenueCat), pas fait. Mode `member` (déjà connecté) : pas d'étape paywall, il vient ensuite via `/offre?fromOnboarding=1`.
 - **Brouillon** `lib/onboarding/draft.ts` (mémoire + AsyncStorage, TTL 7 j) → écrit dans `preferences` par `OnboardingDraftFlusher` (racine) dès qu'une session apparaît. `resolveAuthRoute` reçoit `draftPending` et s'abstient pendant l'écriture. Plus de cible `consent`.
 - **Logique pure testée** (`lib/__tests__/onboardingPerle.test.ts`) : `steps.ts` (visibilité, consentement refusé = aucune question santé), `content.ts` (textes/réactions), `buildPreferences.ts` (aucune donnée peau sans consentement, union des restrictions), `verdict.ts` (étoiles = `applyColorCap` + `verdictToneFromScore`, comme l'aperçu de scan).
 - **Sans compte**, lectures publiques uniquement : `catalog` par EAN, `cosme_check_search_catalog`, `cosme_check_match_inci_batch`, `credit_tiers`. Produits « rien sous la main » = une requête `ean=in.(...)` (`POPULAR_EANS`), pas 6 recherches parallèles (échouaient sur base froide, délai du rôle anon).
-- **Paywall** : tableau Gratuit/Premium mode clair, chiffres LUS dans `credit_tiers` (`hooks/useCreditTiers.ts`, 5 par semaine en gratuit (depuis le 24/10/2026) vs 50/j Premium). Aucune fonction n'est réservée à Premium : ne jamais mettre de croix côté Gratuit. Logique d'achat partagée avec /offre : `hooks/usePaywallCheckout.ts`. Rappel de fin d'essai local (`lib/notifications/trialReminder.ts`), 2 jours avant la fin, promis à l'écran seulement si notifs autorisées.
-- **Un seul paywall depuis le 28 sept 2026** : `/offre` rend `OnboardingPaywall` partout (pastille crédits, crédits épuisés, profil, menu ; « Plus tard » = retour arrière hors onboarding). L'ancienne vue « Plans » (jauge, « 100 crédits/mois » faux) est supprimée. Membre Premium (hors compte review Apple) : vue « Mon abonnement » (statut, renouvellement, résiliation via le magasin).
+- **Logique d'achat** partagée avec /offre : `hooks/usePaywallCheckout.ts`. Rappel de fin d'essai local (`lib/notifications/trialReminder.ts`), 2 jours avant la fin, promis à l'écran seulement si notifs autorisées.
+- **Un seul paywall depuis le 28 sept 2026** : `/offre` rend `OnboardingPaywall` partout, toujours ouvert par `openOffer` (« Plus tard » = retour arrière hors onboarding). L'ancienne vue « Plans » (jauge, « 100 crédits/mois » faux) est supprimée. Membre Premium (hors compte review Apple) : vue « Mon abonnement » (statut, renouvellement, résiliation via le magasin).
 - **Essai sur iOS** : `introPrice` ne dit PAS si la personne y a droit (ancien abonné). `usePurchases` appelle `checkTrialOrIntroductoryPriceEligibility` (iOS seulement, 4 s max) et `applyTrialEligibility` retire l'essai si le statut n'est pas « éligible » (inconnu ou sans réponse compris, consigne du SDK). Android : Google Play ne renvoie déjà que les offres accessibles.
 - Émulateur Android : prix « indicatifs » + « Recharger les tarifs » = normal (« In-app billing API version 3 is not supported on this device », pas de compte Play). Tester l'achat sur un vrai téléphone.
 - **Réponses multiples peau** : les écrans visage et corps acceptent plusieurs réponses, mais le profil reste MONO-valeur (`skinTypeFace`, `skinTypeBody`, lus par `analyser/personalization.ts`, `personal-insights/relevance.ts`, advisor). Résolution dans `content.ts` (`resolveFaceSkin` ; `resolveBodySkin` : sensible > très sèche > sèche > mixte) ; le reste part en précision `otherSkinType*` (« Aussi : … », 120 car. max).
@@ -152,8 +206,8 @@ Remplace le carrousel `PreOnboardingCarousel`, l'ancien wizard 12 étapes et l'�
 | `cw:dailyPicks:<YYYY-MM-DD>` | progrès quotidien quiz | rotation journalière |
 
 ### React Query persister
-- Module `lib/storage/queryPersist.ts` : predicate `shouldDehydrateQuery` filtre `success` only + blacklist `['profile','credits','ingredient-explain','compare-insights','routine-suggest','catalog-search','alternatives','eanAnalysis','productByEan','appConfig','skinPhotoUrl']`. (Les clés transients — recherche, alternatives, analyses préchargées par EAN — ne sont PAS persistées : elles gonflaient le blob JSON.parse du cold start, ajout 11 juil 2026.)
-- `QUERY_PERSIST_MAX_AGE_MS = 7j`, `QUERY_PERSIST_BUSTER = 'cosmecheck-rq-v2'` (bumper si types changent ; v2 = purge des blobs pré-blacklist alternatives/eanAnalysis).
+- Module `lib/storage/queryPersist.ts` : predicate `shouldDehydrateQuery` filtre `success` only + blacklist `NON_PERSISTED_ROOT_KEYS` (profil, crédits, recherches, alternatives, remplaçants `better` et `replacement-access`, `appConfig`, photos signées…). (Les clés transients — recherche, alternatives, analyses préchargées par EAN — ne sont PAS persistées : elles gonflaient le blob JSON.parse du cold start, ajout 11 juil 2026.)
+- `QUERY_PERSIST_MAX_AGE_MS = 7j`, `QUERY_PERSIST_BUSTER = 'cosmecheck-rq-v3'` (bumper si types changent ; v3 = lignes d'historique datées et notées). L'historique n'est gardé sur l'appareil que jusqu'à 500 analyses et 3 pages de scans.
 - `gcTime` du QueryClient aligné sur `MAX_AGE_MS` (sinon caches GC'd avant rechargement).
 
 ### Cache serveur (Edge Functions)
@@ -226,11 +280,11 @@ Remplace le carrousel `PreOnboardingCarousel`, l'ancien wizard 12 étapes et l'�
 - Tokens dans `constants/*` uniquement. Pas de couleurs hardcodées.
 - Inter (`fontFamilies.{regular,medium,semiBold,bold}`), `typography.h1..h4`, body, small, xs, button.
 - Cartes :
-  - **`WhiteCard`** = défaut nouvelles UI (analyse, offre, legal). Fond blanc opaque + drop shadow.
-  - `NeuCard` : neumorphisme (routine, dashboard original).
-  - `GlassCard` : glassmorphisme — **plus utilisé** dans `components/analysis/*`.
-- Couleurs clés : `rose` (#F43F5E), `roseDeep` (#E11D48), `accent` (#8B5CF6 — **éviter** en hero premium, fait "AI"), `rating.{vert,jaune,orange,rouge}.{DEFAULT,bg,text,ink}`.
-- Hero offre Premium : fond crème uni `#FDF6EC` + badge blanc bordure rose. **PAS** de gradient rose→violet.
+  - **`WhiteCard`** = défaut. Fond blanc opaque + ombre douce.
+  - `NeuCard` : ancienne carte en relief, plus utilisée par aucun écran.
+  - `GlassCard` : le nom est resté, mais c'est une carte blanche **pleine** depuis le 01/01/2027 (plus de verre ni de flou).
+- Couleurs clés : `rose` (#F43F5E, la seule couleur d'action), `roseDeep` (#E11D48, texte rose), `accent` = mêmes valeurs que `rose`, `rating.{vert,jaune,orange,rouge}.{DEFAULT,bg,text,ink}` = les notes, `gold` = Premium.
+- Offre : haut en encre avec ses produits, corps crème, prix collés en bas (`components/offer/theme.ts`). **PAS** de dégradé rose vers violet.
 
 ---
 
@@ -246,7 +300,7 @@ Remplace le carrousel `PreOnboardingCarousel`, l'ancien wizard 12 étapes et l'�
 - Onglets : Accueil · Routine · [Scan] · Historique · **Profil** (`app/(tabs)/profil.tsx` → `components/profile/ProfileScreen` `inTab`). L'ancien onglet Promesses n'existe plus : `/profile` redirige vers l'onglet, `ROUTES.PROFILE.INDEX` = `/(tabs)/profil`, `ROUTES.TABS.PROMESSES` = `/(tabs)/history?tab=promesses`.
 - `components/shared/ScreenHeader.tsx` : titre h3 + `CreditsPill` à droite (remplaçable par `right`) + `below` (bloc sous le titre) + filet `#c5ccd6`. Plus de place réservée à droite (`menuSpace` obsolète, défaut false). **Sticky** hors ScrollView.
 - **Historique** : « Comparer » à droite du titre (pas de crédits), puis `SegmentedControl` Analyses / Favoris / Promesses (pilule encre qui glisse). L'onglet Promesses rend `components/promesses/PromessesList`.
-- `CreditsPill` : style unique partout, pilule blanche bordée gris + icône Feather `database` + « N crédits » en encre (rose sous 10 % du quota). Plus de « + », plus d'or Premium.
+- `CreditsPill` : pilule blanche bordée gris, « N réponses » (rose quand il en reste peu). À 0, elle ouvre « Ton bilan », pas l'offre.
 
 ### Plus de menu latéral (supprimé le 28 sept 2026)
 L'ancien `BurgerMenu` (icône silhouette en haut à droite + tiroir) n'existe plus. Tout ce qu'il contenait est ailleurs : onglets (Accueil, Routine, Historique, Profil), bouton flottant Beauty Advisor (`components/navigation/AdvisorFAB.tsx`, avec Perle), et la page Profil (crédits, offre Premium, annuaire des ingrédients, déconnexion). Ne pas le recréer.
@@ -267,17 +321,17 @@ Audit après « pages blanches, barre sur Accueil mais contenu de Routine figé 
 - **Listes d'analyses** : `invalidateAnalysisLists` après création, renommage, suppression. Historique : retour sur « Analyses » seulement au tap de l'onglet.
 - **Parcours invité** : « Se connecter » fait `replace` (le parcours ne reste plus monté sous les onglets). Sorties vers les onglets : `dismissTo`, jamais `<Redirect>`/`replace` depuis la pile.
 
-### Crédits épuisés (28 sept 2026)
-- Feuille du bas `components/shared/CreditsExhaustedModal.tsx` (montée à la racine) : « Plus de crédits aujourd'hui », quota lu (`useCredits` / `credit_tiers`), heure de retour RÉELLE (minuit UTC en heure locale, `lib/credits/resetLabel.ts` : « à 2 h » l'été en France), « Voir Premium » → /offre, « Plus tard ». Premium : « Compris ».
+### Plus de réponse de Perle (ex « Crédits épuisés »)
+- `components/shared/CreditsExhaustedModal.tsx` (montée à la racine) rend **« Ton bilan »** (`components/offer/BilanSheet.tsx`) : ses produits vérifiés et leur score, ce qu'il reste, « Finir aujourd'hui » → `openOffer('credits')`, « Continuer lundi ». Premium : « Compris ».
 - Ouvrir via `showCreditsExhausted()` ou `handleNoCreditsResponse(error, response)` (`lib/credits/exhaustedStore.ts`). Un 429 n'est un refus de crédits QUE s'il porte `code: 'no_credits'` ou `credits` (`lib/credits/noCreditsCore.ts`) : le rate-limit IP du gate répond aussi 429, sans l'un ni l'autre.
-- Actions de l'utilisateur → feuille. Chargements automatiques (carte compatibilité à l'ouverture d'une analyse) → bloc verrouillé, pas de feuille.
+- Actions de l'utilisateur → feuille. Bloc d'une page (carte « Est-ce qu'il te va ? ») → bloc fermé avec son vrai nombre, pas de feuille.
 - Serveur : `gate()` débite AVANT l'IA. `advisor-agent` n'accepte `charge:false` / `model` / `reasoning_effort` qu'avec la clé service EXACTE en en-tête `x-admin-key` (`isServiceKey`, scripts d'éval). Pas `isAdminCaller` : la fonction tourne en `verify_jwt = false` et cet en-tête n'est vérifié par personne, un JWT « service_role » forgé passerait. `advisor-chat` refuse (503) si le débit ne répond pas.
 
 ### Restrictions
-`RestrictionWarning` (rose) et `RestrictionsOkBadge` (vert) basculés dans `AnalysisResultPanel` selon `restrictedItems.length`.
+Tout en haut de la carte « Est-ce qu'il te va ? » (`CompatibilityCard`) : en rouge et en entier s'il y en a, « Rien de ce que tu évites » sinon. Visible avec ou sans réponse gratuite, avec ou sans vérification. Un même ingrédient ne compte qu'une fois (`lib/restrictions/group.ts`).
 
 ### Promesses (onglet « Promesses » de l'Historique, `PromessesList`)
-Anneau circulaire SVG (rayon 23, stroke 5, rotation -90°). Seuils : ≥80 vert, ≥60 orange, ≥35 ambre, <35 rose. Long-press 350 ms → suppression.
+Anneau circulaire SVG (rayon 23, stroke 5, rotation -90°). Seuils : ≥80 vert, ≥60 jaune, ≥35 orange, <35 rouge (`components/promesses/tone.ts`). Long-press 350 ms → suppression.
 
 ### Flow Scan (refactor majeur — pas de tabs, chaque mode = UI dédiée)
 1. FAB dans `BottomTabBar` → `ScanMethodSheet` (bottom sheet, 5 options : barcode, photo, manual, link badge NEW, search).
@@ -299,7 +353,7 @@ Anneau circulaire SVG (rayon 23, stroke 5, rotation -90°). Seuils : ≥80 vert,
 3. **Browse produits** (tap sur sous-catégorie) : grille paginée 24/page via `cosme_check_browse_subcategory`.
 4. **Search results** (`query.length ≥ 2`, debounce 350 ms) : RPC `cosme_check_search_catalog` (trigram indexé, insensible casse/accents/ordre) **wrappée dans `queryClient.fetchQuery`** (clé normalisée via `lib/catalog/searchCache.ts`, `staleTime 60s`) → recherche équivalente retapée = 0 appel DB côté appareil.
 
-**Recherche approfondie internet (MANUELLE, 1 crédit) — 11 juin 2026** : on ne lance PLUS la cascade `product-suggest` (OBF/INCIDecoder/OpenAI/DDG) automatiquement (protège les quotas API à grande échelle). Quand le catalog est vide → bouton « 🌐 Recherche approfondie sur internet ». Au tap : `cosme_check_consume_credit('deep_search')` → si `ok` appelle `product-suggest` + invalide `['credits']` ; si épuisé → carte upsell Premium (`/offre`). Machine à états `DeepState` = `idle → running → done | no_credit | error`. Section résultats "**TROUVÉ SUR INTERNET**" (badge globe, fond violet pastel) inchangée.
+**Recherche approfondie internet (MANUELLE, gratuite depuis le 01/01/2027 : 1 par jour en gratuit, 10 en Premium, comptée par le serveur, réponse 429 `daily_limit`)** : on ne lance PLUS la cascade `product-suggest` (OBF/INCIDecoder/OpenAI/DDG) automatiquement (protège les quotas API à grande échelle). Quand le catalog est vide → bouton « 🌐 Recherche approfondie sur internet ». Un produit qui manque à NOTRE base ne lui coûte rien.
 
 Breadcrumb "Catégories › X › Y", barre recherche sticky en haut.
 
@@ -315,7 +369,7 @@ Breadcrumb "Catégories › X › Y", barre recherche sticky en haut.
 
 ### Synthèse IA — remplacée par les 3 blocs personnalisés (juil 2026)
 - L'ancienne `SynthesisCard` (spinner + Edge Function `synthesis` au tap "Voir l'analyse complète") est SUPPRIMÉE (code mort retiré le 11 juil 2026).
-- Remplacée par les **3 blocs IA personnalisés** (`PersonalInsightsCards`, Edge `personal-insights`) : persistés dans `result_json.personalBlocks` (affichage instantané), sinon fetch lazy au montage du panel ; 1 crédit ; 0 crédit = blocs floutés → `/offre`.
+- Remplacée par les **3 blocs IA personnalisés** (`PersonalBlocksList`, Edge `personal-insights`) : gardés dans `result_json.personalBlocks`, demandés par le bouton « Vérifier pour ma peau » (1 réponse de Perle), jamais à l'ouverture en gratuit.
 
 ### Image produit (cache 3 niveaux — pas de colonne DB)
 - `lib/storage/productImageCache.ts` :
@@ -334,7 +388,7 @@ Breadcrumb "Catégories › X › Y", barre recherche sticky en haut.
 
 ## Tests
 
-- **286 tests, 27 suites** (au 11 juin 2026). Lancer : `npx jest --config jest.config.js --no-coverage`.
+- **2 301 essais, 153 suites** (au 01/01/2027). Lancer : `npx jest --config jest.config.js --no-coverage`.
 - Env **node** (pas RN). Tests dans `lib/__tests__/`.
 - Logique pure extraite pour testabilité :
   - `lib/storage/cacheCore` (TTL, purge)
