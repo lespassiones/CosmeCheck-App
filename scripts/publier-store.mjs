@@ -3,6 +3,10 @@
  *
  * Envoi d'une version aux magasins, par leurs API.
  *
+ *   node scripts/publier-store.mjs play-interne <fichier.aab>   depose l'AAB sur la piste
+ *                                                       de test interne (testeurs seulement)
+ *   node scripts/publier-store.mjs play-promouvoir      la version essayee sur cette piste
+ *                                                       passe en production, meme fichier
  *   node scripts/publier-store.mjs play <fichier.aab>   depose l'AAB et le met en
  *                                                       production a 100 %, notes fr-FR
  *   node scripts/publier-store.mjs apple-lire           version d'app.json : etat, build,
@@ -52,7 +56,8 @@ Each plan shows its title, length and StoreKit price, Terms of Use (https://cosm
 const b64url = (b) => Buffer.from(b).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 
 // ── Google Play ──────────────────────────────────────────────────────────────
-async function play(aab) {
+/** `aab` absent : la version d'app.json est deja sur la piste interne, on ne redepose rien. */
+async function play(aab, piste = 'production') {
   if ([...NOTES_PLAY].length > 500) throw new Error(`notes Play : ${[...NOTES_PLAY].length} / 500`)
   const key = JSON.parse(fs.readFileSync(path.join(RACINE, 'secrets/play-service-account.json'), 'utf8'))
   const now = Math.floor(Date.now() / 1000)
@@ -78,22 +83,27 @@ async function play(aab) {
   const edit = await appel('POST', `${API}/edits`)
   let valide = false
   try {
-    const octets = fs.readFileSync(aab)
-    console.log(`envoi de ${path.basename(aab)} (${(octets.length / 1e6).toFixed(1)} Mo)`)
-    const r = await fetch(`https://androidpublisher.googleapis.com/upload/androidpublisher/v3/applications/${PKG}/edits/${edit.id}/bundles?uploadType=media`, {
-      method: 'POST', headers: { ...auth, 'content-type': 'application/octet-stream' }, body: octets,
-    })
-    const depot = await r.json()
-    if (!r.ok) throw new Error(`depot refuse : ${r.status} ${JSON.stringify(depot.error ?? depot)}`)
-    console.log('depose, versionCode', depot.versionCode)
-    if (depot.versionCode !== CODE_ANDROID) throw new Error(`versionCode ${depot.versionCode}, attendu ${CODE_ANDROID}`)
-    await appel('PUT', `${API}/edits/${edit.id}/tracks/production`, {
-      track: 'production',
-      releases: [{ name: VERSION, versionCodes: [String(depot.versionCode)], status: 'completed', releaseNotes: [{ language: 'fr-FR', text: NOTES_PLAY }] }],
+    if (aab) {
+      const octets = fs.readFileSync(aab)
+      console.log(`envoi de ${path.basename(aab)} (${(octets.length / 1e6).toFixed(1)} Mo)`)
+      const r = await fetch(`https://androidpublisher.googleapis.com/upload/androidpublisher/v3/applications/${PKG}/edits/${edit.id}/bundles?uploadType=media`, {
+        method: 'POST', headers: { ...auth, 'content-type': 'application/octet-stream' }, body: octets,
+      })
+      const depot = await r.json()
+      if (!r.ok) throw new Error(`depot refuse : ${r.status} ${JSON.stringify(depot.error ?? depot)}`)
+      console.log('depose, versionCode', depot.versionCode)
+      if (depot.versionCode !== CODE_ANDROID) throw new Error(`versionCode ${depot.versionCode}, attendu ${CODE_ANDROID}`)
+    } else {
+      const interne = await appel('GET', `${API}/edits/${edit.id}/tracks/internal`)
+      if (!interne.releases?.some((x) => x.versionCodes?.includes(String(CODE_ANDROID)))) throw new Error(`versionCode ${CODE_ANDROID} absent de la piste interne`)
+    }
+    await appel('PUT', `${API}/edits/${edit.id}/tracks/${piste}`, {
+      track: piste,
+      releases: [{ name: VERSION, versionCodes: [String(CODE_ANDROID)], status: 'completed', releaseNotes: [{ language: 'fr-FR', text: NOTES_PLAY }] }],
     })
     await appel('POST', `${API}/edits/${edit.id}:commit`)
     valide = true
-    console.log(`OK : ${VERSION} (${depot.versionCode}) envoyee en production`)
+    console.log(`OK : ${VERSION} (${CODE_ANDROID}) envoyee, piste ${piste}`)
   } finally {
     if (!valide) await fetch(`${API}/edits/${edit.id}`, { method: 'DELETE', headers: auth }).catch(() => {})
   }
@@ -200,8 +210,10 @@ async function renommerApple() {
 
 const [commande, arg] = process.argv.slice(2)
 if (commande === 'play' && arg) await play(arg)
+else if (commande === 'play-interne' && arg) await play(arg, 'internal')
+else if (commande === 'play-promouvoir') await play()
 else if (commande === 'apple-lire') await lireApple()
 else if (commande === 'apple-soumettre') await soumettreApple()
 else if (commande === 'apple-annuler') await annulerApple()
 else if (commande === 'apple-renommer') await renommerApple()
-else console.log('usage : play <aab> | apple-lire | apple-soumettre')
+else console.log('usage : play-interne <aab> | play-promouvoir | play <aab> | apple-lire | apple-soumettre')
