@@ -67,8 +67,8 @@ describe('ce qu on écrit', () => {
   }
 
   it.each(spoken)('%s', (text) => {
-    // Un seul pourcentage permis : la règle européenne du « sous 1 % ».
-    expect(text.replace('Sous 1 %', '')).not.toMatch(/[—–%]/)
+    // Ni tiret long, ni pourcentage : une liste ne dit jamais une dose.
+    expect(text).not.toMatch(/[—–%]/)
     // « il ne marche pas » n'est permis que nié (« ça ne veut pas dire qu'il ne marche pas »).
     expect(text.replace(/ne veut pas dire qu'il ne marche pas/, '')).not.toMatch(/ne marche pas|absent|illimit|à cause|guéri|soigne/i)
     // La quantité d'abord, la place ensuite : jamais une place toute seule, ni un mot de laboratoire.

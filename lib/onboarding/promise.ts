@@ -237,7 +237,7 @@ export const BANNED_ADVICE = "Demande l'avis d'un pharmacien ou d'un médecin av
 
 export const HOW_LINK = 'Comment je le sais ?'
 export const HOW_LIST =
-  "Je lis la liste d'ingrédients de l'emballage. Elle commence par ce qu'il y a le plus : c'est la loi. Plus un ingrédient est loin, moins il y en a. Sous 1 %, l'ordre est libre : je ne te donne donc jamais de dose."
+  "Je lis la liste d'ingrédients de l'emballage. Elle commence par ce qu'il y a le plus : c'est la loi. Plus un ingrédient est loin, moins il y en a. Tout au bout de la liste, l'ordre est libre : je ne te donne donc jamais de dose."
 export const HOW_KNOWN =
   "Ensuite, je cherche les ingrédients connus pour sa promesse. Si je n'en reconnais aucun, ça ne veut pas dire qu'il ne marche pas. Je te dis ce que je lis, pas ce que je pense de la marque."
 export const HOW_DATE = 'Une liste peut changer : celle de ton emballage fait foi.'

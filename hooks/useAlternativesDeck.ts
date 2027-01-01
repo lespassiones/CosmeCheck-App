@@ -20,6 +20,7 @@ import { phCapture } from '@/lib/analytics/posthog'
 import { canonicalCode } from '@/lib/history/codes'
 import { readCatalogRows } from '@/lib/history/catalogRows'
 import { openOffer } from '@/lib/offer/openOffer'
+import { knowsHer } from '@/lib/offer/person'
 import { madeBefore } from '@/lib/offer/replacementAccess'
 import { findRoutineSwaps, type RoutineSwap } from '@/lib/offer/routineSwaps'
 import { ROUTINE_SWAPS } from '@/lib/offer/words'
@@ -61,7 +62,8 @@ export interface UseAlternativesDeckResult {
 export function useAlternativesDeck(items: RoutineItem[]): UseAlternativesDeckResult {
   const qc = useQueryClient()
   const { user } = useAuth()
-  const { profile, dataConsentGiven } = useProfile()
+  const { profile } = useProfile()
+  const personal = knowsHer(profile?.preferences)
   const premium = useIsPremium()
   const { keep, ensureAnalysisId } = useKeepFavorite()
   const { analyze: launchAlternative } = useLaunchAlternative()
@@ -114,7 +116,7 @@ export function useAlternativesDeck(items: RoutineItem[]): UseAlternativesDeckRe
       const { swaps, low, unread } = await findRoutineSwaps(profile?.preferences, analyses)
       if (swaps.length === 0) {
         if (unread > 0) showToast(ROUTINE_SWAPS.unread, 'error')
-        else showToast(low > 0 ? ROUTINE_SWAPS.nothing : ROUTINE_SWAPS.allGood(dataConsentGiven), low > 0 ? 'info' : 'success')
+        else showToast(low > 0 ? ROUTINE_SWAPS.nothing : ROUTINE_SWAPS.allGood(personal), low > 0 ? 'info' : 'success')
         return
       }
       // Ce qu'elle avait analysé avant la nouvelle règle reste ouvert, remplaçants compris.
@@ -134,7 +136,7 @@ export function useAlternativesDeck(items: RoutineItem[]): UseAlternativesDeckRe
         productImageUrl: photos.get(canonicalCode(s.analysis.ean) ?? '') ?? null,
         alternative: asCatalogProduct(s.best),
         alternativeScore: s.best.score,
-        personal: dataConsentGiven,
+        personal,
         reason: reasonsFor(s.best)[0] ?? null,
       }))
       phCapture('alternative_shown', { count: deckData.length, free: false, where: 'app' })
@@ -149,7 +151,7 @@ export function useAlternativesDeck(items: RoutineItem[]): UseAlternativesDeckRe
     } finally {
       setDeckLoading(false)
     }
-  }, [items, profile?.preferences, dataConsentGiven, premium, deckLoading, seedKept])
+  }, [items, profile?.preferences, personal, premium, deckLoading, seedKept])
 
   const handleKeep = useCallback(
     async (s: DeckSuggestion) => {

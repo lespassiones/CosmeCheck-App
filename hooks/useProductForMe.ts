@@ -6,6 +6,7 @@ import { useMemo } from 'react'
 
 import { useProfile } from '@/hooks/useProfile'
 import type { AnalyseItem } from '@/lib/analysis/types'
+import { knowsHer } from '@/lib/offer/person'
 import { draftFromProfile, pointsToWatch, readFromItems } from '@/lib/offer/profileDraft'
 import { compatFor } from '@/lib/onboarding/alternative'
 import { SKIN_TYPE_SHORT } from '@/lib/onboarding/content'
@@ -15,7 +16,7 @@ import { concernsBeside } from '@/lib/onboarding/promiseVerdict'
 
 export interface ProductForMe {
   draft: OnboardingDraft
-  /** Accord santé donné. Sinon, tout ce qui suit ne parle que du produit. */
+  /** Accord santé donné, et au moins une réponse. Sinon, tout ce qui suit ne parle que du produit. */
   personal: boolean
   hair: boolean
   /** « ta peau sèche ». `null` : peau normale, pas dite, ou produit pour les cheveux. */
@@ -46,7 +47,7 @@ export function useProductForMe(product: ScannedProduct, items: readonly Analyse
     const mine = mySkin(draft, part)
     return {
       draft,
-      personal: draft.consent?.granted === true,
+      personal: knowsHer(profile?.preferences),
       hair: part === 'cheveux',
       mine,
       // Un souci de peau n'a rien à faire à côté d'un shampooing.

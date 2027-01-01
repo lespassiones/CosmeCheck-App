@@ -142,7 +142,8 @@ const styles = StyleSheet.create({
   },
   bubbleName: { fontFamily: fontFamilies.medium, fontSize: 10, textAlign: 'center' },
   bubblePos: { fontFamily: fontFamilies.regular, fontSize: 8, marginTop: 1 },
-  divider: { width: 2, alignItems: 'center', justifyContent: 'flex-start', paddingTop: spacing.md },
+  // Au-dessus des deux zones : son mot déborde des deux côtés du trait.
+  divider: { width: 2, zIndex: 1, alignItems: 'center', justifyContent: 'flex-start', paddingTop: spacing.md },
   dividerDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#38BDF8' },
   dividerLine: { flex: 1, width: 2, backgroundColor: '#7DD3FC', marginVertical: 2 },
   dividerLabel: { fontFamily: fontFamilies.semiBold, fontSize: 10, color: '#0369A1', width: 56, textAlign: 'center', marginTop: 2 },

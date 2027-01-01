@@ -4,7 +4,7 @@ import { join } from 'path'
 
 import { CONSENT, CONSENT_SWITCH, withoutConsent } from '@/lib/legal/consent'
 import { CONSENT_VERSION } from '@/lib/legal/consentVersion'
-import { readOfferPerson } from '@/lib/offer/person'
+import { knowsHer, readOfferPerson } from '@/lib/offer/person'
 import { isProfileComplete, readSkinProfile } from '@/lib/skin/profile'
 import { readRestrictions } from '@/lib/supabase/types'
 
@@ -77,6 +77,17 @@ describe('le retrait de l accord', () => {
     expect(person.personal).toBe(false)
     expect(person.concerns).toBeNull()
     expect(person.story).toBeNull()
+  })
+
+  it('« pour toi » attend une vraie réponse, pas seulement la case', () => {
+    const agreed = { data_consent: { granted: true, at: NOW, version: CONSENT_VERSION } }
+    expect(knowsHer(agreed)).toBe(false)
+    expect(readOfferPerson(agreed, { firstName: 'Léa' }).personal).toBe(false)
+    expect(knowsHer({ ...agreed, skin: { skinTypeFace: 'mixte' } })).toBe(true)
+    expect(knowsHer({ ...agreed, skin: { hairConcerns: ['secs'] } })).toBe(true)
+    expect(knowsHer({ ...agreed, restrictions: { families: ['sulfate'], ingredients: [] } })).toBe(true)
+    // Des réponses sans accord ne comptent jamais.
+    expect(knowsHer({ skin: { skinTypeFace: 'mixte' } })).toBe(false)
   })
 
   it('un ancien compte sans repère ne repart pas au questionnaire', () => {

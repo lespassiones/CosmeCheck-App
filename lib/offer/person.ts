@@ -16,7 +16,7 @@ import { canonicalCode } from '@/lib/history/codes'
 import { buildBilan, type Bilan, type CheckedProduct } from '@/lib/offer/bilan'
 import { GOOD_FOR_YOU } from '@/lib/offer/goodForYou'
 import { STOPPED_SAID } from '@/lib/offer/words'
-import { readSkinProfile, type SkinProfile } from '@/lib/skin/profile'
+import { isProfileStarted, readSkinProfile, type SkinProfile } from '@/lib/skin/profile'
 import { readRestrictions } from '@/lib/supabase/types'
 import { capital } from '@/lib/utils/capital'
 
@@ -32,7 +32,7 @@ export interface BetterFound {
 
 export interface OfferPerson {
   firstName: string | null
-  /** Accord santé donné : on peut dire « pour toi » et « ta peau ». */
+  /** Accord santé donné, et au moins une réponse : on peut dire « pour toi » et « ta peau ». */
   personal: boolean
   /** « ta peau mixte », « tes cheveux ». `null` : peau normale, ou pas dit. */
   mine: string | null
@@ -101,13 +101,24 @@ function readBetter(onboarding: Json): BetterFound | null {
   return { count: Math.floor(count), ean: str(b.ean), brand: str(b.brand), name, imageUrl: str(b.imageUrl), score }
 }
 
+/**
+ * Son accord ne suffit pas pour dire « pour toi » : tant qu'elle n'a répondu à rien, le
+ * score ne parle que du produit. Ce qu'elle évite compte comme une réponse.
+ */
+export function knowsHer(preferences: unknown): boolean {
+  const prefs = obj(preferences)
+  if (obj(prefs.data_consent).granted !== true) return false
+  const avoided = readRestrictions(prefs)
+  return isProfileStarted(readSkinProfile(prefs)) || avoided.families.length + avoided.ingredients.length > 0
+}
+
 export function readOfferPerson(
   preferences: unknown,
   p: { firstName: string | null; /** Produits vérifiés dans l'appli, le plus récent d'abord. */ checked?: readonly CheckedProduct[] },
 ): OfferPerson {
   const prefs = obj(preferences)
   const onboarding = obj(prefs.onboarding)
-  const personal = obj(prefs.data_consent).granted === true
+  const personal = knowsHer(prefs)
   const skin = personal ? readSkinProfile(prefs) : {}
   const restrictions = readRestrictions(prefs)
   const part = obj(onboarding.scannedProduct).part
