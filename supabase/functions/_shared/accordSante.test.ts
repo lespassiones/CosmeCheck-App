@@ -86,8 +86,12 @@ for (const [k, v] of Object.entries({
 
 type Handler = (req: Request) => Response | Promise<Response>;
 let attrape: Handler | null = null;
-// deno-lint-ignore no-explicit-any
-(Deno as any).serve = (a: any, b: any) => { attrape = typeof a === "function" ? a : b; return { finished: Promise.resolve() }; };
+// `Deno.serve` n'a qu'un lecteur depuis Deno 2.8 : il se remplace, il ne s'affecte pas.
+Object.defineProperty(Deno, "serve", {
+  configurable: true,
+  // deno-lint-ignore no-explicit-any
+  value: (a: any, b: any) => { attrape = typeof a === "function" ? a : b; return { finished: Promise.resolve() }; },
+});
 
 const FONCTIONS: Record<string, unknown> = {
   "analyser": { text: INCI.join(", "), productLabel: "Sérum 0", withSynthesis: true },
