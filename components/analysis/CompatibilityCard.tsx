@@ -20,7 +20,8 @@
  *
  * Avant d'être vérifié, l'anneau est vide, avec un « ? » : jamais un faux score, jamais
  * un flou. Fermé (plus de réponse gratuite), il porte le VRAI nombre de points à
- * regarder, compté sans IA (`pointsToWatch`).
+ * regarder, compté sans IA (`pointsToWatch`), et la carte dit quand revient la prochaine.
+ * Tant qu'il lui en reste, on ne les compte pas ici (Brian, 01/01/2027).
  *
  * Ce qu'elle évite (déterministe) est TOUJOURS affiché, en entier, même quand tout le
  * reste est fermé : une alerte ne se vend pas.
@@ -81,7 +82,6 @@ import { nextFreeAnswer, type OfferRules } from '@/lib/offer/rules'
 import {
   AVOIDS,
   CONSENT_ASK,
-  answersLeftLine,
   checkButton,
   checkLine,
   checkTitle,
@@ -129,8 +129,6 @@ interface Props {
   me: ForMe
   premium: boolean
   rules: OfferRules
-  /** Réponses gratuites qui lui restent. `null` : pas encore lu, on n'écrit aucun nombre. */
-  answersLeft: number | null
   /** « Contient de la coco, que tu évites ». `null` : rien de ce qu'elle évite. */
   avoided: AvoidedSentence | null
   /** Elle a noté au moins un ingrédient à éviter. */
@@ -335,7 +333,7 @@ const Waiting: FC<{
           {words}
         </View>
       )}
-      {children ? <View style={styles.waitAction}>{children}</View> : null}
+      {children}
     </View>
   )
 }
@@ -380,7 +378,6 @@ export const CompatibilityCard: FC<Props> = ({
   me,
   premium,
   rules,
-  answersLeft,
   avoided,
   watching,
   onManageRestrictions,
@@ -439,7 +436,6 @@ export const CompatibilityCard: FC<Props> = ({
       {state.status === 'ask' ? (
         <Waiting compact={compact} text={compact ? null : checkLine(me)}>
           <PrimaryButton compact label={checkButton(me.hair)} onPress={onCheck} />
-          {answersLeft !== null ? <Text style={styles.small}>{answersLeftLine(answersLeft, rules.period)}</Text> : null}
         </Waiting>
       ) : null}
 
@@ -735,9 +731,7 @@ const styles = StyleSheet.create({
   waitText: { fontFamily: fontFamilies.regular, fontSize: 15, lineHeight: 21, color: colors.ink },
   wait: { gap: spacing.md },
   waitCompact: { gap: 10 },
-  waitAction: { gap: spacing.sm },
   lines: { gap: 2 },
-  small: { fontFamily: fontFamilies.regular, fontSize: 13.5, lineHeight: 19, color: colors.inkMuted, textAlign: 'center' },
   errorText: { ...typography.small, color: colors.inkMuted },
   retry: { fontFamily: fontFamilies.semiBold, fontSize: 15, color: colors.roseDeep, marginTop: 6 },
   // modal

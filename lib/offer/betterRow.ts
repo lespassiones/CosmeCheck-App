@@ -9,8 +9,14 @@
 export interface RowProduct {
   ean: string
   imageUrl: string | null
+  /** Sur 100. */
   score: number
+  /** Sa note au catalogue, sur 20. */
+  note?: number | null
 }
+
+/** La note qui donne ses étoiles : celle de sa fiche, telle quelle. */
+export const noteOf = (p: Pick<RowProduct, 'score' | 'note'>): number => p.note ?? p.score / 5
 
 /** Trois produits et « +6 », ou les quatre : assez grands pour deviner un flacon, et le nombre est le vrai. */
 export const ROW_MAX = 4

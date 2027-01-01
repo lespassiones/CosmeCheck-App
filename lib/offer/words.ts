@@ -323,7 +323,7 @@ export interface AlternativesFacts {
   helped: { count: number; concern: string } | null
 }
 
-/** Notés avec ses réponses : des « % », et « te vont ». Sinon, leur note sur 20. */
+/** Notés avec ses réponses : des « % », et « te vont ». Sinon, les étoiles de leur fiche. */
 export const scoredForHer = (f: Pick<AlternativesFacts, 'aim' | 'personal'>): boolean => f.personal && f.aim !== 'rated'
 
 /** « te vont mieux », « te va », « sont mieux notés », « est bien noté ». */
@@ -401,8 +401,6 @@ export const BETTER = {
   open: (aim: BetterAim, n: number): string =>
     aim === 'better' ? 'Voir par quoi le remplacer' : n > 1 ? 'Voir lesquels' : 'Voir lequel',
   gift: "Voir celui qui m'est offert",
-  /** Sous le bouton : la règle, avant qu'elle s'en serve. */
-  giftLine: (n: number): string => `Tu en as ${n} offert${s(n)}. Ensuite, c'est avec Premium.`,
   sheet: 'Voir sa fiche',
   all: (n: number): string => `Voir ${n > 1 ? `les ${n} autres` : "l'autre"}`,
   aisle: 'Voir tout le rayon',

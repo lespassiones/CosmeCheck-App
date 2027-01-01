@@ -9,15 +9,19 @@
  *   - ouvert (Premium, et tout ce qu'elle avait analysé avant) : toute la liste.
  *
  * Sous le titre, pourquoi ceux-là (`whyThese`) : ce qui a été calculé, rien d'autre.
+ * Un « % » est calculé avec ses réponses ; tant que rien ne l'est, un produit porte les
+ * étoiles de sa fiche, jamais une note chiffrée.
  */
 import { useRef, useState, type FC } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import Animated from 'react-native-reanimated'
 
+import { NoteStars } from '@/components/analysis/NoteStars'
 import { AnimatedGaugeFill } from '@/components/design/motion'
 import { QuietButton } from '@/components/design/QuietButton'
 import { WhiteCard } from '@/components/design/WhiteCard'
+import { starsLabel } from '@/components/history/HistoryStars'
 import { BetterRow, WaitingRow } from '@/components/offer/BetterRow'
 import { scoreColor, scoreFill } from '@/components/offer/ProductTile'
 import { fadeUp, softScaleIn } from '@/components/onboarding/flow/motion'
@@ -33,7 +37,7 @@ import type { Replacements } from '@/hooks/useReplacements'
 import { useSeen, type PageScroll } from '@/hooks/useSeen'
 import { phCapture } from '@/lib/analytics/posthog'
 import { haptic } from '@/lib/haptics'
-import { rowTiles, topScore } from '@/lib/offer/betterRow'
+import { noteOf, rowTiles, topScore } from '@/lib/offer/betterRow'
 import { openOffer } from '@/lib/offer/openOffer'
 import { helpedConcern } from '@/lib/offer/sheetAlternatives'
 import {
@@ -94,10 +98,18 @@ const Best: FC<{ product: BetterProduct; scored: boolean; onOpen: () => void }> 
       <View style={styles.texts}>
         {product.brand ? <Text style={styles.brand} numberOfLines={1}>{product.brand}</Text> : null}
         <Text style={styles.bestName} numberOfLines={3}>{product.name}</Text>
-        <Text style={[styles.bestScore, { color: scoreColor(product.score) }]}>{scoreText(product.score, scored)}</Text>
-        <View style={styles.gauge}>
-          <AnimatedGaugeFill percent={product.score} color={scoreFill(product.score)} delay={200} duration={700} />
-        </View>
+        {scored ? (
+          <>
+            <Text style={[styles.bestScore, { color: scoreColor(product.score) }]}>{scoreText(product.score, true)}</Text>
+            <View style={styles.gauge}>
+              <AnimatedGaugeFill percent={product.score} color={scoreFill(product.score)} delay={200} duration={700} />
+            </View>
+          </>
+        ) : (
+          <View style={styles.stars} accessible accessibilityLabel={starsLabel(noteOf(product))}>
+            <NoteStars note={noteOf(product)} size={22} />
+          </View>
+        )}
       </View>
     </View>
     {reasonsFor(product).map((reason, i) => (
@@ -115,14 +127,23 @@ const Line: FC<{ product: BetterProduct; scored: boolean; onOpen: () => void }> 
     onPress={onOpen}
     style={styles.line}
     accessibilityRole="button"
-    accessibilityLabel={`${[product.brand, product.name].filter(Boolean).join(', ')}, ${scoreText(product.score, scored)}`}
+    accessibilityLabel={[product.brand, product.name, scored ? scoreText(product.score, true) : starsLabel(noteOf(product))]
+      .filter(Boolean)
+      .join(', ')}
   >
     <ProductPhoto uri={product.imageUrl} size={60} />
     <View style={styles.texts}>
       {product.brand ? <Text style={styles.brand} numberOfLines={1}>{product.brand}</Text> : null}
       <Text style={styles.lineName} numberOfLines={2}>{product.name}</Text>
+      {scored ? null : (
+        <View style={styles.stars}>
+          <NoteStars note={noteOf(product)} size={16} />
+        </View>
+      )}
     </View>
-    <Text style={[styles.lineScore, { color: scoreColor(product.score) }]}>{scoreText(product.score, scored)}</Text>
+    {scored ? (
+      <Text style={[styles.lineScore, { color: scoreColor(product.score) }]}>{scoreText(product.score, true)}</Text>
+    ) : null}
     <Ionicons name="chevron-forward" size={16} color={colors.inkLight} />
   </Pressable>
 )
@@ -139,14 +160,12 @@ export const ReplacementsCard: FC<{
   me: ProductForMe
   /** Le sien contient ce qu'elle évite. */
   warned: boolean
-  /** Remplaçants offerts par compte (`OfferRules.replacements`). */
-  offered: number
   /** Un bouton rose est déjà plus haut, ou le bloc est en bas : le sien reste blanc. */
   quiet: boolean
   onOpen: (product: BetterProduct) => void
   /** Tout le rayon, quand il lui est ouvert. */
   onSeeAisle?: () => void
-}> = ({ page, replacements: r, me, warned, offered, quiet, onOpen, onSeeAisle }) => {
+}> = ({ page, replacements: r, me, warned, quiet, onOpen, onSeeAisle }) => {
   const [allShown, setAllShown] = useState(false)
   const block = useRef<View>(null)
   const { kind, list, access, plan } = r
@@ -207,7 +226,7 @@ export const ReplacementsCard: FC<{
     phCapture('lock_tapped', { source: 'replacement', ...spot })
     openOffer('replacement', {
       count: closed.length,
-      // Une note sur 20 ne devient pas un « % » en changeant d'écran.
+      // Des étoiles ne deviennent pas un « % » en changeant d'écran.
       best: scored ? topScore(closed) : undefined,
       others: access === 'one',
       hair: me.hair,
@@ -277,7 +296,6 @@ export const ReplacementsCard: FC<{
           ) : (
             <PrimaryButton compact label={label} loading={r.claiming} onPress={go} />
           )}
-          {free ? <Text style={styles.small}>{BETTER.giftLine(offered)}</Text> : null}
         </View>
       </WhiteCard>
     </View>
@@ -292,8 +310,8 @@ const styles = StyleSheet.create({
   sub: { fontFamily: fontFamilies.regular, fontSize: 15, lineHeight: 21, color: colors.inkMuted },
   centered: { textAlign: 'center' },
   keep: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  action: { marginTop: spacing.base, gap: spacing.sm },
-  small: { fontFamily: fontFamilies.regular, fontSize: 13.5, lineHeight: 19, color: colors.inkMuted, textAlign: 'center' },
+  action: { marginTop: spacing.base },
+  stars: { alignSelf: 'flex-start', marginTop: 3 },
   texts: { flex: 1, minWidth: 0, gap: 2 },
   brand: { fontFamily: fontFamilies.medium, fontSize: 13, lineHeight: 18, color: colors.inkMuted },
 
