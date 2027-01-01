@@ -7,9 +7,9 @@
  * Au-dessus du panneau : le produit, sa note, sa bande et les actions de second rang
  * (`ProductTopCard`).
  *
- * `?voir=score` (« Voir mon score », sur l'accueil) : elle est venue pour son score. La
- * vérification part toute seule, une fois, et son anneau passe devant : il ne reste
- * au-dessus que le produit. Sa bande et ses boutons suivent, sous la réponse.
+ * `?voir=score` (« Voir mon score », sur l'accueil) : la vérification part toute seule, une
+ * fois. Rien d'autre ne change : une seule mise en page de fiche, quel que soit le chemin
+ * (Brian, 01/01/2027). Si son anneau n'est pas à l'écran, la page descend jusqu'à lui.
  *
  * États : chargement (spinner) · erreur (carte + bouton accueil) · prêt.
  */
@@ -29,7 +29,7 @@ import { router, useLocalSearchParams, type Href } from 'expo-router'
 import { SafeAreaView } from 'react-native-safe-area-context'
 
 import { AnalysisResultPanel } from '@/components/analysis/AnalysisResultPanel'
-import { ProductActions, ProductTopCard } from '@/components/analysis/ProductTopCard'
+import { ProductTopCard } from '@/components/analysis/ProductTopCard'
 import { SubmitProductPhotosSheet } from '@/components/analysis/SubmitProductPhotosSheet'
 import { PaperGrain } from '@/components/design/PaperGrain'
 import { PromesseFlowModal } from '@/components/promesses/PromesseFlowModal'
@@ -63,6 +63,7 @@ import { useProfile } from '@/hooks/useProfile'
 import { useRoutine } from '@/hooks/useRoutine'
 import { useAppConfig } from '@/hooks/useAppConfig'
 import { createPageScroll } from '@/hooks/useSeen'
+import { useShowBlock } from '@/hooks/useShowBlock'
 import { readSavedCheck } from '@/lib/analysis/personalBlocks'
 import { opensTight } from '@/lib/offer/sheetAlternatives'
 
@@ -109,7 +110,8 @@ const AnalyseDetailScreen: FC = () => {
   const [catalogCategorySlug, setCatalogCategorySlug] = useState<string | null>(null)
   /** La page dit quand elle défile : un bloc ne compte comme vu que s'il est à l'écran. */
   const [pageScroll] = useState(createPageScroll)
-  const forScore = voir === 'score'
+  const asked = voir === 'score'
+  const show = useShowBlock(asked)
   const { restrictions } = useProfile()
   const { addToRoutine, isInRoutine } = useRoutine()
   const { config: appConfig } = useAppConfig()
@@ -382,18 +384,6 @@ const AnalyseDetailScreen: FC = () => {
     }
   }, [state, id, appConfig.flag_public_share])
 
-  const actions = (
-    <ProductActions
-      tight={tight}
-      band={band}
-      inRoutine={alreadyInRoutine}
-      routineBusy={routinePending}
-      onPromise={handleVoirPromesse}
-      onRoutine={() => void handleAddRoutine()}
-      onIngredients={() => openIngredients()}
-    />
-  )
-
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <PaperGrain />
@@ -430,6 +420,9 @@ const AnalyseDetailScreen: FC = () => {
         </View>
       ) : (
         <ScrollView
+          ref={show.scrollRef}
+          onLayout={show.onView}
+          onTouchStart={show.onTouch}
           style={styles.scroll}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
@@ -437,7 +430,7 @@ const AnalyseDetailScreen: FC = () => {
           scrollEventThrottle={250}
         >
           <ProductTopCard
-            tight={tight || forScore}
+            tight={tight}
             title={state.title}
             brand={state.brand}
             // La catégorie la plus précise qu'on connaisse, sinon le type de produit.
@@ -448,18 +441,23 @@ const AnalyseDetailScreen: FC = () => {
             }
             imageUrl={productImageUrl}
             score={effectiveVerdictScore}
+            band={band}
+            inRoutine={alreadyInRoutine}
+            routineBusy={routinePending}
             onAddPhoto={() => setPhotoSheetOpen(true)}
-          >
-            {forScore ? null : actions}
-          </ProductTopCard>
+            onPromise={handleVoirPromesse}
+            onRoutine={() => void handleAddRoutine()}
+            onIngredients={() => openIngredients()}
+          />
 
           <AnalysisResultPanel
             analysisId={id}
             createdAt={state.createdAt}
             tight={tight}
-            forScore={forScore}
-            under={forScore ? <WhiteCard padding={spacing.base}>{actions}</WhiteCard> : null}
+            asked={asked}
             page={pageScroll}
+            onLayout={show.onParent}
+            onRingLayout={show.onBlock}
             inciText={state.inciText}
             result={state.result}
             onIngredientPress={handleIngredientPress}

@@ -60,5 +60,18 @@ export function skinFor(
   return { skin: draft.bodySkin === 'tres_seche' ? 'seche' : draft.bodySkin, sensitive: false }
 }
 
+/**
+ * Un produit pour le corps, et sa peau n'y est pas la même que sur son visage : « ta peau
+ * sèche » ne dirait pas laquelle, à qui a aussi « ta peau mixte ».
+ */
+export const isOtherSkin = (draft: Pick<OnboardingDraft, 'skinTest' | 'bodySkin'>, part: SkinPart): boolean =>
+  part === 'corps' &&
+  Boolean(draft.bodySkin && draft.skinTest) &&
+  draft.skinTest !== 'inconnu' &&
+  draft.bodySkin !== draft.skinTest
+
+/** « ta peau sèche », ou « la peau sèche de ton corps » (`isOtherSkin`). */
+export const skinNamed = (word: string, other: boolean): string => (other ? `la peau ${word} de ton corps` : `ta peau ${word}`)
+
 /** « ta peau » ou « tes cheveux », selon le produit. */
 export const yours = (part: SkinPart): string => (part === 'cheveux' ? 'tes cheveux' : 'ta peau')

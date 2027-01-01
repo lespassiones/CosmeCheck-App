@@ -10,8 +10,8 @@
  *   6. les outils (`ProductToolsSection`)
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState, type FC, type ReactNode } from 'react'
-import { Platform, StyleSheet, View } from 'react-native'
+import { useCallback, useEffect, useMemo, useRef, useState, type FC } from 'react'
+import { Platform, StyleSheet, View, type LayoutChangeEvent } from 'react-native'
 
 import { QuietButton } from '@/components/design/QuietButton'
 import { spacing } from '@/constants/spacing'
@@ -46,6 +46,7 @@ import { useProfile } from '@/hooks/useProfile'
 import { useIngredientFamilies } from '@/hooks/useIngredientFamilies'
 import { useReplacements } from '@/hooks/useReplacements'
 import type { PageScroll } from '@/hooks/useSeen'
+import { whyScore } from '@/lib/analysis/whyScore'
 import { GOOD_FOR_YOU } from '@/lib/offer/goodForYou'
 import { offerOpened } from '@/lib/offer/openOffer'
 import { asCatalogProduct, type BetterProduct } from '@/lib/onboarding/alternative'
@@ -59,12 +60,13 @@ interface Props {
   createdAt?: string | null
   /** Les alternatives s'ouvrent en haut : ce qui est au-dessus d'elles se resserre (`opensTight`). */
   tight?: boolean
-  /** Elle a touché « Voir mon score » : la vérification part, et le score garde toute sa place. */
-  forScore?: boolean
-  /** Ce qui attendait au-dessus du score, rangé sous la réponse. */
-  under?: ReactNode
+  /** Elle a touché « Voir mon score » : la vérification part. La fiche, elle, ne change pas. */
+  asked?: boolean
   /** La page qui défile, pour savoir ce qui a vraiment été vu. */
   page: PageScroll
+  /** Où est ce panneau dans la page, et où est l'anneau du score dedans. */
+  onLayout?: (e: LayoutChangeEvent) => void
+  onRingLayout?: (e: LayoutChangeEvent) => void
   /** La liste d'ingrédients telle que lue. */
   inciText?: string
   result: AnalyseResponse
@@ -91,9 +93,10 @@ export const AnalysisResultPanel: FC<Props> = ({
   analysisId,
   createdAt,
   tight = false,
-  forScore = false,
-  under = null,
+  asked = false,
   page,
+  onLayout,
+  onRingLayout,
   inciText,
   result,
   onIngredientPress,
@@ -217,19 +220,40 @@ export const AnalysisResultPanel: FC<Props> = ({
   const premium = useIsPremium()
   const rules = useOfferRules()
   const me = useProductForMe(scanned, result.items)
-  const { state: checkState, check } = usePersonalCheck({ analysisId, result, hair: me.hair, asked: forScore })
+  const { state: checkState, check } = usePersonalCheck({ analysisId, result, hair: me.hair, asked })
   const replacements = useReplacements({ me, check: checkState, analysisId, createdAt: createdAt ?? null })
 
   // Il ne lui va pas : par quoi le remplacer, tout de suite sous son score. Il est bon :
   // d'abord la bonne nouvelle, les autres en bas. Rien trouvé : une ligne, en bas.
   const { plan } = replacements
   const onTop = plan?.place === 'top' && replacements.kind !== 'nothing'
+  // L'anneau a déjà sa taille finale pendant qu'il tourne : il ne rétrécit pas quand le
+  // score arrive. Le calcul de l'appli suffit à savoir de quel côté il va tomber.
+  const waitsLow = checkState.status === 'loading' && me.score !== null && me.score < GOOD_FOR_YOU
 
   const checked = checkState.status === 'ready'
-  const checkedScore = checkState.status === 'ready' ? (checkState.compatibility?.score ?? null) : null
+  const compatibility = checkState.status === 'ready' ? checkState.compatibility : null
+  const checkedScore = compatibility?.score ?? null
   useEffect(() => {
     if (checked) handleBlocksReady(checkedScore)
   }, [checked, checkedScore, handleBlocksReady])
+
+  const why = useMemo(
+    () =>
+      compatibility?.breakdown
+        ? whyScore({
+            score: compatibility.score,
+            note: verdictScore ?? null,
+            relevance: compatibility.relevance,
+            breakdown: compatibility.breakdown,
+            hair: me.hair,
+            body: me.otherSkin,
+            items: result.items,
+            families,
+          })
+        : null,
+    [compatibility, verdictScore, me.hair, me.otherSkin, result.items, families],
+  )
 
   const { analyze, isAnalyzing } = useLaunchAlternative()
   // « Voir tout le rayon » fait partie de la chaîne fiche → rayon → fiche : plafonnée.
@@ -271,11 +295,13 @@ export const AnalysisResultPanel: FC<Props> = ({
   )
 
   return (
-    <View style={styles.root}>
+    <View style={styles.root} onLayout={onLayout}>
       {/* Une réponse gratuite ne part que d'un toucher : ce bouton, ou « Voir mon score ». */}
       <CompatibilityCard
         state={checkState}
-        compact={!forScore && (tight || plan?.place === 'top')}
+        why={why}
+        compact={tight || plan?.place === 'top' || waitsLow}
+        onRingLayout={onRingLayout}
         onCheck={check}
         me={me}
         premium={premium}
@@ -302,8 +328,6 @@ export const AnalysisResultPanel: FC<Props> = ({
       ) : showReview ? (
         <ReviewPromptCard onAccept={handleReviewAccept} onDismiss={handleReviewDismiss} />
       ) : null}
-
-      {under}
 
       <QuietButton
         label={detailsExpanded ? 'Masquer le détail' : "Voir l'analyse complète"}

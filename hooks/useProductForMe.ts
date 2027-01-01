@@ -11,7 +11,7 @@ import { avoidedNames, draftFromProfile, pointsToWatch, readFromItems, skinRead 
 import { compatFor } from '@/lib/onboarding/alternative'
 import { SKIN_TYPE_SHORT } from '@/lib/onboarding/content'
 import type { OnboardingDraft, ScannedProduct } from '@/lib/onboarding/draft'
-import { productPart } from '@/lib/onboarding/product'
+import { isOtherSkin, productPart, skinNamed } from '@/lib/onboarding/product'
 import { concernsBeside } from '@/lib/onboarding/promiseVerdict'
 
 export interface ProductForMe {
@@ -19,7 +19,9 @@ export interface ProductForMe {
   /** Accord santé donné, et au moins une réponse. Sinon, tout ce qui suit ne parle que du produit. */
   personal: boolean
   hair: boolean
-  /** « ta peau sèche ». `null` : peau normale, pas dite, ou produit pour les cheveux. */
+  /** Produit pour le corps, et sa peau n'y est pas celle de son visage : on dit laquelle. */
+  otherSkin: boolean
+  /** « ta peau sèche », « la peau sèche de ton corps ». `null` : peau normale, pas dite, ou produit pour les cheveux. */
   mine: string | null
   concerns: string | null
   /** « ta peau mixte et sensible » : ce que le calcul a lu d'elle, pour dire des remplaçants « notés pour ». */
@@ -38,7 +40,7 @@ const BODY_SKIN: Record<string, string> = { ...SKIN_TYPE_SHORT, tres_seche: 'tr�
 /** La peau que ce produit touche, si elle a quelque chose de particulier. */
 function mySkin(draft: OnboardingDraft, part: 'visage' | 'corps' | 'cheveux'): string | null {
   const type = part === 'cheveux' ? null : part === 'corps' ? (draft.bodySkin ?? draft.skinTest) : draft.skinTest
-  return type && type !== 'normale' && type !== 'inconnu' ? `ta peau ${BODY_SKIN[type]}` : null
+  return type && type !== 'normale' && type !== 'inconnu' ? skinNamed(BODY_SKIN[type], isOtherSkin(draft, part)) : null
 }
 
 export function useProductForMe(product: ScannedProduct, items: readonly AnalyseItem[]): ProductForMe {
@@ -54,6 +56,7 @@ export function useProductForMe(product: ScannedProduct, items: readonly Analyse
       draft,
       personal: knowsHer(profile?.preferences),
       hair: part === 'cheveux',
+      otherSkin: isOtherSkin(draft, part),
       mine,
       // Un souci de peau n'a rien à faire à côté d'un shampooing.
       concerns: part === 'cheveux' ? null : concernsBeside(mine, draft.concerns),

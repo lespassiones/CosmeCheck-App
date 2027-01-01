@@ -13,7 +13,7 @@ import { avoidFor, saysReactive } from '@/lib/analysis/refusedWords'
 import { RESTRICTION_OPTIONS, SKIN_TYPE_SHORT, type RestrictionKey } from '@/lib/onboarding/content'
 import { emptyDraft, type OnboardingDraft, type ScannedProduct } from '@/lib/onboarding/draft'
 import { saysAvoided, type OnboardingCompat } from '@/lib/onboarding/compat'
-import { productPart, skinFor } from '@/lib/onboarding/product'
+import { isOtherSkin, productPart, skinFor, skinNamed } from '@/lib/onboarding/product'
 import { toIngredientList, type IngredientRead } from '@/lib/onboarding/productLookup'
 import type { MatchedIngredient } from '@/lib/onboarding/verdict'
 import { readSkinProfile } from '@/lib/skin/profile'
@@ -54,14 +54,16 @@ export function draftFromProfile(preferences: unknown, product: ScannedProduct):
 }
 
 /**
- * « ta peau mixte et sensible » : la peau que le calcul a vraiment lue pour ce produit.
+ * « ta peau mixte et sensible », « la peau sèche de ton corps » : la peau que le calcul a
+ * vraiment lue pour ce produit.
  * `null` : pas dite, ou un produit pour les cheveux (le calcul n'en lit rien).
  */
 export function skinRead(draft: OnboardingDraft, product: Pick<ScannedProduct, 'name' | 'category'>): string | null {
-  const { skin, sensitive } = skinFor(draft, productPart(product))
+  const part = productPart(product)
+  const { skin, sensitive } = skinFor(draft, part)
   const type = !skin || skin === 'normale' || skin === 'inconnu' ? '' : SKIN_TYPE_SHORT[skin]
   const words = [type, sensitive && type !== 'sensible' ? 'sensible' : ''].filter(Boolean).join(' et ')
-  if (words) return `ta peau ${words}`
+  if (words) return skinNamed(words, isOtherSkin(draft, part))
   return skin === 'normale' ? 'ta peau' : null
 }
 

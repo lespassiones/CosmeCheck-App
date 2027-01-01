@@ -13,7 +13,7 @@
  *     le vert d'une note. Ailleurs, un bouton n'est vert qu'une fois la chose faite.
  *   - Ce qu'elle évite, en rouge, juste sous le titre : avant tout le reste.
  *   - Anneau 132px À GAUCHE (taille non négociable), textes À DROITE (verdict, sous-titre
- *     IA), puis « Ce qu'il faut retenir » → modal 3 blocs + détail du calcul.
+ *     IA), puis « Ce qu'il faut retenir » → le score, pourquoi (`WhyScoreCard`), les 3 blocs.
  *   - Calcul en cours : anneau ROTATIF (formes, pas de spinner texte) +
  *     barres skeleton pulsantes à droite.
  *   - Apparition : l'arc se REMPLIT de 0 au score (900 ms), le chiffre compte
@@ -48,6 +48,7 @@ import {
   StyleSheet,
   Text,
   View,
+  type LayoutChangeEvent,
 } from 'react-native'
 import { PaperGrain } from '@/components/design/PaperGrain'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
@@ -77,7 +78,8 @@ import { radius, spacing } from '@/constants/spacing'
 import { fontFamilies, typography } from '@/constants/typography'
 import { ROUTES } from '@/constants/routes'
 import type { CheckState } from '@/hooks/usePersonalCheck'
-import type { CompatBreakdown, CompatTone, Compatibility } from '@/lib/analysis/personalBlocks'
+import type { CompatTone } from '@/lib/analysis/personalBlocks'
+import type { WhyScore } from '@/lib/analysis/whyScore'
 import { phCapture } from '@/lib/analytics/posthog'
 import { openOffer } from '@/lib/offer/openOffer'
 import { nextFreeAnswer, type OfferRules } from '@/lib/offer/rules'
@@ -95,6 +97,7 @@ import {
   profileAsk,
 } from '@/lib/offer/words'
 import { PersonalBlocksList } from './PersonalInsightsCards'
+import { WhyScoreCard } from './WhyScoreCard'
 
 const TONE_COLOR: Record<CompatTone, { ring: string; text: string; bg: string }> = {
   vert: { ring: colors.rating.vert.DEFAULT, text: colors.rating.vert.text, bg: colors.rating.vert.bg },
@@ -128,6 +131,8 @@ interface Props {
   /** Les alternatives sont juste en dessous : tout tient en une rangée. */
   compact?: boolean
   state: CheckState
+  /** Les raisons du score. `null` : pas de score, ou sans son calcul. */
+  why: WhyScore | null
   onCheck: () => void
   me: ForMe
   premium: boolean
@@ -138,6 +143,8 @@ interface Props {
   watching: boolean
   onManageRestrictions?: () => void
   onShowRestrictedFamilies?: () => void
+  /** Où est la réponse dans la carte : l'anneau, ou ce qui le remplace. */
+  onRingLayout?: (e: LayoutChangeEvent) => void
 }
 
 const RING_SIZE = 132
@@ -377,6 +384,7 @@ const Closed: FC<Pick<Props, 'me' | 'premium' | 'rules'> & { warned: boolean; co
 export const CompatibilityCard: FC<Props> = ({
   compact = false,
   state,
+  why,
   onCheck,
   me,
   premium,
@@ -385,6 +393,7 @@ export const CompatibilityCard: FC<Props> = ({
   watching,
   onManageRestrictions,
   onShowRestrictedFamilies,
+  onRingLayout,
 }) => {
   const router = useRouter()
   const [modalOpen, setModalOpen] = useState(false)
@@ -426,7 +435,13 @@ export const CompatibilityCard: FC<Props> = ({
       )}
 
       {state.status === 'loading' ? (
-        <View style={styles.row} accessible accessibilityLabel="Perle calcule ton score" accessibilityLiveRegion="polite">
+        <View
+          style={styles.row}
+          onLayout={onRingLayout}
+          accessible
+          accessibilityLabel="Perle calcule ton score"
+          accessibilityLiveRegion="polite"
+        >
           <SpinnerRing size={compact ? RING_COMPACT : RING_SIZE} />
           <View style={styles.rightCol}>
             <PulseBar width={110} height={26} round />
@@ -461,7 +476,11 @@ export const CompatibilityCard: FC<Props> = ({
         </Waiting>
       ) : null}
 
-      {state.status === 'locked' ? <Closed me={me} premium={premium} rules={rules} warned={warned} compact={compact} /> : null}
+      {state.status === 'locked' ? (
+        <View onLayout={onRingLayout}>
+          <Closed me={me} premium={premium} rules={rules} warned={warned} compact={compact} />
+        </View>
+      ) : null}
 
       {state.status === 'error' ? (
         <View style={styles.waitCompact} accessibilityLiveRegion="polite">
@@ -474,6 +493,7 @@ export const CompatibilityCard: FC<Props> = ({
         <>
           <Pressable
             onPress={() => setModalOpen(true)}
+            onLayout={onRingLayout}
             pressScale={false}
             accessibilityRole="button"
             accessibilityLabel={`${checkTitle(me.hair)} ${state.compatibility.score} sur 100, ${state.compatibility.label}. Ce qu'il faut retenir`}
@@ -500,6 +520,7 @@ export const CompatibilityCard: FC<Props> = ({
           {state.compatibility ? (
             <Pressable
               onPress={() => setModalOpen(true)}
+              onLayout={onRingLayout}
               pressScale={false}
               accessibilityRole="button"
               accessibilityLabel={`${state.compatibility.score} sur 100, ${state.compatibility.label}`}
@@ -553,7 +574,7 @@ export const CompatibilityCard: FC<Props> = ({
 
       <ConsentSheet visible={consentOpen} hair={me.hair} product onClose={() => setConsentOpen(false)} />
 
-      {/* Modal « Ce qu'il faut retenir » : les 3 blocs IA, puis le détail du calcul */}
+      {/* « Ce qu'il faut retenir » : le score, tout de suite pourquoi, puis ce que Perle en dit. */}
       <Modal
         visible={modalOpen}
         animationType="slide"
@@ -578,6 +599,7 @@ export const CompatibilityCard: FC<Props> = ({
                 ) : null}
               </View>
             ) : null}
+            {why ? <WhyScoreCard why={why} /> : null}
             {state.status === 'ready' ? (
               <PersonalBlocksList
                 blocks={state.blocks}
@@ -586,76 +608,9 @@ export const CompatibilityCard: FC<Props> = ({
                 hideSkin={(state.compatibility?.score ?? 100) < 60}
               />
             ) : null}
-            {state.status === 'ready' && state.compatibility?.breakdown ? (
-              <BreakdownCard
-                relevance={state.compatibility.relevance}
-                breakdown={state.compatibility.breakdown}
-              />
-            ) : null}
           </ScrollView>
         </SafeAreaView>
       </Modal>
-    </WhiteCard>
-  )
-}
-
-/** Ce qui fait monter le score, ce qui le fait baisser, ou rien. */
-const BULLETS = {
-  up: { icon: 'arrow-up', color: colors.rating.vert.DEFAULT, said: 'Fait monter ton score : ' },
-  down: { icon: 'arrow-down', color: colors.rating.rouge.DEFAULT, said: 'Fait baisser ton score : ' },
-  flat: { icon: 'remove', color: colors.inkLight, said: '' },
-} as const
-
-/** Une ligne du détail : une flèche et quelques mots. SANS chiffres (choix user). */
-const BdBullet: FC<{ kind: keyof typeof BULLETS; label: string }> = ({ kind, label }) => (
-  <View style={styles.bdRow} accessible accessibilityLabel={`${BULLETS[kind].said}${label}`}>
-    <Ionicons name={BULLETS[kind].icon} size={18} color={BULLETS[kind].color} />
-    <Text style={styles.bdLabel}>{label}</Text>
-  </View>
-)
-
-/**
- * Détail du calcul en PUCES courtes et QUALITATIVES (demande user) : le
- * pourquoi du score sans étalage de chiffres. Le total n'est PAS répété ici :
- * il est affiché une seule fois, en tête de la modal.
- */
-const BreakdownCard: FC<{
-  relevance: Compatibility['relevance']
-  breakdown: CompatBreakdown
-}> = ({ relevance, breakdown }) => {
-  return (
-    <WhiteCard padding={spacing.lg}>
-      <Text style={styles.bdTitle} accessibilityRole="header">Le calcul de ton score</Text>
-
-      {/* 1. Le point de départ : la qualité de la formule (note du produit). */}
-      <BdBullet kind="flat" label="Point de départ : la qualité de la composition" />
-
-      {/* 2. Pourquoi rien ne bouge, quand rien ne bouge. La puce « aucun actif »
-          n'apparaît QUE si AUCUNE ligne ne suit (sinon elle contredirait la
-          restriction/le plafond affichés juste en dessous). */}
-      {relevance === 'product_only' ? (
-        <BdBullet
-          kind="flat"
-          label="Produit du quotidien : le score suit la qualité de la composition"
-        />
-      ) : breakdown.lines.length === 0 ? (
-        <BdBullet
-          kind="flat"
-          label="Aucun actif marquant pour ton profil : ni bonus ni malus"
-        />
-      ) : null}
-
-      {/* 3. Les bonus / malus réels (matchs profil, restrictions). La ligne
-          « Plafond : … » est MASQUÉE à l'affichage (demande user 16 juil 2026) :
-          le plafond reste appliqué au calcul (back-end), mais n'apparaît pas
-          dans le détail. */}
-      {breakdown.lines.filter((l) => !/^Plafond\b/i.test(l.label)).map((l, i) => (
-        <BdBullet
-          key={i}
-          kind={l.points >= 0 ? 'up' : 'down'}
-          label={l.label}
-        />
-      ))}
     </WhiteCard>
   )
 }
@@ -740,8 +695,4 @@ const styles = StyleSheet.create({
   modalScoreHead: { alignItems: 'center', gap: spacing.sm, paddingBottom: spacing.sm },
   modalScoreLabel: { ...typography.h4 },
   modalScoreSub: { fontFamily: fontFamilies.regular, fontSize: 15, lineHeight: 21, color: colors.ink, textAlign: 'center' },
-  // Breakdown (détail du calcul)
-  bdTitle: { ...typography.smallSemiBold, color: colors.ink, marginBottom: spacing.xs },
-  bdRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, paddingVertical: 5 },
-  bdLabel: { ...typography.small, flex: 1, minWidth: 0, color: colors.ink },
 })
