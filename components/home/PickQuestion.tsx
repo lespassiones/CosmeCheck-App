@@ -1,6 +1,6 @@
 /**
- * Une question du jour : l'énoncé, les réponses, puis l'explication. Trois réponses
- * courtes (Vrai, Faux, Ça dépend) tiennent sur une ligne ; sinon, une par ligne.
+ * Une question du jour : l'énoncé, les réponses l'une sous l'autre, sur toute la largeur
+ * (Brian, 01/01/2027, « Vrai », « Faux » et « Ça dépend » compris), puis l'explication.
  *
  * Partagée par le questionnaire (`DailyPicksCard`) et la page de la notification (`/quiz/[id]`).
  */
@@ -25,17 +25,13 @@ interface Props {
   action?: { label: string; onPress: () => void }
 }
 
-/** Au-delà, trois réponses ne tiennent plus côte à côte sur un petit téléphone. */
-const SHORT = 10
-
 export const PickQuestion: FC<Props> = ({ item, picked, onPick, action }) => {
   const answered = picked !== null
   const right = picked === item.correct_index
-  const inLine = item.options.length <= 3 && item.options.every((o) => answerLabel(o).length <= SHORT)
   return (
     <>
       <Text style={styles.question}>{item.question}</Text>
-      <View style={inLine ? styles.line : styles.list}>
+      <View style={styles.list}>
         {item.options.map((option, i) => {
           const good = answered && i === item.correct_index
           const wrong = answered && !good && i === picked
@@ -45,22 +41,13 @@ export const PickQuestion: FC<Props> = ({ item, picked, onPick, action }) => {
               disabled={answered}
               onPress={() => onPick(i)}
               haptic="selection"
-              style={[styles.option, inLine ? styles.short : styles.long, good && styles.good, wrong && styles.wrong]}
+              style={[styles.option, good && styles.good, wrong && styles.wrong]}
               accessibilityRole="button"
               accessibilityLabel={good ? `${answerLabel(option)}, bonne réponse` : answerLabel(option)}
               accessibilityState={{ selected: i === picked, disabled: answered }}
             >
               <Text
-                // Côte à côte, un mot ne se coupe pas : il rétrécit un peu.
-                numberOfLines={inLine ? 1 : undefined}
-                adjustsFontSizeToFit={inLine}
-                minimumFontScale={0.7}
-                style={[
-                  styles.optionText,
-                  answered && styles.out,
-                  good && styles.goodText,
-                  wrong && styles.wrongText,
-                ]}
+                style={[styles.optionText, answered && styles.out, good && styles.goodText, wrong && styles.wrongText]}
               >
                 {answerLabel(option)}
               </Text>
@@ -89,7 +76,6 @@ export const PickQuestion: FC<Props> = ({ item, picked, onPick, action }) => {
 
 const styles = StyleSheet.create({
   question: { fontFamily: fontFamilies.semiBold, fontSize: 17, lineHeight: 24, color: colors.ink },
-  line: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.base },
   list: { gap: spacing.sm, marginTop: spacing.base },
   option: {
     minHeight: 48,
@@ -97,9 +83,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.gray200,
     backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    paddingHorizontal: spacing.base,
+    paddingVertical: spacing.md,
   },
-  short: { flex: 1, alignItems: 'center', borderRadius: radius.full, paddingHorizontal: 4 },
-  long: { borderRadius: radius.lg, paddingHorizontal: spacing.base, paddingVertical: spacing.md },
   good: { backgroundColor: colors.rating.vert.bg, borderColor: colors.rating.vert.DEFAULT },
   wrong: { backgroundColor: colors.rating.rouge.bg, borderColor: colors.rating.rouge.DEFAULT },
   optionText: { fontFamily: fontFamilies.semiBold, fontSize: 15, lineHeight: 20, color: colors.ink },

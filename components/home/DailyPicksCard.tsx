@@ -76,7 +76,8 @@ export const DailyPicksCard: FC<{ onReveal?: () => void }> = ({ onReveal }) => {
 }
 
 const styles = StyleSheet.create({
-  waiting: { height: 220 },
+  // Une question sur deux lignes et ses trois réponses.
+  waiting: { height: 322 },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
   title: { ...typography.cardTitle, color: colors.ink, flexShrink: 1 },
   count: { ...typography.xsMedium, color: colors.inkMuted, fontVariant: ['tabular-nums'] },
