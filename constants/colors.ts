@@ -17,6 +17,7 @@ export const colors = {
   // Boutons, liens, onglet actif, choix sélectionné. Le vert, le jaune, l'orange et le
   // rouge ne servent qu'à NOTER (étoiles, anneau, score, alerte) ; l'or, à Premium.
   // Un score n'est jamais en rose : son chiffre est en encre, sa couleur est sa note.
+  // Une exception, demandée par Brian : « Vérifier pour ma peau » est vert (`successDeep`).
   rose: '#F43F5E',         // Fond des boutons, icônes
   roseDeep: '#E11D48',     // Texte rose (lisible sur blanc), bouton appuyé
   roseSoft: '#FFE4E6',     // Fond très clair d'un choix sélectionné
