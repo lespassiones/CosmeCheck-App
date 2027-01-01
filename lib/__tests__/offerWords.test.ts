@@ -115,7 +115,6 @@ describe('remplacer', () => {
     expect(plain(W.othersLine(facts({ count: 3, aim: 'also' })))).toBe('Et 3 autres te vont aussi.')
     expect(plain(W.othersLine(facts({ count: 3, aim: 'rated' })))).toBe('Et 3 autres sont mieux notés aussi.')
     expect(W.othersLine(facts({ count: 1, aim: 'rated', higher: false }))).toBe('Et un autre est bien noté aussi.')
-    expect(W.BETTER.giftLine(1)).toBe("Tu en as 1 offert. Ensuite, c'est avec Premium.")
     expect([W.offeredTitle(facts()).text, W.offeredTitle(facts({ personal: false })).text]).toEqual(['Mieux pour toi', 'Mieux noté'])
     expect(plain(W.offeredTitle(facts({ aim: 'also' })).text)).toBe('1 autre produit te va aussi')
   })

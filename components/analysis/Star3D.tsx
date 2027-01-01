@@ -26,7 +26,8 @@ export const Star3D = memo(function Star3D({
   palette,
   gradientId,
 }: {
-  size: number
+  /** `'100%'` : elle remplit la place qu'on lui donne (`NoteStars`). */
+  size: number | '100%'
   palette: StarPalette
   /** Id unique du dégradé dans l'écran (une rangée → `qstar-i`). */
   gradientId: string
