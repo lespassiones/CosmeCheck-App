@@ -123,6 +123,14 @@ export function offerTitle(source: PaywallSource, f: OfferFacts): OfferTitle {
       if (n < 1) return general(f)
       const same = `Même usage${f.personal && f.avoids ? ', sans ce que tu évites' : ''}.`
       const sub = `${same} Premium te montre ${n > 1 ? 'lesquels' : 'lequel'}, pour tous tes produits.`
+      if (f.kind === 'each') {
+        const strong = counted(n, f.others)
+        return {
+          text: `${strong} ${n > 1 ? 'peuvent être remplacés' : 'peut être remplacé'}`,
+          strong,
+          sub: `Premium te montre par quoi${f.personal && f.avoids ? ', sans ce que tu évites' : ''}.`,
+        }
+      }
       const suits = n > 1 ? 'te vont' : 'te va'
       const noted = `noté${s(n)}`
       const [strong, end] =
@@ -462,6 +470,40 @@ export const ROUTINE_SWAPS = {
     personal ? 'Rien à remplacer : tes produits te vont.' : 'Rien à remplacer : tes produits sont bien notés.',
   nothing: "Je n'ai pas trouvé mieux pour l'instant.",
   unread: "Je n'ai pas pu chercher. Réessaie dans un instant.",
+}
+
+/** L'écran « Tes remplacements » : à gauche le sien, à droite ce qu'on met à la place. */
+export const SWAPS = {
+  /** `null` : on cherche encore, pas de nombre. */
+  title: (n: number | null): string =>
+    n === null ? 'Tes remplacements' : n === 0 ? 'Tes produits à remplacer' : n === 1 ? 'Ton remplacement' : `Tes ${n}${NB}remplacements`,
+  mine: (n: number): string => (n > 1 ? 'Tes produits' : 'Ton produit'),
+  /** Ce que ce produit coche, pour elle. Deux faits au plus, tous les deux vérifiés dans sa liste. */
+  why: (f: {
+    avoided: readonly string[] | null
+    helps: string | null
+    skin: string | null
+    score: number
+    mine: number
+    personal: boolean
+  }): string => {
+    const without = f.avoided === null ? null : `sans ${f.avoided.join(' ni ') || 'ce que tu évites'}`
+    const parts = [without, f.helps && `bon pour ${f.helps}`].filter((p): p is string => Boolean(p))
+    if (parts.length > 0) return upper(parts.join(', '))
+    if (f.personal && f.skin) return `Vérifié pour ${f.skin}`
+    return `${scoreText(f.score, f.personal)} au lieu de ${scoreText(f.mine, f.personal)}`
+  },
+  searching: 'Je cherche…',
+  none: 'Rien de mieux dans ce rayon.',
+  noShelf: "Pas encore d'autre produit à te proposer.",
+  same: 'Même choix que pour un autre produit.',
+  unread: "Je n'ai pas pu chercher.",
+  empty: { text: 'Rien à remplacer pour le moment.', button: 'Scanner un produit' },
+  failed: 'Je ne peux pas lire tes produits. Vérifie ta connexion.',
+  /** `others` : elle en voit déjà un en entier. */
+  open: (n: number, others: boolean): string =>
+    others ? (n > 1 ? `Voir les ${n}${NB}autres` : "Voir l'autre") : ROUTINE_SWAPS.button(n),
+  closed: (score: string): string => `Remplaçant fermé, ${score}. Ouvrir Premium`,
 }
 
 /** Ce que sa routine fait pour ses objectifs : avec Premium. */

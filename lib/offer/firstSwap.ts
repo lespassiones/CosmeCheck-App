@@ -1,7 +1,6 @@
 /**
- * Ce que « Voir par quoi les remplacer » ouvre : la fiche du moins bon de ses produits qui a
- * VRAIMENT un remplaçant. Le moins bon de tous n'en a pas toujours (un produit sur cinq), et
- * le bouton n'ouvrait alors que « Je n'ai pas trouvé mieux ».
+ * « Voir par quoi les remplacer » ne se promet que si l'un de ses produits a VRAIMENT un
+ * remplaçant : le moins bon de tous n'en a pas toujours (un produit sur cinq).
  *
  * Pur : la recherche est passée en paramètre (`hooks/useFirstSwap.ts`).
  */

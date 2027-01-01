@@ -1,11 +1,11 @@
 /**
- * La fiche que « Voir par quoi les remplacer » doit ouvrir (`lib/offer/firstSwap.ts`),
- * cherchée au repos, une fois l'écran posé. La même recherche que sur la fiche
- * (`findBetter`, qui garde ses réponses) : elle s'ouvre avec ses remplaçants déjà prêts.
+ * « Voir par quoi les remplacer » a-t-il quelque chose à montrer (`lib/offer/firstSwap.ts`) ?
+ * Cherché au repos, une fois l'écran posé. La même recherche que « Tes remplacements » et la
+ * fiche (`findBetter`, qui garde ses réponses) : ce qui est trouvé ici s'y affiche aussitôt.
  * Aucune IA, aucune réponse de Perle dépensée.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useMemo, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 
 import { useProfile } from '@/hooks/useProfile'
 import type { CheckedProduct } from '@/lib/offer/bilan'
@@ -17,9 +17,6 @@ import { db } from '@/lib/supabase/client'
 const DAY_MS = 24 * 60 * 60 * 1000
 /** L'écran s'affiche d'abord. */
 const REST_MS = 1200
-/** Touché pendant la recherche : au-delà, le moins bon s'ouvre, comme avant. */
-const PATIENCE_MS = 5000
-const UNKNOWN: FirstSwap = { kind: 'unknown' }
 const FIELDS = 'id,name,product_label,brand,score,result_json,category_precise,ean,created_at'
 
 async function search(preferences: unknown, product: CheckedProduct): Promise<HasSwap> {
@@ -34,9 +31,8 @@ async function search(preferences: unknown, product: CheckedProduct): Promise<Ha
 export function useFirstSwap(
   checked: readonly CheckedProduct[],
   on: boolean,
-): { swap: FirstSwap | null; resolve: () => Promise<FirstSwap> } {
+): { swap: FirstSwap | null } {
   const { profile } = useProfile()
-  const queryClient = useQueryClient()
   const preferences = profile?.preferences
   const [rested, setRested] = useState(false)
   useEffect(() => {
@@ -56,13 +52,5 @@ export function useFirstSwap(
   )
   const { data } = useQuery({ ...options, enabled: on && rested && Boolean(profile) })
 
-  const resolve = useCallback(
-    () =>
-      Promise.race([
-        queryClient.fetchQuery(options).catch(() => UNKNOWN),
-        new Promise<FirstSwap>((done) => setTimeout(() => done(UNKNOWN), PATIENCE_MS)),
-      ]),
-    [queryClient, options],
-  )
-  return { swap: data ?? null, resolve }
+  return { swap: data ?? null }
 }

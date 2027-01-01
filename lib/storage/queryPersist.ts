@@ -78,6 +78,9 @@ export const NON_PERSISTED_ROOT_KEYS: ReadonlySet<string> = new Set<string>([
   'productByEan',
   // Remplaçants trouvés avec son profil, et ce qui lui est ouvert : à relire.
   'better',
+  // Les mêmes, pour « Tes remplacements » (`hooks/useSwapList`).
+  'swap-mine',
+  'swap-found',
   'replacement-access',
   'ingredientsAlpha',
   'ingredientsSearch',

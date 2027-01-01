@@ -42,6 +42,7 @@ import {
   type AlternativeProduct,
   type ExclusionSet,
 } from '@/lib/analysis/alternativesFilter'
+import { bandOf, type BandTone } from '@/lib/analysis/band'
 import { groupByFormulation } from '@/lib/analysis/alternativesFormulation'
 import { applyColorCap } from '@/lib/analysis/scoreCap'
 import { fetchFamilyIngredientNames } from '@/lib/catalog/familyIngredientNames'
@@ -131,6 +132,10 @@ export interface BetterProduct {
   /** Pour ouvrir sa fiche : sa note au catalogue, sur 20, et sa liste. */
   note?: number | null
   ingredientsText?: string | null
+  /** Sa bande : un trait par ingrédient. `null` : aucun n'est reconnu. */
+  band?: BandTone[] | null
+  /** Peut se montrer seul, en entier : même usage écrit dans son nom, et une marque qu'on trouve ici. */
+  sure?: boolean
 }
 
 /** Pour ouvrir sa fiche ou le garder en favori, comme n'importe quel produit du catalogue. */
@@ -419,6 +424,10 @@ export function keepBetter(input: {
       helps: concernsHelped(scoring.concerns, family, read.list),
       note: p.score,
       ingredientsText: p.ingredientsText,
+      band: bandOf(read.list.map((i) => ({ position: i.position, colorRating: i.rating }))),
+      sure:
+        (!scanned || saysSameUse(p.name ?? '', { name: scanned.name, category: scanned.category })) &&
+        (isFamousBrand(p.brand) || (isKnownBrand(p.brand) && readsInFrench(p))),
     })
   }
   const ranked = out

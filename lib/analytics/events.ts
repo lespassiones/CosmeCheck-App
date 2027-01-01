@@ -54,7 +54,7 @@ const SCREENS = [
   'home', 'history', 'profil', 'routine', 'scan',
   'advisor', 'advisor/recommendations', 'alternatives/[ean]', 'analyse/[id]', 'analyse/ingredients/[id]', 'compare',
   'ingredient', 'ingredient/[slug]', 'offre', 'premium', 'promesses/[id]', 'promesses/nouvelle', 'quiz/[id]',
-  'profile', 'profile/beauty', 'profile/credits', 'profile/objectives', 'profile/restrictions',
+  'remplacements', 'profile', 'profile/beauty', 'profile/credits', 'profile/objectives', 'profile/restrictions',
   'routine/exposition', 'routine/favoris', 'routine/item/[id]', 'routine/produits',
   'legal/about', 'legal/cgu', 'legal/mentions', 'legal/privacy',
   'welcome', 'sign-in', 'sign-up', 'forgot-password', 'reset-password', 'onboarding', 'not-found',
@@ -63,8 +63,8 @@ const SCREENS = [
 const NOTIFICATIONS = ['home', 'routine', 'history', 'scan', 'advisor', 'offer', 'product', 'ingredient', 'quiz', 'other'] as const
 const OUTCOMES = ['cancelled', 'pending', 'already_owned', 'network', 'store', 'not_allowed', 'no_product', 'identity', 'unknown'] as const
 const WHERE = ['onboarding', 'app'] as const
-/** Où sont les alternatives : haut de fiche (il ne lui va pas), bas de fiche (il est bon), ou parcours. */
-const PLACES = ['top', 'bottom', 'onboarding'] as const
+/** Où sont les alternatives : haut de fiche (il ne lui va pas), bas de fiche (il est bon), parcours, ou l'écran « Tes remplacements » (`swaps`). */
+const PLACES = ['top', 'bottom', 'onboarding', 'swaps'] as const
 /** Pourquoi elles sont là : sous 70, à 70 ou plus, ou rien de vérifié. Jamais le score. */
 const CASES = ['below', 'above', 'unchecked'] as const
 const PLANS = ['monthly', 'yearly'] as const

@@ -11,7 +11,7 @@
  * annoncé est exactement ce qui s'ouvre : la même liste sert aux deux.
  */
 import { useCallback, useMemo, useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 
 import { useAlternativeTitle } from '@/hooks/useAlternativeTitle'
 import { useAuth } from '@/hooks/useAuth'
@@ -20,6 +20,7 @@ import { useOfferRules } from '@/hooks/useOfferRules'
 import type { CheckState } from '@/hooks/usePersonalCheck'
 import type { ProductForMe } from '@/hooks/useProductForMe'
 import { useProfile } from '@/hooks/useProfile'
+import { useTakeReplacement } from '@/hooks/useTakeReplacement'
 import { askAccess } from '@/lib/offer/askAccess'
 import {
   accessCode,
@@ -28,7 +29,6 @@ import {
   localAccess,
   madeBefore,
   openedReplacements,
-  withGiven,
   type ReplacementAccess,
 } from '@/lib/offer/replacementAccess'
 import { alternativesPlan, type AlternativesPlan } from '@/lib/offer/sheetAlternatives'
@@ -72,10 +72,10 @@ export function useReplacements(p: {
 }): Replacements {
   const { me, check, createdAt } = p
   const { user } = useAuth()
-  const { profile, updateProfile } = useProfile()
+  const { profile } = useProfile()
   const rules = useOfferRules()
   const premium = useIsPremium()
-  const queryClient = useQueryClient()
+  const take = useTakeReplacement()
   const [claiming, setClaiming] = useState(false)
 
   const open = premium || madeBefore(profile?.preferences, createdAt)
@@ -131,16 +131,9 @@ export function useReplacements(p: {
   const first = list[0]?.ean
   const claim = useCallback(async () => {
     setClaiming(true)
-    const next = (await askAccess(code, true)) ?? (local === 'free' ? 'one' : local)
-    // La mémoire du profil d'abord : elle décide quand le serveur ne répond pas.
-    if (next === 'one' && first) void updateProfile(withGiven(profile?.preferences, code, first)).catch(() => {})
-    queryClient.setQueryData(['replacement-access', userId, code], next)
-    // Les autres fiches proposaient encore celui qui est offert.
-    void queryClient.invalidateQueries({
-      predicate: (q) => q.queryKey[0] === 'replacement-access' && q.queryKey[2] !== code,
-    })
+    await take({ code, local, given: first ?? null })
     setClaiming(false)
-  }, [code, first, local, userId, profile?.preferences, updateProfile, queryClient])
+  }, [code, first, local, take])
 
   const found = some && access !== null
   const unchecked = plan?.aim === 'rated'
