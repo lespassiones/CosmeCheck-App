@@ -63,6 +63,10 @@ const SCREENS = [
 const NOTIFICATIONS = ['home', 'routine', 'history', 'scan', 'advisor', 'offer', 'product', 'ingredient', 'quiz', 'other'] as const
 const OUTCOMES = ['cancelled', 'pending', 'already_owned', 'network', 'store', 'not_allowed', 'no_product', 'identity', 'unknown'] as const
 const WHERE = ['onboarding', 'app'] as const
+/** Où sont les alternatives : haut de fiche (il ne lui va pas), bas de fiche (il est bon), ou parcours. */
+const PLACES = ['top', 'bottom', 'onboarding'] as const
+/** Pourquoi elles sont là : sous 70, à 70 ou plus, ou rien de vérifié. Jamais le score. */
+const CASES = ['below', 'above', 'unchecked'] as const
 const PLANS = ['monthly', 'yearly'] as const
 const PAY = { plan: PLANS, guest: 'bool', trial: 'bool', source: PAYWALL_SOURCES } as const
 
@@ -90,13 +94,16 @@ export const EVENTS = {
   how_opened: { where: WHERE },
   /** Réponse à l'accord santé, au moment où elle touche le bouton. */
   consent_answered: { granted: 'bool', where: WHERE },
-  /** `count` : vrais remplaçants trouvés. `free` : celui qui est offert est montré en entier. */
-  alternative_shown: { count: 'count', free: 'bool', where: WHERE },
+  /**
+   * `count` : vrais remplaçants trouvés. `free` : celui qui est offert est montré en entier.
+   * `place` et `case` : la question est « le haut ou le bas de la fiche, lequel donne envie ? ».
+   */
+  alternative_shown: { count: 'count', free: 'bool', where: WHERE, place: PLACES, case: CASES },
 
   // Les verrous
-  /** Un verrou est à l'écran. Une fois par ouverture d'écran. */
-  lock_viewed: { source: LOCKS },
-  lock_tapped: { source: LOCKS },
+  /** Un verrou est à l'écran. Une fois par ouverture d'écran. `place` et `case` : les remplaçants d'une fiche. */
+  lock_viewed: { source: LOCKS, place: PLACES, case: CASES },
+  lock_tapped: { source: LOCKS, place: PLACES, case: CASES },
   /** Plus de réponse gratuite : son bilan s'affiche. */
   credits_exhausted_viewed: {},
   credits_exhausted_choice: { choice: ['premium', 'monday', 'close'] },
@@ -144,6 +151,9 @@ export const EVENTS = {
   onboarding_completed: { flow: ['perle'], consent: 'bool', scanned: 'bool' },
 } as const satisfies Record<string, Record<string, Rule>>
 
+/** N'ont de sens que pour les remplaçants d'une fiche : leur absence ailleurs n'est pas un oubli. */
+const MAY_MISS: readonly string[] = ['place', 'case']
+
 export type EventName = keyof typeof EVENTS
 type ValueOf<R> = R extends readonly (infer V)[] ? V : R extends 'bool' ? boolean | null : R extends 'count' ? number : string | null
 export type EventProps<E extends EventName> = { -readonly [K in keyof (typeof EVENTS)[E]]: ValueOf<(typeof EVENTS)[E][K]> }
@@ -183,7 +193,9 @@ export function cleanEvent(event: string, properties: Record<string, unknown> = 
     if (value === REFUSED) clean.problems.push(`valeur : ${key}`)
     clean.properties[key] = value
   }
-  for (const key of Object.keys(rules)) if (properties[key] === undefined) clean.problems.push(`manque : ${key}`)
+  for (const key of Object.keys(rules)) {
+    if (properties[key] === undefined && !MAY_MISS.includes(key)) clean.problems.push(`manque : ${key}`)
+  }
   return clean
 }
 

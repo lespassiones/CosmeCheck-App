@@ -1,36 +1,32 @@
-/** Les remplaçants encore fermés : vraies photos, vrais scores, vrai nombre. */
-import { firstLines, rowTiles, topScore, type RowProduct } from '@/lib/offer/betterRow'
+/** Les alternatives floutées : de vrais produits, leur vrai score, leur vrai nombre, et les mêmes après l'achat. */
+import { ROW_MAX, blurFor, rowTiles, topScore, type RowProduct } from '@/lib/offer/betterRow'
 
-const clean = 'https://incibeauty.com/photos/products/large/a.jpg'
-const hand = 'https://incibeauty.com/photos/a/b.jpg'
-const p = (ean: string, score: number, imageUrl: string | null = hand): RowProduct => ({ ean, score, imageUrl })
+const p = (ean: string, score: number): RowProduct => ({ ean, score, imageUrl: 'https://exemple.test/a.jpg' })
 
 describe('rowTiles', () => {
-  it('cinq ou moins : tous, du mieux noté au moins bien', () => {
+  it('quatre ou moins : tous, du mieux noté au moins bien', () => {
     const { shown, more } = rowTiles([p('1', 88), p('2', 96), p('3', 90)])
     expect(shown.map((x) => x.score)).toEqual([96, 90, 88])
     expect(more).toBe(0)
-    expect(rowTiles([1, 2, 3, 4, 5].map((n) => p(String(n), 80 + n))).shown).toHaveLength(5)
+    expect(rowTiles([1, 2, 3, 4].map((n) => p(String(n), 80 + n))).shown).toHaveLength(ROW_MAX)
   })
 
-  it('plus de cinq : quatre et le reste compté, jamais un de trop', () => {
+  it('plus de quatre : trois et le reste compté, jamais un de trop', () => {
     const { shown, more } = rowTiles(Array.from({ length: 10 }, (_, i) => p(String(i), 99 - i)))
-    expect(shown).toHaveLength(4)
-    expect(more).toBe(6)
+    expect(shown).toHaveLength(3)
+    expect(more).toBe(7)
   })
 
-  it('une photo nette passe devant, l’ordre des scores reste', () => {
-    const list = [p('a', 99), p('b', 98, null), p('c', 90, clean), p('d', 97), p('e', 85, clean), p('f', 80, clean)]
+  it('les premiers de la liste (marque connue d’abord), et toujours le plus haut score', () => {
+    const list = [p('a', 90), p('b', 92), p('c', 87), p('d', 86), p('e', 100)]
     const { shown, more } = rowTiles(list)
-    expect(shown.map((x) => x.ean)).toEqual(['a', 'c', 'e', 'f'])
+    expect(shown.map((x) => x.ean)).toEqual(['e', 'b', 'a'])
     expect(more).toBe(2)
+    expect(topScore(list)).toBe(100)
   })
 
-  it('le plus haut score est toujours dans la rangée, même sans photo nette : c’est lui qu’on annonce', () => {
-    const list = [p('a', 90, clean), p('b', 92, clean), p('c', 100, null), p('d', 87, clean), p('e', 86, clean), p('f', 85, clean)]
-    const { shown } = rowTiles(list)
-    expect(shown.map((x) => x.score)).toEqual([100, 92, 90, 87])
-    expect(topScore(list)).toBe(100)
+  it('le plus haut score y est déjà : rien ne bouge', () => {
+    expect(rowTiles([p('a', 90), p('b', 100), p('c', 87), p('d', 86), p('e', 100)]).shown.map((x) => x.ean)).toEqual(['b', 'a', 'c'])
   })
 
   it('aucun autre : rien', () => {
@@ -38,16 +34,19 @@ describe('rowTiles', () => {
   })
 })
 
-describe('les premières lignes d’une liste ouverte', () => {
-  const list = [{ score: 90 }, { score: 87 }, { score: 92 }, { score: 100 }, { score: 88 }]
-
-  it('« Jusqu’à 100 % » : celui à 100 % est sous le titre', () => {
-    expect(firstLines(list, 3).map((p) => p.score)).toEqual([90, 87, 100])
+describe('le flou', () => {
+  it('suit la largeur de la case : aussi fort sur un petit téléphone que sur un grand', () => {
+    expect(blurFor('android', 76, 2)).toBeLessThan(blurFor('android', 76, 3))
+    expect(blurFor('ios', 76, 2)).toBeLessThan(blurFor('ios', 76, 3))
   })
-
-  it('il y est déjà, ou la liste est courte : rien ne bouge', () => {
-    expect(firstLines(list.slice(0, 3), 3)).toEqual(list.slice(0, 3))
-    expect(firstLines(list.slice(0, 2), 3)).toEqual(list.slice(0, 2))
-    expect(firstLines([], 3)).toEqual([])
+  it('n’est jamais nul, et reste dans ce qu’Android sait faire (25 au plus)', () => {
+    for (const size of [1, 40, 76, 400]) {
+      for (const density of [1, 2, 3.5]) {
+        const r = blurFor('android', size, density)
+        expect(r).toBeGreaterThanOrEqual(1)
+        expect(r).toBeLessThanOrEqual(25)
+        expect(blurFor('ios', size, density)).toBeGreaterThanOrEqual(1)
+      }
+    }
   })
 })

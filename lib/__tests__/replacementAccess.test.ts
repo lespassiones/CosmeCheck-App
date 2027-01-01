@@ -1,6 +1,16 @@
 /** La porte des remplaçants : un seul offert, jamais tout ouvert par erreur. */
 import { ALL_REPLACEMENTS } from '@/lib/offer/rules'
-import { accessCode, localAccess, madeBefore, openedReplacements, readAccess, withOpened } from '@/lib/offer/replacementAccess'
+import {
+  accessCode,
+  givenFirst,
+  givenReplacement,
+  localAccess,
+  madeBefore,
+  openedReplacements,
+  readAccess,
+  withGiven,
+  withOpened,
+} from '@/lib/offer/replacementAccess'
 
 describe('réponse du serveur', () => {
   it.each([
@@ -38,6 +48,39 @@ describe('serveur muet', () => {
     expect(opened).toEqual(['0000030159839'])
     expect(ask(opened, { ean: '30159839' })).toBe('one')
     expect(withOpened(opened, '0000030159839')).toHaveLength(1)
+  })
+})
+
+describe('celui qui lui a été donné reste le sien', () => {
+  const MINE = '3141380054911'
+  const TAKEN = '4005800630590'
+
+  it('pris dans l appli : retenu pour ce produit, et celui-là seulement', () => {
+    const kept = withGiven({ autre: 1 }, MINE, TAKEN)
+    expect(kept).toEqual({ replacements: [MINE], replacement_given: { [MINE]: TAKEN } })
+    expect(givenReplacement(kept, MINE)).toBe(TAKEN)
+    expect(givenReplacement(kept, '3600542663199')).toBeNull()
+  })
+  it('un deuxième ne remplace pas le premier', () => {
+    const kept = withGiven(withGiven(null, MINE, TAKEN), '3600542663199', '3600550538137')
+    expect(kept.replacements).toEqual([MINE, '3600542663199'])
+    expect(kept.replacement_given).toEqual({ [MINE]: TAKEN, '3600542663199': '3600550538137' })
+  })
+  it('montré par le parcours : le même sur la fiche, code court compris', () => {
+    const prefs = { onboarding: { scannedEan: '30159839', better: { ean: TAKEN } } }
+    expect(givenReplacement(prefs, '0000030159839')).toBe(TAKEN)
+    expect(givenReplacement(prefs, MINE)).toBeNull()
+    expect(givenReplacement({ onboarding: { scannedEan: '30159839', better: null } }, '0000030159839')).toBeNull()
+  })
+  it('profil vide ou abîmé : rien', () => {
+    for (const p of [null, undefined, {}, { replacement_given: { [MINE]: 12 } }, { onboarding: null }]) expect(givenReplacement(p, MINE)).toBeNull()
+  })
+  it('il passe devant, sans perdre ni doubler personne', () => {
+    const list = [{ ean: 'a' }, { ean: 'b' }, { ean: 'c' }]
+    expect(givenFirst(list, 'c').map((x) => x.ean)).toEqual(['c', 'a', 'b'])
+    expect(givenFirst(list, 'a').map((x) => x.ean)).toEqual(['a', 'b', 'c'])
+    // Il ne lui va plus : la liste ne bouge pas.
+    for (const given of [null, 'z']) expect(givenFirst(list, given).map((x) => x.ean)).toEqual(['a', 'b', 'c'])
   })
 })
 

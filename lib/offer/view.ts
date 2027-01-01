@@ -83,6 +83,7 @@ export function offerView(input: OfferViewInput): OfferView {
     below: numbers?.below,
     hair: numbers?.hair,
     others: numbers?.others,
+    kind: numbers?.kind,
   })
 
   const counts = COUNTS_PRODUCTS.includes(source)

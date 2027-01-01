@@ -52,7 +52,7 @@ import { PenaltySummaryStrip } from './PenaltySummaryStrip'
 import { RestrictionsSheet } from './RestrictionsSheet'
 import { CompatibilityCard } from './CompatibilityCard'
 import { PlanCard } from '@/components/offer/PlanCard'
-import { ReplacementsCard } from '@/components/offer/ReplacementsCard'
+import { KeepCard, ReplacementsCard } from '@/components/offer/ReplacementsCard'
 import { ReviewPromptCard } from '@/components/review/ReviewPromptCard'
 import { loadReviewState, saveReviewState } from '@/lib/review/storage'
 import { markDone, markShown, reviewChannel, shouldAskReview } from '@/lib/review/prompt'
@@ -73,6 +73,7 @@ import { useProductForMe } from '@/hooks/useProductForMe'
 import { useProfile } from '@/hooks/useProfile'
 import { useIngredientFamilies } from '@/hooks/useIngredientFamilies'
 import { useReplacements } from '@/hooks/useReplacements'
+import type { PageScroll } from '@/hooks/useSeen'
 import { GOOD_FOR_YOU } from '@/lib/offer/goodForYou'
 import { offerOpened } from '@/lib/offer/openOffer'
 import { asCatalogProduct, type BetterProduct } from '@/lib/onboarding/alternative'
@@ -85,6 +86,10 @@ interface Props {
   analysisId?: string
   /** Date de l'analyse : faite avant la nouvelle règle, elle reste ouverte en entier. */
   createdAt?: string | null
+  /** Les alternatives s'ouvrent en haut : ce qui est au-dessus d'elles se resserre (`opensTight`). */
+  tight?: boolean
+  /** La page qui défile, pour savoir ce qui a vraiment été vu. */
+  page: PageScroll
   /** La liste d'ingrédients telle que lue. */
   inciText?: string
   result: AnalyseResponse
@@ -119,6 +124,8 @@ interface Props {
 export const AnalysisResultPanel: FC<Props> = ({
   analysisId,
   createdAt,
+  tight = false,
+  page,
   inciText,
   result,
   essentiel,
@@ -251,6 +258,11 @@ export const AnalysisResultPanel: FC<Props> = ({
   const { state: checkState, check } = usePersonalCheck({ analysisId, result, hair: me.hair })
   const replacements = useReplacements({ me, check: checkState, analysisId, createdAt: createdAt ?? null })
 
+  // Il ne lui va pas : par quoi le remplacer, tout de suite sous son score. Il est bon :
+  // d'abord la bonne nouvelle, les autres en bas. Rien trouvé : une ligne, en bas.
+  const { plan } = replacements
+  const onTop = plan?.place === 'top' && replacements.kind !== 'nothing'
+
   const checked = checkState.status === 'ready'
   const checkedScore = checkState.status === 'ready' ? (checkState.compatibility?.score ?? null) : null
   useEffect(() => {
@@ -352,35 +364,44 @@ export const AnalysisResultPanel: FC<Props> = ({
     />
   )
 
+  const alternatives = (
+    <ReplacementsCard
+      page={page}
+      replacements={replacements}
+      me={me}
+      warned={containsAvoided}
+      offered={rules.replacements}
+      // Un seul bouton rose : le sien ne l'est que sous un score vérifié.
+      quiet={!onTop || !checked}
+      onOpen={openReplacement}
+      onSeeAisle={seeAisle}
+    />
+  )
+
   return (
     <View style={styles.root}>
-      {/* Son score, puis par quoi le remplacer : la réponse, puis ce qu'elle en fait.
-          Une réponse gratuite ne part que quand elle touche le bouton. */}
+      {/* Une réponse gratuite ne part que quand elle touche le bouton. */}
       <CompatibilityCard
         state={checkState}
+        compact={tight || plan?.place === 'top'}
         onCheck={check}
         me={me}
         premium={premium}
         rules={rules}
         answersLeft={credits?.remaining ?? null}
-        avoided={restrictionNames(restrictionGroups)}
+        avoided={restrictionNames(restrictionGroups, restrictions.families)}
         watching={restrictions.families.length + restrictions.ingredients.length > 0}
         onManageRestrictions={onViewRestrictionsPress}
         onShowRestrictedFamilies={() => setRestrictionsSheetOpen(true)}
       />
 
-      <ReplacementsCard
-        replacements={replacements}
-        me={me}
-        warned={containsAvoided}
-        offered={rules.replacements}
-        onOpen={openReplacement}
-        onSeeAisle={seeAisle}
-      />
+      {plan?.aim === 'also' ? <KeepCard me={me} warned={containsAvoided} /> : null}
+
+      {onTop ? alternatives : null}
 
       {/* Le produit suivant, dès que celui-ci est vérifié pour elle. */}
       {checked ? (
-        <PlanCard where="sheet" quiet={replacements.kind === 'found' && replacements.access !== 'all'} />
+        <PlanCard where="sheet" quiet={onTop && replacements.kind === 'found' && replacements.access !== 'all'} />
       ) : null}
 
       {/* Cartes de sollicitation (exclusives, cf. handleBlocksReady) : re-demande
@@ -463,6 +484,8 @@ export const AnalysisResultPanel: FC<Props> = ({
           </Pressable>
         </View>
       ) : null}
+
+      {onTop ? null : alternatives}
 
       {toolsSection}
 

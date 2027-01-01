@@ -71,6 +71,27 @@ describe('la mesure reste comparable', () => {
     })
   })
 
+  it('les alternatives disent où elles étaient et pourquoi, jamais le score ni la peau', () => {
+    const spot = { place: 'top', case: 'below' }
+    expect(cleanEvent('alternative_shown', { count: 4, free: false, where: 'app', ...spot })).toEqual({
+      properties: { count: 4, free: false, where: 'app', ...spot },
+      problems: [],
+    })
+    for (const event of ['lock_viewed', 'lock_tapped']) {
+      expect(cleanEvent(event, { source: 'replacement', place: 'bottom', case: 'unchecked' })).toEqual({
+        properties: { source: 'replacement', place: 'bottom', case: 'unchecked' },
+        problems: [],
+      })
+      // Les autres verrous n'ont ni place ni cas : ce n'est pas un oubli.
+      expect(cleanEvent(event, { source: 'history' })!.problems).toEqual([])
+    }
+    expect(cleanEvent('lock_viewed', { source: 'replacement', place: 'peau mixte', case: '58' })!.properties).toEqual({
+      source: 'replacement',
+      place: '?',
+      case: '?',
+    })
+  })
+
   it('une source oubliée se voit', () => {
     expect(cleanEvent('paywall_viewed', { trial: true })!.problems).toEqual(['manque : source'])
     expect(PAYWALL_SOURCES).not.toContain('app')

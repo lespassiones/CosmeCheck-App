@@ -7,6 +7,7 @@
  * Le nombre de groupes est EXACTEMENT le compteur « Contient N de tes
  * restrictions » (familles uniques + ingrédients uniques, même formule que le web).
  */
+import { RESTRICTION_OPTIONS } from '@/lib/onboarding/content'
 import type { CheckableItem, RestrictionMatch } from './check'
 
 export interface RestrictionGroupIngredient {
@@ -26,9 +27,19 @@ export interface RestrictionGroup {
   ingredients: RestrictionGroupIngredient[]
 }
 
-/** « parfum, alcool et 2 autres » : leurs noms, jamais seulement leur nombre. */
-export function restrictionNames(groups: readonly RestrictionGroup[], max = 2): string {
-  const names = groups.map((g) => (g.kind === 'family' ? g.label.charAt(0).toLowerCase() + g.label.slice(1) : g.label))
+/**
+ * « parfum, alcool et 2 autres » : leurs noms, jamais seulement leur nombre. Quand elle
+ * évite toute une case du parcours (`avoided`), c'est le mot de la case : « parfum », pas
+ * « allergènes parfumants et parfum (synthèse) ». Le détail est dans la feuille.
+ */
+export function restrictionNames(groups: readonly RestrictionGroup[], avoided: readonly string[] = [], max = 2): string {
+  const boxes = RESTRICTION_OPTIONS.filter((o) => o.families.every((f) => avoided.includes(f)))
+  const nameOf = (g: RestrictionGroup): string => {
+    if (g.kind !== 'family') return g.label
+    const box = boxes.find((o) => o.families.some((f) => g.key === `f:${f}`))
+    return box?.short ?? g.label.charAt(0).toLowerCase() + g.label.slice(1)
+  }
+  const names = [...new Set(groups.map(nameOf))]
   if (names.length <= max) return names.join(' et ')
   const more = names.length - max
   return `${names.slice(0, max).join(', ')} et ${more} autre${more > 1 ? 's' : ''}`

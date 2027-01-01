@@ -1,6 +1,6 @@
 /** Le calcul du parcours, refait pour un compte : mêmes réponses, même produit, même score. */
 import type { AnalyseItem } from '@/lib/analysis/types'
-import { draftFromProfile, pointsToWatch, readFromItems } from '@/lib/offer/profileDraft'
+import { avoidedNames, draftFromProfile, pointsToWatch, readFromItems, skinRead } from '@/lib/offer/profileDraft'
 import { buildOnboardingPreferences } from '@/lib/onboarding/buildPreferences'
 import { compatFor, searchFloor } from '@/lib/onboarding/alternative'
 import { emptyDraft, type OnboardingDraft, type ScannedProduct } from '@/lib/onboarding/draft'
@@ -70,6 +70,34 @@ describe('ses réponses, relues dans son profil', () => {
 
   it('un profil vide ou abîmé ne casse rien', () => {
     for (const p of [null, undefined, 'x', [], {}]) expect(draftFromProfile(p, DOUCHE).scanned).toBe(DOUCHE)
+  })
+})
+
+describe('ce qu on dit d elle au-dessus des alternatives', () => {
+  const asked = (over: Partial<OnboardingDraft>): OnboardingDraft => ({ ...emptyDraft(new Date(ISO)), ...over })
+  const creme = { name: 'Crème de jour', category: 'soin-du-corps-et-visage/creme-hydratante/creme-visage' }
+
+  it('la peau que le calcul a lue, et seulement elle', () => {
+    expect(skinRead(asked({ skinTest: 'mixte' }), creme)).toBe('ta peau mixte')
+    expect(skinRead(asked({ skinTest: 'mixte', skinSensitive: true }), creme)).toBe('ta peau mixte et sensible')
+    expect(skinRead(asked({ skinTest: 'sensible', skinSensitive: true }), creme)).toBe('ta peau sensible')
+    expect(skinRead(asked({ skinTest: 'normale' }), creme)).toBe('ta peau')
+    expect(skinRead(asked({ skinTest: 'inconnu' }), creme)).toBeNull()
+    expect(skinRead(asked({}), creme)).toBeNull()
+  })
+  it('un shampooing ne se vérifie pas pour sa peau, un gel douche pour celle du corps', () => {
+    const d = asked({ skinTest: 'mixte', skinSensitive: true, bodySkin: 'tres_seche' })
+    expect(skinRead(d, { name: 'Shampooing doux', category: 'coiffure/shampooing/shampooing-classique' })).toBeNull()
+    expect(skinRead(d, DOUCHE)).toBe('ta peau sèche')
+  })
+  it('ce qu elle évite : deux noms au plus, sinon « ce que tu évites »', () => {
+    expect(avoidedNames(asked({}))).toBeNull()
+    expect(avoidedNames(asked({ restrictions: ['parfum'] }))).toEqual(['parfum'])
+    expect(avoidedNames(asked({ restrictions: ['parfum'], restrictionIngredients: [{ slug: 'linalool', name: 'LINALOOL' }] }))).toEqual(['parfum', 'linalool'])
+    expect(avoidedNames(asked({ restrictions: ['parfum', 'huiles', 'sulfates'] }))).toEqual([])
+    expect(avoidedNames(asked({ families: ['une-famille-a-part'] }))).toEqual([])
+    // Un code de colorant reste un code.
+    expect(avoidedNames(asked({ restrictionIngredients: [{ slug: 'ci-77891', name: 'CI 77891' }] }))).toEqual(['CI 77891'])
   })
 })
 

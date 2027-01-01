@@ -24,7 +24,18 @@ export interface OfferNumbers {
   hair?: boolean
   /** Elle vient d'en voir un en entier : « 10 autres produits ». */
   others?: boolean
+  /** Ce que ces remplaçants ont de plus que le sien (`ReplacementKind`). Absent : ils lui vont mieux. */
+  kind?: ReplacementKind
 }
+
+/**
+ * Ce que l'offre a le droit de dire des remplaçants :
+ *   - `also`  : le sien lui va déjà, eux aussi ;
+ *   - `rated` : mieux notés que le sien, rien n'est vérifié pour elle ;
+ *   - `noted` : bien notés, sans l'être plus que le sien.
+ */
+export const REPLACEMENT_KINDS = ['also', 'rated', 'noted'] as const
+export type ReplacementKind = (typeof REPLACEMENT_KINDS)[number]
 
 export function offerHref(source: PaywallSource, numbers: OfferNumbers = {}, extra: Record<string, string> = {}) {
   const params: Record<string, string> = { source, ...extra }
@@ -33,6 +44,7 @@ export function offerHref(source: PaywallSource, numbers: OfferNumbers = {}, ext
   if (numbers.best !== undefined) params.best = String(numbers.best)
   if (numbers.hair) params.hair = '1'
   if (numbers.others) params.others = '1'
+  if (numbers.kind) params.kind = numbers.kind
   return { pathname: ROUTES.OFFRE.INDEX, params }
 }
 
@@ -61,5 +73,6 @@ export function readOffer(params: Record<string, unknown>): { source: PaywallSou
     best: readNumber(params.best),
     hair: params.hair === '1' ? true : undefined,
     others: params.others === '1' ? true : undefined,
+    kind: REPLACEMENT_KINDS.find((k) => k === params.kind),
   }
 }

@@ -5,7 +5,8 @@
  * Deux cas :
  *   - son produit est sous 70 : un vrai produit du catalogue, mieux noté pour elle
  *     par le même calcul, montré en entier (c'est le remplaçant offert), puis les
- *     autres, leur vraie photo et leur vrai score, sans leur nom (`BetterRow`) ;
+ *     autres, floutés, avec leur vrai score et pourquoi ceux-là (`BetterRow`), comme
+ *     sur la fiche d'un produit ;
  *   - il est à 70 ou plus : « Celui-là te va. Garde-le. » On ne lui vend pas mieux
  *     que ce qui lui va déjà.
  *
@@ -26,8 +27,11 @@ import { BetterRow } from '@/components/offer/BetterRow'
 import { InciLine } from '@/components/shared/InciLine'
 import { phCapture } from '@/lib/analytics/posthog'
 import { haptic } from '@/lib/haptics'
+import { avoidedNames, skinRead } from '@/lib/offer/profileDraft'
+import { helpedConcern } from '@/lib/offer/sheetAlternatives'
+import { othersLine, whyThese, type AlternativesFacts } from '@/lib/offer/words'
 import { GOOD_FOR_YOU, reasonsFor, type BetterProduct } from '@/lib/onboarding/alternative'
-import type { ScannedProduct } from '@/lib/onboarding/draft'
+import type { OnboardingDraft, ScannedProduct } from '@/lib/onboarding/draft'
 import { fade, fadeUp, softScaleIn } from '@/components/onboarding/flow/motion'
 import { ProductPhoto } from '@/components/onboarding/flow/product'
 import {
@@ -109,23 +113,37 @@ const Why: FC<{ text: string; at: number }> = ({ text, at }) => {
   )
 }
 
+const SPOT = { place: 'onboarding', case: 'below' } as const
+
 const Found: FC<{
+  draft: OnboardingDraft
   mine: ScannedProduct
   mineScore: number
   better: readonly BetterProduct[]
   personal: boolean
   who: string
   next: () => void
-}> = ({ mine, mineScore, better, personal, who, next }) => {
+}> = ({ draft, mine, mineScore, better, personal, who, next }) => {
   const fit = useFit()
   const best = better[0]
   const closed = better.slice(1)
+  const skin = skinRead(draft, mine)
+  const others: AlternativesFacts = {
+    aim: 'better',
+    count: closed.length,
+    higher: true,
+    personal,
+    warned: false,
+    skin,
+    avoided: avoidedNames(draft),
+    helped: helpedConcern(closed, draft.concerns, skin),
+  }
   const why = reasonsFor(best)
   const moreAt = WHY_AT + why.length * WHY_STEP + 200
 
   useEffect(() => {
-    phCapture('alternative_shown', { count: better.length, free: true, where: 'onboarding' })
-    if (closed.length > 0) phCapture('lock_viewed', { source: 'replacement' })
+    phCapture('alternative_shown', { count: better.length, free: true, where: 'onboarding', ...SPOT })
+    if (closed.length > 0) phCapture('lock_viewed', { source: 'replacement', ...SPOT })
     const t = setTimeout(haptic.success, BEST_AT + COUNT_MS)
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -161,15 +179,16 @@ const Found: FC<{
         <>
           <Gap h={14} />
           <Animated.View entering={fade(moreAt, 420)}>
-            <More others={closed.length} personal={personal} />
+            <More facts={others} />
           </Animated.View>
           <Gap h={10} />
           <Animated.View entering={fadeUp(moreAt + 120, 10, 420)}>
             <BetterRow
               products={closed}
-              label={`${closed.length} de plus`}
+              label={othersLine(others)}
+              personal={personal}
               onPress={() => {
-                phCapture('lock_tapped', { source: 'replacement' })
+                phCapture('lock_tapped', { source: 'replacement', ...SPOT })
                 next()
               }}
             />
@@ -180,15 +199,17 @@ const Found: FC<{
   )
 }
 
-/** Le vrai nombre des autres, compté par le même calcul. */
-const More: FC<{ others: number; personal: boolean }> = ({ others, personal }) => {
-  const size = fitFont(16.5, useFit())
-  const s = others > 1
+/** Le vrai nombre des autres, compté par le même calcul, et pourquoi ceux-là. */
+const More: FC<{ facts: AlternativesFacts }> = ({ facts }) => {
+  const fit = useFit()
+  const size = fitFont(16.5, fit)
+  const small = fitFont(14.5, fit)
+  const why = whyThese(facts)
   return (
-    <Text style={[styles.more, { fontSize: size, lineHeight: Math.round(size * 1.35) }]}>
-      Et <Text style={styles.moreNum}>{s ? `${others} autres` : 'un autre'}</Text>{' '}
-      {personal ? (s ? 'te vont mieux aussi.' : 'te va mieux aussi.') : s ? 'sont mieux notés aussi.' : 'est mieux noté aussi.'}
-    </Text>
+    <>
+      <Text style={[styles.more, { fontSize: size, lineHeight: Math.round(size * 1.35) }]}>{othersLine(facts)}</Text>
+      {why ? <Text style={[styles.moreWhy, { fontSize: small, lineHeight: Math.round(small * 1.4) }]}>{why}</Text> : null}
+    </>
   )
 }
 
@@ -272,7 +293,7 @@ export const AlternativeStep: FC<StepProps> = ({ draft, next, firstName }) => {
   }
   // Rien de mieux trouvé : on ne dit pas « garde-le » d'un produit qui ne lui va pas.
   if (better.length === 0) return null
-  return <Found mine={p} mineScore={mine.score} better={better} personal={personal} who={who} next={next} />
+  return <Found draft={draft} mine={p} mineScore={mine.score} better={better} personal={personal} who={who} next={next} />
 }
 
 const styles = StyleSheet.create({
@@ -300,6 +321,7 @@ const styles = StyleSheet.create({
   why: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   whyText: { flex: 1, fontFamily: fontFamilies.medium, color: colors.ink },
   more: { fontFamily: fontFamilies.semiBold, color: colors.ink, textAlign: 'center' },
+  moreWhy: { fontFamily: fontFamilies.regular, color: colors.inkMuted, textAlign: 'center' },
   moreNum: { fontFamily: fontFamilies.bold, color: colors.rose },
   bottles: { flexDirection: 'row', justifyContent: 'center', gap: 7 },
   bottle: { width: 24, alignItems: 'center', gap: 2 },

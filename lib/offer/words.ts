@@ -15,7 +15,9 @@
  */
 import type { PaywallSource } from '@/lib/analytics/events'
 import type { Bilan } from '@/lib/offer/bilan'
+import type { ReplacementKind } from '@/lib/offer/openOffer'
 import { firstAnswers, frenchDay, type OfferRules } from '@/lib/offer/rules'
+import type { BetterAim } from '@/lib/onboarding/alternative'
 
 /** Espace insécable : « 88 % » et « 3 jours » ne se coupent pas en fin de ligne. */
 const NB = String.fromCharCode(0xa0)
@@ -47,6 +49,8 @@ export interface OfferFacts {
   hair?: boolean
   /** Elle vient d'en voir un en entier : ceux-là sont « les autres ». */
   others?: boolean
+  /** Ce que le bloc disait des remplaçants. Absent : ils lui vont mieux. */
+  kind?: ReplacementKind
 }
 
 export interface OfferTitle {
@@ -117,12 +121,17 @@ export function offerTitle(source: PaywallSource, f: OfferFacts): OfferTitle {
       if (n < 1) return general(f)
       const same = `Même usage${f.personal && f.avoids ? ', sans ce que tu évites' : ''}.`
       const sub = `${same} Premium te montre ${n > 1 ? 'lesquels' : 'lequel'}, pour tous tes produits.`
-      if (!f.personal) {
-        const strong = `${n > 1 ? 'mieux notés' : 'mieux noté'}`
-        return { text: `${counted(n, f.others)} ${strong} que celui-là`, strong, sub }
-      }
-      const strong = n > 1 ? 'te vont mieux' : 'te va mieux'
-      return { text: `${counted(n, f.others)} ${strong} que celui-là`, strong, sub }
+      const suits = n > 1 ? 'te vont' : 'te va'
+      const noted = `noté${s(n)}`
+      const [strong, end] =
+        f.kind === 'noted'
+          ? [`bien ${noted}`, 'dans ce rayon']
+          : f.kind === 'rated' || !f.personal
+            ? [`mieux ${noted}`, 'que celui-là']
+            : f.kind === 'also'
+              ? [`${suits} aussi`, '']
+              : [`${suits} mieux`, 'que celui-là']
+      return { text: `${counted(n, f.others || f.kind === 'also')} ${strong} ${end}`.trim(), strong, sub }
     }
     case 'credits': {
       const title = bilanTitle(f.bilan)
@@ -252,38 +261,123 @@ export const scoreText = (score: number, personal: boolean): string =>
   personal ? `${score}${NB}%` : `${Math.round(score / 5)}${NB}sur${NB}20`
 
 /**
- * « 4 produits te vont mieux. » puis « Même usage, sans ce que tu évites. Jusqu'à 100 %
- * pour toi. » `best` est le plus haut score de la liste : le premier proposé n'est pas
- * toujours celui-là (il est d'abord de la même marque connue, du même geste).
+ * Ce qu'on sait d'une liste d'alternatives. Tout ce qui s'affiche en sort : rien n'est dit
+ * qui n'ait été calculé, et pour CHAQUE produit de la liste.
  */
-export function betterTitle(f: { count: number; best: number; personal: boolean; avoids: boolean }): OfferTitle {
-  const many = f.count > 1
-  const strong = products(f.count)
-  const top = scoreText(f.best, f.personal)
-  return {
-    text: f.personal ? `${strong} te ${many ? 'vont' : 'va'} mieux` : `${strong} ${many ? 'sont' : 'est'} mieux noté${s(f.count)}`,
-    strong,
-    sub: `Même usage${f.personal && f.avoids ? ', sans ce que tu évites' : ''}. ${many ? `Jusqu'à ${top}${f.personal ? ' pour toi' : ''}` : `Son score : ${top}`}.`,
-  }
+export interface AlternativesFacts {
+  /** `better` : mieux que le sien ; `also` : le sien lui va déjà ; `rated` : rien n'est vérifié pour elle. */
+  aim: BetterAim
+  count: number
+  /** En `rated` : chacun est mieux noté que le sien. Sinon ils sont seulement bien notés. */
+  higher: boolean
+  /** Ses réponses ont servi au calcul (accord santé, et au moins une réponse). */
+  personal: boolean
+  /** Le sien contient ce qu'elle évite : les autres ne lui vont pas « aussi ». */
+  warned: boolean
+  /** « ta peau mixte et sensible ». */
+  skin: string | null
+  /** « parfum », « alcool ». Vide : trop à citer. `null` : elle n'évite rien. */
+  avoided: readonly string[] | null
+  /** Combien ont un ingrédient connu pour son souci, et lequel : « tes boutons ». */
+  helped: { count: number; concern: string } | null
 }
 
+/** Notés avec ses réponses : des « % », et « te vont ». Sinon, leur note sur 20. */
+export const scoredForHer = (f: Pick<AlternativesFacts, 'aim' | 'personal'>): boolean => f.personal && f.aim !== 'rated'
+
+/** « te vont mieux », « te va », « sont mieux notés », « est bien noté ». */
+function doWell(f: AlternativesFacts): string {
+  const many = f.count > 1
+  const better = f.aim === 'better' || (f.aim === 'rated' && f.higher)
+  return scoredForHer(f)
+    ? `te ${many ? 'vont' : 'va'}${better ? ' mieux' : ''}`
+    : `${many ? 'sont' : 'est'} ${better ? 'mieux' : 'bien'} noté${s(f.count)}`
+}
+
+/** Une ligne, deux lignes, sur un téléphone de 375 de large. */
+const ONE_LINE = 40
+export const TWO_LINES = 84
+
+const upper = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1)
+
+/**
+ * Pourquoi ceux-là, sous le titre d'un bloc flouté : sa peau, ce qu'elle évite, et combien
+ * ont un ingrédient connu pour son souci. C'est ce qui dit « la réponse est là », sans
+ * promettre qu'un produit réglera quoi que ce soit.
+ */
+export function whyThese(f: AlternativesFacts): string | null {
+  const names = f.avoided ?? []
+  const without = f.avoided === null ? null : `sans ${names.join(' ni ') || 'ce que tu évites'}`
+  const asked = names.length > 0 ? ", comme tu l'as demandé" : ''
+  // Rien n'a été vérifié pour elle. Ce qu'elle évite, lui, est bien écarté.
+  if (!scoredForHer(f)) return without && `${upper(without)}${(without + asked).length < ONE_LINE ? asked : ''}.`
+
+  const skin = f.skin && `Vérifié${s(f.count)} pour ${f.skin}`
+  const first = skin
+    ? `${skin}${without ? `, ${without}` : ''}.`
+    : `Même usage${without ? `, ${without}${asked}` : ' que le tien'}.`
+  // Tout ne tient pas en deux lignes : sa peau d'abord. Mais si le sien contient ce qu'elle
+  // évite, c'est ça qu'on dit des autres.
+  const parts = [skin, without && upper(without)].filter((p): p is string => Boolean(p)).map((p) => `${p}.`)
+  if (f.warned) parts.reverse()
+  const facts = [first, ...parts]
+  const helped = f.helped && helpedLine(f.count, f.helped)
+  return [...(helped ? facts.map((t) => `${t} ${helped}`) : []), ...facts].find((t) => t.length <= TWO_LINES) ?? first
+}
+
+/** « 3 ont un bon ingrédient pour tes boutons. » */
+function helpedLine(count: number, { count: n, concern }: { count: number; concern: string }): string {
+  const who = count === 1 ? 'Il a' : n === count ? 'Tous ont' : n > 1 ? `${n} ont` : "L'un d'eux a"
+  return `${who} un bon ingrédient pour ${concern}.`
+}
+
+/**
+ * « 4 produits te vont mieux », « 3 autres produits te vont aussi », « Mieux notés dans le
+ * même rayon ». Tant que rien n'est vérifié, jamais « te va » ni « pour toi ».
+ */
+export function alternativesTitle(f: AlternativesFacts): OfferTitle {
+  const sub = whyThese(f)
+  if (f.aim === 'rated') {
+    const strong = `${f.higher ? 'Mieux' : 'Bien'} noté${s(f.count)}`
+    return { text: `${strong} dans le même rayon`, strong, sub }
+  }
+  const strong = counted(f.count, f.aim === 'also')
+  return { text: `${strong} ${doWell(f)}${f.aim === 'also' && !f.warned ? ' aussi' : ''}`, strong, sub }
+}
+
+/** Au-dessus de celui qui est montré en entier. */
+export const offeredTitle = (f: AlternativesFacts): OfferTitle =>
+  f.aim === 'better'
+    ? { text: betterLabel(f.personal), strong: 'Mieux', sub: null }
+    : { ...alternativesTitle({ ...f, count: 1 }), sub: null }
+
+/** Sous lui, les autres encore fermés : « Et 3 autres te vont mieux aussi. » */
+export const othersLine = (f: AlternativesFacts): string =>
+  `Et ${f.count > 1 ? `${f.count}${NB}autres` : 'un autre'} ${doWell(f)} aussi.`
+
 export const BETTER = {
-  open: 'Voir par quoi le remplacer',
-  gift: 'Voir mon remplaçant offert',
+  /** Le sien est bon, ou on ne sait pas encore : rien à « remplacer ». */
+  open: (aim: BetterAim, n: number): string =>
+    aim === 'better' ? 'Voir par quoi le remplacer' : n > 1 ? 'Voir lesquels' : 'Voir lequel',
+  gift: "Voir celui qui m'est offert",
   /** Sous le bouton : la règle, avant qu'elle s'en serve. */
   giftLine: (n: number): string => `Tu en as ${n} offert${s(n)}. Ensuite, c'est avec Premium.`,
   sheet: 'Voir sa fiche',
   all: (n: number): string => `Voir ${n > 1 ? `les ${n} autres` : "l'autre"}`,
   aisle: 'Voir tout le rayon',
-  nothing: (personal: boolean): string =>
-    personal ? "Je n'ai pas trouvé mieux pour toi dans ce rayon." : "Je n'ai pas trouvé mieux noté dans ce rayon.",
+  searching: 'Je regarde le même rayon…',
+  /** Cherché, et rien : une phrase vraie, jamais un trou. */
+  nothing: (aim: BetterAim, personal: boolean): string =>
+    aim !== 'better'
+      ? "Rien d'autre à te proposer dans ce rayon."
+      : personal
+        ? "Je n'ai pas trouvé mieux pour toi dans ce rayon."
+        : "Je n'ai pas trouvé mieux noté dans ce rayon.",
+  /** On ne sait pas dans quel rayon ranger le sien. */
+  noShelf: "Je n'ai pas encore d'autre produit à te proposer.",
+  unread: "Je n'ai pas pu regarder le rayon.",
+  retry: 'Réessayer',
 }
-
-/** « Et 3 autres te vont mieux aussi. » */
-export const othersLine = (n: number, personal: boolean): string =>
-  n > 1
-    ? `Et ${n} autres ${personal ? 'te vont mieux' : 'sont mieux notés'} aussi.`
-    : `Et un autre ${personal ? 'te va mieux' : 'est mieux noté'} aussi.`
 
 /** Les remplaçants de toute sa routine, d'un seul bouton. */
 export const ROUTINE_SWAPS = {

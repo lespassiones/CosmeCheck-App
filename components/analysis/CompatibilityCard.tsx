@@ -24,6 +24,10 @@
  *
  * Ce qu'elle évite (déterministe) est TOUJOURS affiché, en entier, même quand tout le
  * reste est fermé : une alerte ne se vend pas.
+ *
+ * `compact` (01/01/2027, demande de Brian) : le produit ne lui va pas, ou il a 3 étoiles ou
+ * moins. La réponse tient en une rangée, pour que les alternatives, juste en dessous, se
+ * voient sans défiler. L'anneau de 132 reste la règle pour tout le reste.
  */
 
 /**
@@ -113,6 +117,8 @@ export interface ForMe {
 }
 
 interface Props {
+  /** Les alternatives sont juste en dessous : tout tient en une rangée. */
+  compact?: boolean
   state: CheckState
   onCheck: () => void
   me: ForMe
@@ -129,10 +135,14 @@ interface Props {
 }
 
 const RING_SIZE = 132
-// Tube épais : nécessaire pour que le relief 3D (dégradé + tranche) se lise.
-const RING_STROKE = 12
-/** Décalage vertical de la tranche d'extrusion (l'épaisseur 3D sous l'anneau). */
-const RING_DEPTH = 3
+const RING_COMPACT = 88
+/** L'anneau garde ses proportions : un tube épais (le relief 3D se lit), et sa tranche en dessous. */
+const ringOf = (size: number) => {
+  const stroke = Math.round(size / 11)
+  const depth = Math.round(size / 44)
+  const r = (size - stroke) / 2 - depth
+  return { stroke, depth, r, c: 2 * Math.PI * r }
+}
 const FILL_MS = 900
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle)
@@ -157,16 +167,15 @@ function useCountUp(target: number, duration = FILL_MS): number {
 
 // ── Anneau REMPLI animé (0 → score) + compteur central, 3D SIMPLE ────────────
 // Deux couches, rien d'autre (pas de dégradé, pas de reflet) : la face en
-// couleur PLEINE + la même forme décalée de RING_DEPTH px vers le bas en
-// teinte sombre = l'épaisseur. Même principe que les étoiles.
+// couleur PLEINE + la même forme décalée vers le bas en teinte sombre =
+// l'épaisseur. Même principe que les étoiles.
 // L'animation d'origine est conservée : les 2 arcs partagent la progression.
-const FillRing: FC<{ score: number; tone: CompatTone }> = ({ score, tone }) => {
+const FillRing: FC<{ score: number; tone: CompatTone; size?: number }> = ({ score, tone, size = RING_SIZE }) => {
   const ring = TONE_COLOR[tone].ring
   const dark = RING_DARK[tone]
-  const cx = RING_SIZE / 2
-  const cy = RING_SIZE / 2
-  const r = (RING_SIZE - RING_STROKE) / 2 - RING_DEPTH
-  const c = 2 * Math.PI * r
+  const cx = size / 2
+  const cy = size / 2
+  const { stroke, depth, r, c } = ringOf(size)
   const progress = useSharedValue(0)
   const shown = useCountUp(Math.round(score))
 
@@ -182,24 +191,24 @@ const FillRing: FC<{ score: number; tone: CompatTone }> = ({ score, tone }) => {
   }))
 
   return (
-    <View style={styles.ringBox}>
-      <Svg width={RING_SIZE} height={RING_SIZE} style={StyleSheet.absoluteFill}>
+    <View style={[styles.ringBox, { width: size, height: size }]}>
+      <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
         {/* Épaisseur du rail (même forme, décalée, plus sombre) */}
-        <Circle cx={cx} cy={cy + RING_DEPTH} r={r} stroke="#CBD0D8" strokeWidth={RING_STROKE} fill="none" />
+        <Circle cx={cx} cy={cy + depth} r={r} stroke="#CBD0D8" strokeWidth={stroke} fill="none" />
         {/* Rail */}
-        <Circle cx={cx} cy={cy} r={r} stroke={colors.gray200} strokeWidth={RING_STROKE} fill="none" />
+        <Circle cx={cx} cy={cy} r={r} stroke={colors.gray200} strokeWidth={stroke} fill="none" />
         {/* Épaisseur de l'arc */}
         <AnimatedCircle
           cx={cx}
-          cy={cy + RING_DEPTH}
+          cy={cy + depth}
           r={r}
           stroke={dark}
-          strokeWidth={RING_STROKE}
+          strokeWidth={stroke}
           fill="none"
           strokeDasharray={`${c} ${c}`}
           animatedProps={arcProps}
           strokeLinecap="round"
-          transform={`rotate(-90 ${cx} ${cy + RING_DEPTH})`}
+          transform={`rotate(-90 ${cx} ${cy + depth})`}
         />
         {/* Arc de progression (couleur pleine) */}
         <AnimatedCircle
@@ -207,7 +216,7 @@ const FillRing: FC<{ score: number; tone: CompatTone }> = ({ score, tone }) => {
           cy={cy}
           r={r}
           stroke={ring}
-          strokeWidth={RING_STROKE}
+          strokeWidth={stroke}
           fill="none"
           strokeDasharray={`${c} ${c}`}
           animatedProps={arcProps}
@@ -216,19 +225,18 @@ const FillRing: FC<{ score: number; tone: CompatTone }> = ({ score, tone }) => {
         />
       </Svg>
       <View style={styles.ringCenter}>
-        <Text style={styles.ringScore}>{shown}</Text>
-        <Text style={styles.ringPct}>%</Text>
+        <Text style={[styles.ringScore, { fontSize: Math.round(size * 0.32) }]}>{shown}</Text>
+        <Text style={[styles.ringPct, { fontSize: Math.round(size * 0.15) }]}>%</Text>
       </View>
     </View>
   )
 }
 
 // ── Anneau ROTATIF (calcul en cours) : un arc qui tourne en boucle ────────────
-const SpinnerRing: FC = () => {
-  // Même géométrie que FillRing (rayon réduit de RING_DEPTH) : pas de saut
-  // visuel au passage loading → ready.
-  const r = (RING_SIZE - RING_STROKE) / 2 - RING_DEPTH
-  const c = 2 * Math.PI * r
+const SpinnerRing: FC<{ size?: number }> = ({ size = RING_SIZE }) => {
+  // Même géométrie que FillRing : pas de saut visuel au passage loading → ready.
+  const { stroke, r, c } = ringOf(size)
+  const mid = size / 2
   const rot = useSharedValue(0)
 
   useEffect(() => {
@@ -238,29 +246,22 @@ const SpinnerRing: FC = () => {
   const style = useAnimatedStyle(() => ({ transform: [{ rotate: `${rot.value}deg` }] }))
 
   return (
-    <View style={styles.ringBox}>
-      <Svg width={RING_SIZE} height={RING_SIZE} style={StyleSheet.absoluteFill}>
-        <Circle
-          cx={RING_SIZE / 2}
-          cy={RING_SIZE / 2}
-          r={r}
-          stroke={colors.gray100}
-          strokeWidth={RING_STROKE}
-          fill="none"
-        />
+    <View style={[styles.ringBox, { width: size, height: size }]}>
+      <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
+        <Circle cx={mid} cy={mid} r={r} stroke={colors.gray100} strokeWidth={stroke} fill="none" />
       </Svg>
       <Animated.View style={[styles.spinnerLayer, style]}>
-        <Svg width={RING_SIZE} height={RING_SIZE}>
+        <Svg width={size} height={size}>
           <Circle
-            cx={RING_SIZE / 2}
-            cy={RING_SIZE / 2}
+            cx={mid}
+            cy={mid}
             r={r}
             stroke={colors.rose}
-            strokeWidth={RING_STROKE}
+            strokeWidth={stroke}
             fill="none"
             strokeDasharray={`${c * 0.22} ${c * 0.78}`}
             strokeLinecap="round"
-            transform={`rotate(-90 ${RING_SIZE / 2} ${RING_SIZE / 2})`}
+            transform={`rotate(-90 ${mid} ${mid})`}
           />
         </Svg>
       </Animated.View>
@@ -298,34 +299,53 @@ const EmptyRing: FC<{ mark: string; found?: boolean }> = ({ mark, found = false 
   </View>
 )
 
-const Waiting: FC<{ mark?: string; found?: boolean; strong?: string; text: string; children?: ReactNode }> = ({
-  mark = '?',
-  found,
-  strong,
-  text,
-  children,
-}) => (
-  <View>
-    <View style={styles.row}>
-      <EmptyRing mark={mark} found={found} />
-      <View style={styles.rightCol}>
-        {strong ? <Text style={styles.waitStrong}>{strong}</Text> : null}
-        <Text style={styles.waitText}>{text}</Text>
+const Waiting: FC<{
+  /** Sans l'anneau : le nombre qu'il portait s'écrit dans la phrase. */
+  compact: boolean
+  mark?: string
+  found?: boolean
+  strong?: string
+  text: string | null
+  children?: ReactNode
+}> = ({ compact, mark = '?', found, strong, text, children }) => {
+  const words =
+    strong || text ? (
+      <View style={compact ? styles.lines : styles.rightCol}>
+        {strong ? <Text style={styles.waitStrong}>{compact ? `${mark} ${strong}` : strong}</Text> : null}
+        {text ? <Text style={styles.waitText}>{text}</Text> : null}
       </View>
+    ) : null
+  return (
+    <View style={compact ? styles.waitCompact : styles.wait}>
+      {compact ? (
+        words
+      ) : (
+        <View style={styles.row}>
+          <EmptyRing mark={mark} found={found} />
+          {words}
+        </View>
+      )}
+      {children ? <View style={styles.waitAction}>{children}</View> : null}
     </View>
-    {children ? <View style={styles.waitAction}>{children}</View> : null}
-  </View>
-)
+  )
+}
 
 /** Plus de réponse gratuite. Le nombre est vrai ; s'il n'y a rien à signaler, on ne l'invente pas. */
-const Closed: FC<Pick<Props, 'me' | 'premium' | 'rules'> & { warned: boolean }> = ({ me, premium, rules, warned }) => {
+const Closed: FC<Pick<Props, 'me' | 'premium' | 'rules'> & { warned: boolean; compact: boolean }> = ({
+  me,
+  premium,
+  rules,
+  warned,
+  compact,
+}) => {
   useEffect(() => {
     if (!premium) phCapture('lock_viewed', { source: 'compat' })
   }, [premium])
-  if (premium) return <Waiting text={premiumUsedLine(rules)} />
+  if (premium) return <Waiting compact={compact} text={premiumUsedLine(rules)} />
   const found = me.points > 0
   return (
     <Waiting
+      compact={compact}
       mark={found ? String(me.points) : '?'}
       found={found}
       strong={found ? pointsLine(me.points, me.hair, warned) : undefined}
@@ -344,6 +364,7 @@ const Closed: FC<Pick<Props, 'me' | 'premium' | 'rules'> & { warned: boolean }> 
 }
 
 export const CompatibilityCard: FC<Props> = ({
+  compact = false,
   state,
   onCheck,
   me,
@@ -362,30 +383,39 @@ export const CompatibilityCard: FC<Props> = ({
   // ── Ce qu'elle évite (toujours affiché, avec les noms) ─────────────────────
   const warned = avoided.length > 0
 
-  return (
-    <WhiteCard padding={spacing.lg}>
-      <Text style={styles.cardTitle} accessibilityRole="header">{checkTitle(me.hair)}</Text>
+  /** La réponse est là, en une rangée : le titre y est déjà. */
+  const inOneRow = compact && state.status === 'ready' && state.compatibility !== null
+  const alert = warned ? (
+    <Pressable
+      onPress={onShowRestrictedFamilies}
+      disabled={!onShowRestrictedFamilies}
+      accessibilityRole="button"
+      accessibilityLabel={`${AVOIDS.found}${avoided}`}
+      style={[styles.alert, compact && (inOneRow ? styles.alertUnder : styles.alertCompact)]}
+    >
+      <Ionicons name="alert-circle" size={20} color={colors.rating.rouge.DEFAULT} />
+      <Text style={styles.alertText} numberOfLines={3}>
+        {AVOIDS.found}
+        <Text style={styles.alertStrong}>{avoided}</Text>
+      </Text>
+      <Ionicons name="chevron-forward" size={16} color={colors.rating.rouge.DEFAULT} />
+    </Pressable>
+  ) : null
 
-      {warned ? (
-        <Pressable
-          onPress={onShowRestrictedFamilies}
-          disabled={!onShowRestrictedFamilies}
-          accessibilityRole="button"
-          accessibilityLabel={`${AVOIDS.found}${avoided}`}
-          style={styles.alert}
-        >
-          <Ionicons name="alert-circle" size={20} color={colors.rating.rouge.DEFAULT} />
-          <Text style={styles.alertText} numberOfLines={3}>
-            {AVOIDS.found}
-            <Text style={styles.alertStrong}>{avoided}</Text>
+  return (
+    <WhiteCard padding={compact ? spacing.base : spacing.lg}>
+      {inOneRow ? null : (
+        <>
+          <Text style={[styles.cardTitle, compact && styles.cardTitleCompact]} accessibilityRole="header">
+            {checkTitle(me.hair)}
           </Text>
-          <Ionicons name="chevron-forward" size={16} color={colors.rating.rouge.DEFAULT} />
-        </Pressable>
-      ) : null}
+          {alert}
+        </>
+      )}
 
       {state.status === 'loading' ? (
         <View style={styles.row}>
-          <SpinnerRing />
+          <SpinnerRing size={compact ? RING_COMPACT : RING_SIZE} />
           <View style={styles.rightCol}>
             <PulseBar width={110} height={26} round />
             <PulseBar width={150} />
@@ -395,20 +425,20 @@ export const CompatibilityCard: FC<Props> = ({
       ) : null}
 
       {state.status === 'ask' ? (
-        <Waiting text={checkLine(me)}>
+        <Waiting compact={compact} text={compact ? null : checkLine(me)}>
           <PrimaryButton compact label={checkButton(me.hair)} onPress={onCheck} />
           {answersLeft !== null ? <Text style={styles.small}>{answersLeftLine(answersLeft, rules.period)}</Text> : null}
         </Waiting>
       ) : null}
 
       {state.status === 'consent' ? (
-        <Waiting text={CONSENT_ASK.text}>
+        <Waiting compact={compact} text={CONSENT_ASK.text}>
           <PrimaryButton compact label={CONSENT_ASK.button} onPress={() => setConsentOpen(true)} />
         </Waiting>
       ) : null}
 
       {state.status === 'profileIncomplete' ? (
-        <Waiting text={profileAsk(state.missingSection === 'hair')}>
+        <Waiting compact={compact} text={profileAsk(state.missingSection === 'hair')}>
           {/* Écran d'édition CIBLÉ (groupe profile), PAS l'onboarding : un compte déjà
               passé par le parcours en serait rejeté par l'AuthGuard. « Enregistrer » y
               fait router.back() : la carte voit le profil changer et se relance. */}
@@ -420,7 +450,7 @@ export const CompatibilityCard: FC<Props> = ({
         </Waiting>
       ) : null}
 
-      {state.status === 'locked' ? <Closed me={me} premium={premium} rules={rules} warned={warned} /> : null}
+      {state.status === 'locked' ? <Closed me={me} premium={premium} rules={rules} warned={warned} compact={compact} /> : null}
 
       {state.status === 'error' ? (
         <View style={styles.centerArea}>
@@ -431,7 +461,32 @@ export const CompatibilityCard: FC<Props> = ({
         </View>
       ) : null}
 
-      {state.status === 'ready' ? (
+      {inOneRow && state.status === 'ready' && state.compatibility ? (
+        <>
+          <Pressable
+            onPress={() => setModalOpen(true)}
+            pressScale={false}
+            accessibilityRole="button"
+            accessibilityLabel={`${checkTitle(me.hair)} ${state.compatibility.score} sur 100, ${state.compatibility.label}. Ce qu'il faut retenir`}
+            style={styles.row}
+          >
+            <FillRing score={state.compatibility.score} tone={state.compatibility.tone} size={RING_COMPACT} />
+            <Animated.View entering={FadeInRight.duration(380).delay(120)} style={styles.verdict}>
+              <Text style={styles.rowTitle}>{checkTitle(me.hair)}</Text>
+              <Text style={[styles.verdictText, { color: TONE_COLOR[state.compatibility.tone].text }]}>
+                {state.compatibility.label}
+              </Text>
+              <View style={styles.more}>
+                <Text style={styles.moreText}>Ce qu'il faut retenir</Text>
+                <Ionicons name="chevron-forward" size={15} color={colors.roseDeep} />
+              </View>
+            </Animated.View>
+          </Pressable>
+          {alert}
+        </>
+      ) : null}
+
+      {state.status === 'ready' && !inOneRow ? (
         <>
           {state.compatibility ? (
             <Pressable
@@ -468,12 +523,12 @@ export const CompatibilityCard: FC<Props> = ({
 
       {warned ? null : (
         <>
-          <View style={styles.divider} />
+          {compact ? null : <View style={styles.divider} />}
           <Pressable
             onPress={onManageRestrictions}
             disabled={!onManageRestrictions}
             accessibilityRole="button"
-            style={styles.restrictionRow}
+            style={[styles.restrictionRow, compact && styles.restrictionRowCompact]}
           >
             <Ionicons
               name={watching ? 'checkmark-circle' : 'add-circle-outline'}
@@ -518,6 +573,9 @@ export const CompatibilityCard: FC<Props> = ({
                 >
                   {state.compatibility.label}
                 </Text>
+                {state.compatibility.subtitle ? (
+                  <Text style={styles.modalScoreSub}>{state.compatibility.subtitle}</Text>
+                ) : null}
               </View>
             ) : null}
             {state.status === 'ready' && state.compatibility?.breakdown ? (
@@ -600,6 +658,7 @@ const BreakdownCard: FC<{
 
 const styles = StyleSheet.create({
   cardTitle: { ...typography.cardTitle, color: colors.ink, marginBottom: spacing.md },
+  cardTitleCompact: { marginBottom: spacing.sm },
   alert: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -610,6 +669,8 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     backgroundColor: colors.rating.rouge.bg,
   },
+  alertCompact: { marginBottom: spacing.md },
+  alertUnder: { marginTop: spacing.md, marginBottom: 0 },
   alertText: { flex: 1, fontFamily: fontFamilies.regular, fontSize: 14.5, lineHeight: 20, color: colors.rating.rouge.ink },
   alertStrong: { fontFamily: fontFamilies.bold },
   // Rangée principale : anneau gauche + colonne texte droite
@@ -627,19 +688,21 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   ringBox: {
-    width: RING_SIZE,
-    height: RING_SIZE,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
   },
   spinnerLayer: { ...StyleSheet.absoluteFillObject },
   ringCenter: { flexDirection: 'row', alignItems: 'baseline' },
-  ringScore: { fontFamily: fontFamilies.bold, fontSize: 42, letterSpacing: -1, color: colors.gray900 },
-  ringPct: { fontFamily: fontFamilies.bold, fontSize: 20, color: colors.gray900, marginLeft: 1 },
+  ringScore: { fontFamily: fontFamilies.bold, letterSpacing: -1, color: colors.gray900 },
+  ringPct: { fontFamily: fontFamilies.bold, color: colors.gray900, marginLeft: 1 },
   verdict: { flex: 1, minWidth: 0, gap: 4 },
   verdictText: { fontFamily: fontFamilies.bold, fontSize: 18, lineHeight: 24, letterSpacing: -0.2 },
   retain: { marginTop: spacing.base },
+  // La réponse en une rangée.
+  rowTitle: { fontFamily: fontFamilies.medium, fontSize: 14.5, lineHeight: 19, color: colors.inkMuted },
+  more: { flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: 2 },
+  moreText: { fontFamily: fontFamilies.semiBold, fontSize: 15, lineHeight: 20, color: colors.roseDeep },
   centerArea: { alignItems: 'center', justifyContent: 'center', paddingVertical: spacing.xs },
   divider: {
     height: 1,
@@ -647,13 +710,14 @@ const styles = StyleSheet.create({
     marginVertical: spacing.md,
   },
   restrictionRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  restrictionRowCompact: { marginTop: spacing.md },
   restrictionText: { flex: 1, fontFamily: fontFamilies.medium, fontSize: 14.5, lineHeight: 20, color: colors.ink },
   // Avant la réponse : même place et même taille que l'anneau du score.
   emptyRing: {
     width: RING_SIZE - 28,
     height: RING_SIZE - 28,
     borderRadius: RING_SIZE,
-    borderWidth: RING_STROKE,
+    borderWidth: 12,
     borderColor: colors.gray200,
     alignItems: 'center',
     justifyContent: 'center',
@@ -664,7 +728,10 @@ const styles = StyleSheet.create({
   emptyMarkFound: { color: colors.ink },
   waitStrong: { fontFamily: fontFamilies.bold, fontSize: 17, lineHeight: 23, color: colors.ink },
   waitText: { fontFamily: fontFamilies.regular, fontSize: 15, lineHeight: 21, color: colors.ink },
-  waitAction: { marginTop: spacing.base, gap: spacing.sm },
+  wait: { gap: spacing.base },
+  waitCompact: { gap: spacing.md },
+  waitAction: { gap: spacing.sm },
+  lines: { gap: 2 },
   small: { fontFamily: fontFamilies.regular, fontSize: 13.5, lineHeight: 19, color: colors.inkMuted, textAlign: 'center' },
   errorText: { fontFamily: fontFamilies.regular, fontSize: 13, color: colors.inkMuted },
   retry: { fontFamily: fontFamilies.semiBold, fontSize: 15, color: colors.roseDeep, marginTop: 6 },
@@ -692,6 +759,7 @@ const styles = StyleSheet.create({
   modalContent: { padding: spacing.base, gap: spacing.md },
   modalScoreHead: { alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.sm },
   modalScoreLabel: { fontFamily: fontFamilies.bold, fontSize: 18 },
+  modalScoreSub: { fontFamily: fontFamilies.regular, fontSize: 15, lineHeight: 21, color: colors.ink, textAlign: 'center' },
   // Breakdown (détail du calcul)
   bdTitle: {
     fontFamily: fontFamilies.bold,

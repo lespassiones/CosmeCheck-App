@@ -67,3 +67,19 @@ it('restrictionNames : leurs noms, jamais seulement leur nombre', () => {
   expect(restrictionNames(groups.slice(0, 2))).toBe('allergènes parfumants et parfums de synthèse')
   expect(restrictionNames(groups)).toBe('allergènes parfumants, parfums de synthèse et 1 autre')
 })
+
+describe('restrictionNames : le mot de la case cochée au parcours', () => {
+  const families: IngredientFamily[] = [
+    { slug: 'allergene-parfumant', tagSlug: 'allergene', name: 'Allergènes parfumants' },
+    { slug: 'parfum-synthese', tagSlug: 'parfum', name: 'Parfum (synthèse)' },
+    { slug: 'silicones', tagSlug: 'silicone', name: 'Silicones' },
+  ]
+  const named = (avoided: string[]) =>
+    restrictionNames(groupRestrictionMatches(checkRestrictions(ITEMS, { families: avoided, ingredients: [] }, families), ITEMS), avoided)
+  it('elle évite toute la case : « parfum », une seule fois', () => {
+    expect(named(['allergene-parfumant', 'parfum-synthese'])).toBe('parfum')
+  })
+  it('elle n en évite qu une famille : son vrai nom', () => {
+    expect(named(['allergene-parfumant'])).toBe('allergènes parfumants')
+  })
+})

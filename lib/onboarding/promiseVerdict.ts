@@ -79,17 +79,30 @@ const CONCERN_LOOKS_FOR: Partial<Record<SkinConcern, Exclude<PromiseKey, 'autre'
   secheresse: 'hydrate',
 }
 
+/** L'ingrédient connu pour ce souci, quand il est vraiment dans la liste. */
+function knownFor(concern: SkinConcern, family: Family, list: readonly Ing[]): string | null {
+  const key = CONCERN_LOOKS_FOR[concern]
+  if (!key || family === 'autre' || family === 'cheveux') return null
+  return citedIngredient(answerPromise(key, family, list))
+}
+
+/** « tes boutons ». */
+export const concernWords = (concern: SkinConcern): string | null =>
+  CONCERN_OPTIONS.find((o) => o.key === concern)?.mine ?? null
+
+/** Ceux de ses soucis pour lesquels la liste a un ingrédient connu. */
+export const concernsHelped = (concerns: readonly SkinConcern[], family: Family, list: readonly Ing[]): SkinConcern[] =>
+  concerns.filter((c) => knownFor(c, family, list) !== null)
+
 /**
  * Le produit relu en pensant à SES soucis : « Pour tes boutons : niacinamide, un
  * des ingrédients principaux ». Le premier souci qui trouve un ingrédient connu,
  * sinon rien : on ne dit jamais qu'il manque quelque chose.
  */
 export function concernLine(concerns: readonly SkinConcern[], family: Family, list: readonly Ing[]): string | null {
-  if (family === 'autre' || family === 'cheveux') return null
   for (const c of concerns) {
-    const key = CONCERN_LOOKS_FOR[c]
-    const cited = key ? citedIngredient(answerPromise(key, family, list)) : null
-    if (cited) return `Pour ${CONCERN_OPTIONS.find((o) => o.key === c)?.mine ?? 'ta peau'} : ${cited}`
+    const cited = knownFor(c, family, list)
+    if (cited) return `Pour ${concernWords(c) ?? 'ta peau'} : ${cited}`
   }
   return null
 }

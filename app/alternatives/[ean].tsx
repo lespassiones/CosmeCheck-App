@@ -124,7 +124,7 @@ const Closed: FC = () => {
     <View style={styles.closed}>
       <Text style={styles.closedText}>{AISLE_CLOSED}</Text>
       <PrimaryButton
-        label={BETTER.open}
+        label={BETTER.open('better', 2)}
         onPress={() => {
           phCapture('lock_tapped', { source: 'replacement' })
           openOffer('replacement')

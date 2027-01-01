@@ -57,6 +57,9 @@ import type { AnalysisRow } from '@/lib/supabase/types'
 import { useProfile } from '@/hooks/useProfile'
 import { useRoutine } from '@/hooks/useRoutine'
 import { useAppConfig } from '@/hooks/useAppConfig'
+import { createPageScroll } from '@/hooks/useSeen'
+import { readSavedCheck } from '@/lib/analysis/personalBlocks'
+import { opensTight } from '@/lib/offer/sheetAlternatives'
 
 /** Base du lien de partage web (page publique /a/[id] sur le twin web). */
 const SHARE_BASE_URL = 'https://cosme-check.com'
@@ -101,6 +104,8 @@ const AnalyseDetailScreen: FC = () => {
   const [catalogEan, setCatalogEan] = useState<string | null>(null)
   const [catalogCategorySlug, setCatalogCategorySlug] = useState<string | null>(null)
   const scrollRef = useRef<ScrollView>(null)
+  /** La page dit quand elle défile : un bloc ne compte comme vu que s'il est à l'écran. */
+  const [pageScroll] = useState(createPageScroll)
   const reduceMotion = useReducedMotion()
   const { restrictions } = useProfile()
   const { addToRoutine, isInRoutine } = useRoutine()
@@ -326,6 +331,14 @@ const AnalyseDetailScreen: FC = () => {
     return { effectiveVerdictScore, penalizingCount }
   }, [state, catalogScore, catalogCounts])
 
+  // Les alternatives s'ouvrent en haut : ce qui est au-dessus se resserre dès l'ouverture.
+  const tight = useMemo(
+    () =>
+      state.status === 'ready' &&
+      opensTight(readSavedCheck(state.result)?.compatibility?.score ?? null, effectiveVerdictScore),
+    [state, effectiveVerdictScore],
+  )
+
   const alreadyInRoutine = id ? isInRoutine(id) : false
 
   // Tap sur « Ajouter à ma routine » : ajout direct (liste unifiée, aucun choix
@@ -442,8 +455,11 @@ const AnalyseDetailScreen: FC = () => {
           style={styles.scroll}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
+          onScroll={pageScroll.moved}
+          scrollEventThrottle={250}
         >
           <ProductTopCard
+            tight={tight}
             title={state.title}
             brand={state.brand}
             // La catégorie la plus précise qu'on connaisse, sinon le type de produit.
@@ -464,6 +480,8 @@ const AnalyseDetailScreen: FC = () => {
           <AnalysisResultPanel
             analysisId={id}
             createdAt={state.createdAt}
+            tight={tight}
+            page={pageScroll}
             inciText={state.inciText}
             result={state.result}
             essentiel={state.essentiel}

@@ -7,7 +7,7 @@ import { useMemo } from 'react'
 import { useProfile } from '@/hooks/useProfile'
 import type { AnalyseItem } from '@/lib/analysis/types'
 import { knowsHer } from '@/lib/offer/person'
-import { draftFromProfile, pointsToWatch, readFromItems } from '@/lib/offer/profileDraft'
+import { avoidedNames, draftFromProfile, pointsToWatch, readFromItems, skinRead } from '@/lib/offer/profileDraft'
 import { compatFor } from '@/lib/onboarding/alternative'
 import { SKIN_TYPE_SHORT } from '@/lib/onboarding/content'
 import type { OnboardingDraft, ScannedProduct } from '@/lib/onboarding/draft'
@@ -22,7 +22,11 @@ export interface ProductForMe {
   /** « ta peau sèche ». `null` : peau normale, pas dite, ou produit pour les cheveux. */
   mine: string | null
   concerns: string | null
+  /** « ta peau mixte et sensible » : ce que le calcul a lu d'elle, pour dire des remplaçants « notés pour ». */
+  skin: string | null
   avoids: boolean
+  /** Ce qu'elle évite, à citer (`avoidedNames`). */
+  avoided: string[] | null
   /** Score calculé ici, 0 à 100. `null` : produit sans note. */
   score: number | null
   /** Points à regarder, comptés, sans ce qu'elle évite (déjà écrit en rouge). */
@@ -45,6 +49,7 @@ export function useProductForMe(product: ScannedProduct, items: readonly Analyse
     const compat = compatFor(draft, product, read)
     const part = productPart(product)
     const mine = mySkin(draft, part)
+    const avoided = avoidedNames(draft)
     return {
       draft,
       personal: knowsHer(profile?.preferences),
@@ -52,7 +57,9 @@ export function useProductForMe(product: ScannedProduct, items: readonly Analyse
       mine,
       // Un souci de peau n'a rien à faire à côté d'un shampooing.
       concerns: part === 'cheveux' ? null : concernsBeside(mine, draft.concerns),
-      avoids: draft.restrictions.length + (draft.families?.length ?? 0) + draft.restrictionIngredients.length > 0,
+      skin: skinRead(draft, product),
+      avoids: avoided !== null,
+      avoided,
       score: compat?.score ?? null,
       points: pointsToWatch(compat),
     }

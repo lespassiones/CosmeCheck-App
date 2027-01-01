@@ -16,12 +16,14 @@ import { buildExclusionSet, type AlternativeProduct } from '@/lib/analysis/alter
 import {
   GOOD_FOR_YOU,
   MIN_GAIN,
+  NOTED_GAIN,
   compatFor,
   containsAvoided,
   isFrenchEan,
   isShowable,
   keepBetter,
   readsInFrench,
+  secondShelf,
   shelvesFor,
   shortlist,
 } from '@/lib/onboarding/alternative'
@@ -127,7 +129,36 @@ describe('les rayons où chercher', () => {
   })
 })
 
+describe('où regarder quand son rayon n’a rien', () => {
+  const second = (name: string, category: string) => secondShelf({ name, category })
+  const face = 'soin-du-corps-et-visage/creme-hydratante/creme-visage'
+  it('là où son nom le range', () => {
+    expect(second('Crème mains réparatrice', face)).toMatch(/mains/)
+    expect(second('Dream Long Sérum Lissage de Rêve', 'coiffure/soin-capillaire/lissage-capillaire')).toMatch(/^coiffure\/soin-capillaire\/.*serum/)
+    expect(second('Lotion Tonique Purifiante', 'soin-du-corps-et-visage/soin-acne-et-imperfection')).toMatch(/tonique-visage$/)
+    expect(second('Shampooing nutrition', 'coiffure/shampooing/shampooing-cheveux-secs')).toMatch(/^coiffure\/shampooing\//)
+  })
+  it('un solaire parmi les crèmes de jour ou les huiles de bronzage : le rayon des solaires', () => {
+    expect(second('Huile Solaire SPF 30', 'produit-solaire/huile-de-bronzage')).toBe('produit-solaire/creme-solaire')
+    expect(second('Fluide Invisible SPF 50+', face)).toBe('produit-solaire/creme-solaire')
+    // Il y est déjà.
+    expect(second('Fluide Invisible SPF 50+', 'produit-solaire/creme-solaire')).toBeNull()
+  })
+  it('jamais d’un enfant à un adulte, ni des cheveux à la peau', () => {
+    expect(second('Crème mains bébé', face)).toBeNull()
+    expect(second('Crème lavante', 'soin-et-hygiene-bebe/soin-bebe')).toBeNull()
+    expect(second('Crème visage', 'coiffure/soin-capillaire/serum-capillaire') ?? 'coiffure/').toMatch(/^coiffure\//)
+    expect(second('Dentifrice', 'hygiene-dentaire/dentifrice-adulte')).toBeNull()
+    expect(secondShelf({ name: 'Crème', category: null })).toBeNull()
+  })
+})
+
 describe('présélection', () => {
+  it('une douche « surgras » se lit comme une crème : son nom dit qu’elle lave', () => {
+    const shower = { ...scanned, name: 'Douche Surgras au Karité', ingredientsText: 'Aqua, Glycerin, Cetearyl Alcohol, Butyrospermum Parkii Butter, Cetyl Palmitate', category: 'hygiene-du-corps/produit-de-bain/gel-douche' }
+    const gel = product({ brand: 'Bepanthen', name: 'Gel Lavant Corps Doux', ingredientsText: 'Aqua, Coco-Glucoside, Cocamidopropyl Betaine, Glycerin, Panthenol' })
+    expect(shortlist({ candidates: [gel], mine: shower, exclusion: nothingAvoided }).map((p) => p.brand)).toEqual(['Bepanthen'])
+  })
   it('jamais le même produit, jamais deux fois la même marque, jamais une note moyenne', () => {
     const list = shortlist({
       candidates: [
@@ -225,6 +256,42 @@ describe('vraiment mieux', () => {
     const compat = compatFor(refused, { name: 'Crème', score: 18, scoreLabel: 'Excellent', category: scanned.category }, lu(good))
     expect(compat?.personal).toBe(false)
     expect(JSON.stringify(compat)).not.toMatch(/boutons|peau mixte/)
+  })
+})
+
+describe('ce qu’on cherche sur une fiche', () => {
+  const read = [{ product: product({ brand: 'Avène' }), read: lu(good) }]
+  const [hers] = keepBetter({ draft: draft(), mine: 0, read })
+
+  it('`also` : le sien lui va déjà, 70 suffit, sans jamais avoir à faire mieux', () => {
+    expect(keepBetter({ draft: draft(), mine: 100, read, aim: 'also' }).map((b) => b.score)).toEqual([hers.score])
+    expect(keepBetter({ draft: draft(), mine: 100, read, aim: 'better' })).toEqual([])
+    const weak = [{ product: product({ brand: 'Avène', score: 12 }), read: lu(good) }]
+    expect(keepBetter({ draft: draft(), mine: 100, read: weak, aim: 'also' })).toEqual([])
+  })
+  it('`rated` : la note du produit, sans rien lire de ses réponses', () => {
+    const [found] = keepBetter({ draft: draft(), mine: 40, read, aim: 'rated' })
+    // 18 sur 20 : le même « 90 » pour tout le monde.
+    expect(found.score).toBe(90)
+    expect(keepBetter({ draft: draft({ skinTest: 'seche', concerns: ['rougeurs'] }), mine: 40, read, aim: 'rated' })[0].score).toBe(90)
+    expect(JSON.stringify([found.label, found.goodPoints])).not.toMatch(/pour toi|te va|boutons|peau mixte/i)
+    expect(found.helps).toEqual([])
+  })
+  it('`rated` : « mieux noté » veut un point sur vingt de plus', () => {
+    expect(keepBetter({ draft: draft(), mine: 90 - NOTED_GAIN, read, aim: 'rated' })).toHaveLength(1)
+    expect(keepBetter({ draft: draft(), mine: 90 - NOTED_GAIN + 1, read, aim: 'rated' })).toEqual([])
+  })
+  it('ce qu’elle évite reste écarté dans les trois cas', () => {
+    const parfum = [{ product: product({ brand: 'Avène', score: 20 }), read: lu([...good, match('PARFUM', 'parfum', ['parfum-synthese'], 'Jaune')]) }]
+    for (const aim of ['better', 'also', 'rated'] as const) {
+      expect(keepBetter({ draft: draft({ restrictions: ['parfum'] }), mine: 20, read: parfum, aim })).toEqual([])
+    }
+  })
+  it('ses soucis, seulement quand la liste a un ingrédient connu pour eux', () => {
+    expect(hers.helps).toEqual(['acne'])
+    expect(keepBetter({ draft: draft({ concerns: [] }), mine: 0, read })[0].helps).toEqual([])
+    const plainCream = [{ product: product({ brand: 'Avène' }), read: lu([good[0], good[1], good[3]]) }]
+    expect(keepBetter({ draft: draft(), mine: 0, read: plainCream })[0].helps).toEqual([])
   })
 })
 

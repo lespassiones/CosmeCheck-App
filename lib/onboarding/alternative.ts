@@ -26,6 +26,10 @@
  * inconnu à 100 % proposé à la place d'une douche). Le nombre annoncé est compté,
  * jamais estimé.
  *
+ * La fiche d'un produit s'en sert aussi, avec deux autres buts (`BetterAim`) : d'autres
+ * qui lui vont quand le sien lui va déjà, et d'autres mieux notés quand rien n'est encore
+ * vérifié pour elle. Mêmes filtres, mêmes marques, même lecture de la liste.
+ *
  * Choix (étapes 3 et 4) pur, testé dans `lib/__tests__/onboardingAlternative.test.ts`.
  */
 
@@ -44,21 +48,24 @@ import { KNOWN_BRANDS, brandHouse, isFamousBrand, isKnownBrand } from '@/lib/cat
 import { hasCleanPhoto, isNoPhoto } from '@/lib/catalog/photo'
 import {
   CANONICAL_LEAF,
+  isSpecificCategorySlug,
+  productNameToCategoryPrefix,
   refineLeaf,
   resolveAlternativesQuery,
   type AlternativesQuery,
 } from '@/lib/catalog/productTypeCategory'
-import { isForOtherSkin, isMisfiled, isSameUse, kindOf, saysSameUse } from '@/lib/catalog/sameUse'
+import { isForChild, isForOtherSkin, isMisfiled, isSameUse, isSunscreen, kindOf, saysSameUse } from '@/lib/catalog/sameUse'
 import { classifyFormulation, type Galenic } from '@/lib/inci/formulation'
 import { GOOD_FOR_YOU } from '@/lib/offer/goodForYou'
 import { draftRestrictionFamilies } from '@/lib/onboarding/buildPreferences'
 import { buildOnboardingCompat, type OnboardingCompat } from '@/lib/onboarding/compat'
-import type { OnboardingDraft, ScannedProduct } from '@/lib/onboarding/draft'
+import { emptyDraft, type OnboardingDraft, type ScannedProduct } from '@/lib/onboarding/draft'
 import { productFamily, productPart, skinFor } from '@/lib/onboarding/product'
 import { fetchCategory, matchIngredients, type IngredientRead } from '@/lib/onboarding/productLookup'
 import { harshWash } from '@/lib/onboarding/promise'
-import { concernLine, promiseKept } from '@/lib/onboarding/promiseVerdict'
+import { concernLine, concernsHelped, promiseKept } from '@/lib/onboarding/promiseVerdict'
 import type { MatchedIngredient } from '@/lib/onboarding/verdict'
+import type { SkinConcern } from '@/lib/skin/profile'
 import { db, supabase } from '@/lib/supabase/client'
 
 /** Dès ce score, un produit « te va » : on ne lui cherche pas de remplaçant. */
@@ -66,6 +73,17 @@ export { GOOD_FOR_YOU }
 export { kindOf }
 /** En dessous de cet écart, « mieux » ne se voit pas : on se tait. */
 export const MIN_GAIN = 10
+/** Un point sur vingt : l'écart qui permet d'écrire « mieux noté ». */
+export const NOTED_GAIN = 5
+
+/**
+ * Ce qu'on cherche :
+ *   - `better` : mieux pour elle que le sien, quand il est sous 70 ;
+ *   - `also`   : le sien lui va ; d'autres qui lui vont, sans jamais dire « mieux » ;
+ *   - `rated`  : rien n'est vérifié pour elle. La note du produit parle seule, ce
+ *                qu'elle évite reste écarté, et aucun score ne tient compte d'elle.
+ */
+export type BetterAim = 'better' | 'also' | 'rated'
 /** Sous 14 sur 20, une formule n'est pas un « mieux », même sans ce qu'elle évite. */
 const MIN_QUALITY = 14
 /**
@@ -105,6 +123,8 @@ export interface BetterProduct {
   goodPoints: string[]
   /** « Pour hydrater, il a de quoi : glycérine, un des ingrédients principaux. », quand sa liste l'affirme. */
   promise: string | null
+  /** Ses soucis pour lesquels sa liste a un ingrédient connu. */
+  helps?: SkinConcern[]
   /** Pour ouvrir sa fiche : sa note au catalogue, sur 20, et sa liste. */
   note?: number | null
   ingredientsText?: string | null
@@ -256,11 +276,14 @@ export function shortlist(input: {
     ),
     exclusion,
   )
-  const { same, fallback } = groupByFormulation(usable, source, (p) => classifyFormulation(p.ingredientsText).galenic)
+  const { same, fallback, excluded } = groupByFormulation(usable, source, (p) => classifyFormulation(p.ingredientsText).galenic)
+  // Une douche « surgras » se lit comme une crème dans sa liste : son nom, lui, dit qu'elle lave.
+  const washes = source === 'emulsion' && wanted.kind === 'nettoyant'
+  const near = washes ? [...fallback, ...excluded.filter((p) => kindOf(p.name) === 'nettoyant')] : fallback
   const interest = (p: AlternativeProduct) => qualityOf(p) * 5 + appeal(p, wanted)
   const ranked = [
     ...same.map((p) => ({ p, rank: interest(p) + SAME_TEXTURE_BONUS })),
-    ...fallback.map((p) => ({ p, rank: interest(p) })),
+    ...near.map((p) => ({ p, rank: interest(p) })),
   ].sort((a, b) => b.rank - a.rank)
   const out: AlternativeProduct[] = []
   const houses = new Set<string>()
@@ -324,6 +347,12 @@ export function compatFor(
   }
 }
 
+/** Le score qu'un produit doit atteindre pour être proposé. Jamais sous `GOOD_FOR_YOU`. */
+function wantedScore(aim: BetterAim, mine: number): number {
+  if (aim === 'also') return GOOD_FOR_YOU
+  return Math.max(GOOD_FOR_YOU, mine + (aim === 'rated' ? NOTED_GAIN : MIN_GAIN))
+}
+
 /**
  * Garde ceux qui font VRAIMENT mieux pour elle, le plus utile d'abord : son score
  * et les points de présentation. À égalité, l'ordre de la présélection reste.
@@ -335,11 +364,17 @@ export function compatFor(
  */
 export function keepBetter(input: {
   draft: OnboardingDraft
+  /** Son score, sur 100. En `rated`, la note du produit sur 100 (0 : sans note, ou rien de mieux noté). */
   mine: number
   read: readonly { product: AlternativeProduct; read: IngredientRead }[]
+  aim?: BetterAim
 }): BetterProduct[] {
+  const aim = input.aim ?? 'better'
   const scanned = input.draft.scanned ?? null
   const wanted = wantedFor(input.draft, scanned)
+  const least = wantedScore(aim, input.mine)
+  // Rien de vérifié pour elle : le score ne lit aucune de ses réponses.
+  const scoring: OnboardingDraft = aim === 'rated' ? { ...emptyDraft(new Date(0)), scanned } : input.draft
   // Même rayon : le remplaçant se lit comme le sien.
   const family = scanned ? productFamily(scanned) : 'autre'
   const out: BetterProduct[] = []
@@ -349,11 +384,11 @@ export function keepBetter(input: {
     // « Il lave avec un sulfate », a dit le verdict du sien : pas un autre à la place.
     if (input.draft.promise === 'doux' && harshWash(read.list)) continue
     const compat = compatFor(
-      input.draft,
+      scoring,
       { name: p.name ?? '', score: readQuality(p, read.matches), scoreLabel: p.scoreLabel, category: scanned?.category },
       read,
     )
-    if (!compat || compat.score < GOOD_FOR_YOU || compat.score < input.mine + MIN_GAIN) continue
+    if (!compat || compat.score < least) continue
     out.push({
       ean: p.ean,
       brand: p.brand?.trim() || null,
@@ -364,6 +399,7 @@ export function keepBetter(input: {
       tone: compat.tone,
       goodPoints: compat.goodPoints,
       promise: promiseKept(input.draft.promise, family, read.list),
+      helps: concernsHelped(scoring.concerns, family, read.list),
       note: p.score,
       ingredientsText: p.ingredientsText,
     })
@@ -474,6 +510,30 @@ export function shelvesFor(
 const withNeighbour = (shelf: string | null): string[] =>
   !shelf ? [] : shelf.endsWith('/huile-de-douche') ? [shelf, 'hygiene-du-corps/produit-de-bain/gel-douche'] : [shelf]
 
+const SKIN_SHELF = /^(soin-du-corps-et-visage|hygiene-du-corps)\//
+const HAIR_CARE = 'coiffure/soin-capillaire'
+const SUN_CARE = 'produit-solaire/creme-solaire'
+
+/**
+ * Où regarder quand son rayon n'a rien : celui que dit son nom. Une crème pour les mains
+ * est rangée parmi les crèmes du visage, une eau micellaire parmi les soins
+ * anti-imperfections, un sérum pour les cheveux parmi les lissages, une huile SPF 30 parmi
+ * les huiles de bronzage. `null` : nulle part ailleurs. Jamais d'un rayon pour enfant à un rayon d'adulte, ni des cheveux à la peau.
+ */
+export function secondShelf(p: Pick<ScannedProduct, 'name' | 'category'>): string | null {
+  const filed = p.category ?? ''
+  if (isForChild(p)) return null
+  const other = (shelf: string | null) => (shelf === filed ? null : shelf)
+  if (filed.startsWith(`${HAIR_CARE}/`)) return other(refineLeaf(HAIR_CARE, p.name))
+  if (/^(produit-solaire|soin-du-corps-et-visage)\//.test(filed) && isSunscreen(p.name)) return other(SUN_CARE)
+  // « Cheveux secs », « cheveux bouclés » : le même geste qu'un shampooing de tous les jours.
+  if (filed.startsWith('coiffure/shampooing/shampooing-cheveux-')) return CANONICAL_LEAF['coiffure/shampooing']
+  if (!SKIN_SHELF.test(filed)) return null
+  if (kindOf(p.name) === 'tonique') return other('soin-du-corps-et-visage/nettoyant-visage/tonique-visage')
+  const family = productNameToCategoryPrefix(p.name)?.replace(/\/%$/, '')
+  return family && SKIN_SHELF.test(family) && !filed.startsWith(family) ? refineLeaf(family, p.name) : null
+}
+
 async function fetchCandidates(
   query: Pick<AlternativesQuery, 'kind' | 'value'>,
   offset: number,
@@ -487,30 +547,70 @@ async function fetchCandidates(
   return ((data as CandidateRow[] | null) ?? []).map(toCandidate)
 }
 
-/** Ce qu'une recherche a donné. `looked` : produits du rayon vraiment regardés. */
+/** Ce qu'une recherche a donné. */
 export interface BetterSearch {
   list: BetterProduct[]
+  /** Produits du rayon vraiment regardés. */
   looked: number
+  /** Chacun est mieux noté que le sien : vrai en `better`, et en `rated` quand il y en a. */
+  higher: boolean
+  /**
+   * Pourquoi la liste est vide. `shelf` : on ne sait pas où le ranger ; `network` : pas pu
+   * lire, redemander a un sens ; `nothing` : le rayon a été regardé, rien ne convient.
+   */
+  why?: 'nothing' | 'shelf' | 'network'
 }
-const NOTHING: BetterSearch = { list: [], looked: 0 }
+const SHELF_UNKNOWN: BetterSearch = { list: [], looked: 0, higher: false, why: 'shelf' }
+const NOT_READ: BetterSearch = { list: [], looked: 0, higher: false, why: 'network' }
 
-async function search(asked: OnboardingDraft, scanned: ScannedProduct, mine: number): Promise<BetterSearch> {
+type Read = { product: AlternativeProduct; read: IngredientRead }
+
+/**
+ * Le rayon du sien. Une fiche connaît d'abord un type (« Soin visage »), et le vrai rayon
+ * une demi-seconde plus tard : sans le relire ici, une fiche rouverte cherchait avec le nom
+ * seul, et se taisait (01/01/2027, 412 analyses sur 421 n'ont pas gardé leur rayon).
+ */
+async function shelfOf(p: ScannedProduct): Promise<string | null> {
+  const known = p.category ?? null
+  if (!p.ean || isSpecificCategorySlug(known)) return known
+  return (await fetchCategory(p.ean)) ?? known
+}
+
+async function search(
+  asked: OnboardingDraft,
+  scanned: ScannedProduct,
+  mine: number,
+  aim: BetterAim,
+): Promise<BetterSearch> {
   const families = asked.consent?.granted === true ? draftRestrictionFamilies(asked) : []
   const [category, familyNames] = await Promise.all([
-    // Un brouillon d'avant le 31/12/2026 n'a pas gardé son rayon : on le relit.
-    scanned.category || !scanned.ean ? Promise.resolve(scanned.category ?? null) : fetchCategory(scanned.ean),
+    shelfOf(scanned),
     // Raté : la composition lue (familles de chaque ingrédient) écarte quand même.
     fetchFamilyIngredientNames(families).catch(() => [] as string[]),
   ])
-  const product = { ...scanned, category }
-  const draft = { ...asked, scanned: product }
-  const query = resolveAlternativesQuery({ catalogCategory: category, productName: product.name })
-  if (!query || isMisfiled({ name: product.name, category })) return NOTHING
   const exclusion = buildExclusionSet({
-    restrictions: { families, ingredients: draft.restrictionIngredients },
+    restrictions: { families, ingredients: asked.restrictionIngredients },
     familyIngredientNames: familyNames,
-    allergiesFreeform: draft.allergiesFreeform,
+    allergiesFreeform: asked.allergiesFreeform,
   })
+  const inShelf = (shelf: string | null) => searchShelf({ ...asked, scanned: { ...scanned, category: shelf } }, exclusion, mine, aim)
+  const found = await inShelf(category)
+  const second = found.why === 'nothing' ? secondShelf({ name: scanned.name, category }) : null
+  const other = second ? await inShelf(second) : found
+  return other.list.length > 0 ? other : found
+}
+
+/** Cherche dans le rayon de son produit, et lui seul. */
+async function searchShelf(
+  draft: OnboardingDraft & { scanned: ScannedProduct },
+  exclusion: ExclusionSet,
+  mine: number,
+  aim: BetterAim,
+): Promise<BetterSearch> {
+  const product = draft.scanned
+  const category = product.category ?? null
+  const query = resolveAlternativesQuery({ catalogCategory: category, productName: product.name })
+  if (!query || isMisfiled({ name: product.name, category })) return SHELF_UNKNOWN
   const shelves = shelvesFor(query, product)
   // Rayon déduit du nom : les mieux notés de toute la famille, sinon ceux de chaque rayon.
   const aisles: Pick<AlternativesQuery, 'kind' | 'value'>[] =
@@ -534,15 +634,26 @@ async function search(asked: OnboardingDraft, scanned: ScannedProduct, mine: num
     picked = shortlist({ candidates: [...byEan.values()], mine: product, exclusion, draft, max: READ_MAX * 2 })
     if (picked.length >= READ_MAX || best.every((rows) => rows.length < PAGE)) break
   }
+  const looked = byEan.size
+  const seen: Read[] = []
+  // « Mieux noté » n'a plus de place au-dessus de 19 : on ne lit que la première dizaine.
+  const reachable = aim !== 'rated' || wantedScore(aim, mine) <= 100
   // Aucun des douze premiers ne lui va : les douze suivants, une seule fois.
-  for (const batch of [picked.slice(0, READ_MAX), picked.slice(READ_MAX)]) {
-    const read = await Promise.all(
+  for (const batch of [picked.slice(0, READ_MAX), ...(reachable ? [picked.slice(READ_MAX)] : [])]) {
+    const read: Read[] = await Promise.all(
       batch.map(async (p) => ({ product: p, read: await matchIngredients(p.ingredientsText ?? '') })),
     )
-    const list = keepBetter({ draft, mine, read })
-    if (list.length > 0) return { list, looked: byEan.size }
+    // Toutes les listes illisibles d'un coup : c'est le réseau, pas le rayon.
+    if (read.length > 0 && read.every((r) => !r.read.ok)) return NOT_READ
+    seen.push(...read)
+    const list = reachable ? keepBetter({ draft, mine, read, aim }) : []
+    // Un produit sans note n'a pas de « mieux noté ».
+    if (list.length > 0) return { list, looked, higher: aim !== 'also' && mine > 0 }
   }
-  return { list: [], looked: byEan.size }
+  // Personne de mieux noté : d'autres bien notés, et on ne dit plus « mieux ».
+  const noted = aim === 'rated' ? keepBetter({ draft, mine: 0, read: seen, aim }) : []
+  if (noted.length > 0) return { list: noted, looked, higher: false }
+  return { list: [], looked, higher: false, why: 'nothing' }
 }
 
 /**
@@ -558,11 +669,13 @@ const memo = new Map<string, Promise<BetterSearch>>()
  * Cherche de meilleurs produits pour ce brouillon. Une seule recherche par
  * produit et par réponses identiques. Ne lève jamais : tout échec vaut « rien ».
  */
-export function findBetter(draft: OnboardingDraft, score: number): Promise<BetterSearch> {
+export function findBetter(draft: OnboardingDraft, score: number, aim: BetterAim = 'better'): Promise<BetterSearch> {
   const product = draft.scanned
-  const mine = searchFloor(score)
-  if (!product || mine >= GOOD_FOR_YOU) return Promise.resolve(NOTHING)
+  const mine = aim === 'better' ? searchFloor(score) : Math.max(0, score)
+  if (!product) return Promise.resolve(SHELF_UNKNOWN)
+  if (aim === 'better' && mine >= GOOD_FOR_YOU) return Promise.resolve({ ...NOT_READ, why: 'nothing' })
   const key = JSON.stringify([
+    aim,
     product.ean ?? product.name,
     mine,
     draft.skinTest,
@@ -580,9 +693,9 @@ export function findBetter(draft: OnboardingDraft, score: number): Promise<Bette
   if (!pending) {
     let timer: ReturnType<typeof setTimeout>
     const timeout = new Promise<BetterSearch>((resolve) => {
-      timer = setTimeout(() => resolve(NOTHING), SEARCH_TIMEOUT_MS)
+      timer = setTimeout(() => resolve(NOT_READ), SEARCH_TIMEOUT_MS)
     })
-    pending = Promise.race([search(draft, product, mine).catch(() => NOTHING), timeout]).finally(() =>
+    pending = Promise.race([search(draft, product, mine, aim).catch(() => NOT_READ), timeout]).finally(() =>
       clearTimeout(timer),
     )
     memo.set(key, pending)

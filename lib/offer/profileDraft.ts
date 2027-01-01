@@ -9,9 +9,10 @@
  * Pur, essayé dans `lib/__tests__/profileDraft.test.ts`.
  */
 import type { AnalyseItem } from '@/lib/analysis/types'
-import { RESTRICTION_OPTIONS, type RestrictionKey } from '@/lib/onboarding/content'
+import { RESTRICTION_OPTIONS, SKIN_TYPE_SHORT, type RestrictionKey } from '@/lib/onboarding/content'
 import { emptyDraft, type OnboardingDraft, type ScannedProduct } from '@/lib/onboarding/draft'
 import { saysAvoided, type OnboardingCompat } from '@/lib/onboarding/compat'
+import { productPart, skinFor } from '@/lib/onboarding/product'
 import { toIngredientList, type IngredientRead } from '@/lib/onboarding/productLookup'
 import type { MatchedIngredient } from '@/lib/onboarding/verdict'
 import { readSkinProfile } from '@/lib/skin/profile'
@@ -50,6 +51,35 @@ export function draftFromProfile(preferences: unknown, product: ScannedProduct):
     restrictionIngredients: avoided.ingredients,
     allergiesFreeform: skin.allergiesFreeform,
   }
+}
+
+/**
+ * « ta peau mixte et sensible » : la peau que le calcul a vraiment lue pour ce produit.
+ * `null` : pas dite, ou un produit pour les cheveux (le calcul n'en lit rien).
+ */
+export function skinRead(draft: OnboardingDraft, product: Pick<ScannedProduct, 'name' | 'category'>): string | null {
+  const { skin, sensitive } = skinFor(draft, productPart(product))
+  const type = !skin || skin === 'normale' || skin === 'inconnu' ? '' : SKIN_TYPE_SHORT[skin]
+  const words = [type, sensitive && type !== 'sensible' ? 'sensible' : ''].filter(Boolean).join(' et ')
+  if (words) return `ta peau ${words}`
+  return skin === 'normale' ? 'ta peau' : null
+}
+
+/** Au-delà, la phrase devient une liste : « ce que tu évites » suffit. */
+const NAMES_MAX = 2
+
+/** « LINALOOL » se lit « linalool » dans une phrase ; « CI 77891 » reste tel quel. */
+const inSentence = (name: string): string => (/\d/.test(name) ? name : name.toLowerCase())
+
+/** Ce qu'elle évite, à citer : « parfum », « alcool ». Vide : trop long, ou sans nom court. `null` : rien. */
+export function avoidedNames(draft: Pick<OnboardingDraft, 'restrictions' | 'families' | 'restrictionIngredients'>): string[] | null {
+  const families = draft.families?.length ?? 0
+  const names = [
+    ...draft.restrictions.flatMap((key) => RESTRICTION_OPTIONS.find((o) => o.key === key)?.short ?? []),
+    ...draft.restrictionIngredients.map((i) => inSentence(i.name)),
+  ]
+  if (families + names.length === 0) return null
+  return families > 0 || names.length > NAMES_MAX ? [] : names
 }
 
 const toMatch = (item: AnalyseItem, index: number): MatchedIngredient => ({

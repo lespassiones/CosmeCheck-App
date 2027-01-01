@@ -6,6 +6,9 @@
  * boutons verts qui passaient devant la vraie question, « est-ce qu'il te va ? ».
  *
  * La photo s'agrandit d'un toucher ; sans photo, sa place sert à en ajouter une.
+ *
+ * `tight` : le produit ne va pas, ou il a 3 étoiles ou moins. Ses étoiles passent à côté de
+ * la photo, pour que les alternatives soient visibles sans défiler.
  */
 import { useRef, useState, type FC } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
@@ -24,11 +27,13 @@ import { scoreLabelFromScore } from '@/lib/analysis/scoreCap'
 import { verdictToneFromScore } from '@/lib/essentiel/engine'
 
 const PHOTO = 98
+const PHOTO_TIGHT = 84
 const PHOTO_RADIUS = 20
 
 const firstUpper = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
 
 export const ProductTopCard: FC<{
+  tight?: boolean
   title: string
   brand: string | null
   category: string | null
@@ -40,7 +45,7 @@ export const ProductTopCard: FC<{
   onAddPhoto: () => void
   onPromise: () => void
   onRoutine: () => void
-}> = ({ title, brand, category, imageUrl, score, inRoutine, routineBusy, onAddPhoto, onPromise, onRoutine }) => {
+}> = ({ tight = false, title, brand, category, imageUrl, score, inRoutine, routineBusy, onAddPhoto, onPromise, onRoutine }) => {
   const slot = useRef<View>(null)
   const [viewerOpen, setViewerOpen] = useState(false)
   const [origin, setOrigin] = useState<ViewerRect | null>(null)
@@ -53,10 +58,15 @@ export const ProductTopCard: FC<{
       setViewerOpen(true)
     })
 
+  const stars = (size: number) =>
+    score === null ? null : (
+      <QualityStars size={size} quality={{ starTone: verdictToneFromScore(score), scoreLabel: scoreLabelFromScore(score) }} />
+    )
+
   return (
-    <WhiteCard padding={spacing.lg}>
+    <WhiteCard padding={tight ? spacing.base : spacing.lg}>
       <View style={styles.row}>
-        <View ref={slot} collapsable={false} style={styles.photo}>
+        <View ref={slot} collapsable={false} style={[styles.photo, tight && styles.photoTight]}>
           {imageUrl ? (
             <Pressable
               onPress={openViewer}
@@ -88,22 +98,20 @@ export const ProductTopCard: FC<{
         </View>
         <View style={styles.texts}>
           {brand ? <Text style={styles.small} numberOfLines={1}>{brand}</Text> : null}
-          <Text style={styles.title} numberOfLines={3} accessibilityRole="header">{title}</Text>
-          {category ? <Text style={styles.small} numberOfLines={1}>{firstUpper(category)}</Text> : null}
+          <Text style={styles.title} numberOfLines={tight ? 2 : 3} accessibilityRole="header">{title}</Text>
+          {tight ? <View style={styles.starsTight}>{stars(18)}</View> : null}
+          {category && !tight ? <Text style={styles.small} numberOfLines={1}>{firstUpper(category)}</Text> : null}
         </View>
       </View>
 
-      {score !== null ? (
+      {score !== null && !tight ? (
         <View style={styles.quality}>
           <Text style={styles.small}>Qualité de sa composition</Text>
-          <QualityStars
-            size={30}
-            quality={{ starTone: verdictToneFromScore(score), scoreLabel: scoreLabelFromScore(score) }}
-          />
+          {stars(30)}
         </View>
       ) : null}
 
-      <View style={styles.actions}>
+      <View style={[styles.actions, tight && styles.actionsTight]}>
         <QuietButton
           label="Sa promesse"
           accessibilityLabel="Vérifier sa promesse"
@@ -147,6 +155,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     overflow: 'hidden',
   },
+  photoTight: { width: PHOTO_TIGHT, height: PHOTO_TIGHT },
   photoPress: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 4 },
   hidden: { opacity: 0 },
   image: { width: '90%', height: '90%' },
@@ -155,6 +164,8 @@ const styles = StyleSheet.create({
   small: { fontFamily: fontFamilies.medium, fontSize: 13.5, lineHeight: 18, color: colors.inkMuted },
   title: { fontFamily: fontFamilies.bold, fontSize: 18, lineHeight: 23, letterSpacing: -0.3, color: colors.ink },
   quality: { marginTop: 14, gap: 6 },
+  starsTight: { marginTop: 2 },
   actions: { flexDirection: 'row', gap: 10, marginTop: 14 },
+  actionsTight: { marginTop: spacing.md },
   action: { flex: 1 },
 })

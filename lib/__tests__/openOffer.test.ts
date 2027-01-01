@@ -6,13 +6,19 @@ import { readdirSync, readFileSync, statSync } from 'fs'
 import { join } from 'path'
 
 import { PAYWALL_SOURCES } from '@/lib/analytics/events'
-import { offerHref, openOffer, readOffer } from '@/lib/offer/openOffer'
+import { REPLACEMENT_KINDS, offerHref, openOffer, readOffer } from '@/lib/offer/openOffer'
 
 describe('ouvrir l offre', () => {
   it('garde la raison et les nombres de l écran d où l on vient', () => {
     openOffer('replacement', { count: 4 })
     expect(push).toHaveBeenLastCalledWith({ pathname: '/offre', params: { source: 'replacement', count: '4' } })
     expect(readOffer({ source: 'history', count: '12', below: '4' })).toEqual({ source: 'history', count: 12, below: 4 })
+  })
+
+  it('ce que les remplaçants ont de plus que le sien arrive entier, et rien d autre', () => {
+    for (const kind of REPLACEMENT_KINDS) expect(readOffer(offerHref('replacement', { count: 4, kind }).params).kind).toBe(kind)
+    expect(offerHref('replacement', { count: 4 }).params).not.toHaveProperty('kind')
+    for (const kind of [undefined, '', 'parfait', ['also']]) expect(readOffer({ source: 'replacement', kind }).kind).toBeUndefined()
   })
 
   it.each(PAYWALL_SOURCES)('la raison %s se relit telle quelle', (source) => {

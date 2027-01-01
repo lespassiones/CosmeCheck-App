@@ -34,26 +34,98 @@ describe('vérifier', () => {
   })
 })
 
+/** « pour toi », « te va », « ta peau » : seulement quand c'est calculé avec ses réponses. */
+const PERSONAL = /pour toi|te va|te vont|ta peau|tes (boutons|rougeurs)/
+
 describe('remplacer', () => {
-  const title = (over: Partial<Parameters<typeof W.betterTitle>[0]> = {}) => {
-    const t = W.betterTitle({ count: 4, best: 88, personal: true, avoids: true, ...over })
+  const facts = (over: Partial<W.AlternativesFacts> = {}): W.AlternativesFacts => ({
+    aim: 'better', count: 4, higher: true, personal: true, warned: false, skin: 'ta peau sèche', avoided: ['parfum'], helped: null, ...over,
+  })
+  const title = (over: Partial<W.AlternativesFacts> = {}) => {
+    const t = W.alternativesTitle(facts(over))
     expect(t.text).toContain(t.strong)
     return [plain(t.text), plain(t.sub ?? '')]
   }
-  it('avec son accord', () => {
-    expect(title()).toEqual(['4 produits te vont mieux', "Même usage, sans ce que tu évites. Jusqu'à 88 % pour toi."])
-    expect(title({ count: 1, avoids: false })).toEqual(['1 produit te va mieux', 'Même usage. Son score : 88 %.'])
+  it('le sien ne lui va pas : mieux, et pour quelle peau', () => {
+    expect(title()).toEqual(['4 produits te vont mieux', 'Vérifiés pour ta peau sèche, sans parfum.'])
+    expect(title({ count: 1, avoided: null })).toEqual(['1 produit te va mieux', 'Vérifié pour ta peau sèche.'])
+    // Un shampooing ne se vérifie pas pour sa peau.
+    expect(title({ skin: null })[1]).toBe("Même usage, sans parfum, comme tu l'as demandé.")
+    expect(title({ skin: null, avoided: null })[1]).toBe('Même usage que le tien.')
   })
-  it('sans son accord : la note, jamais « te » ni « ta peau »', () => {
-    expect(title({ personal: false, best: 85 })).toEqual(['4 produits sont mieux notés', "Même usage. Jusqu'à 17 sur 20."])
-    for (const t of [W.BETTER.nothing(false), W.othersLine(3, false), W.keepTitle(false, false).text, W.ROUTINE_SWAPS.allGood(false)]) {
-      expect(t).not.toMatch(/pour toi|te va|te vont|ta peau/)
+  it('le sien lui va : « aussi », jamais « mieux »', () => {
+    expect(title({ aim: 'also' })[0]).toBe('4 autres produits te vont aussi')
+    expect(title({ aim: 'also', count: 1 })[0]).toBe('1 autre produit te va aussi')
+    // Il contient ce qu'elle évite : les autres ne lui vont pas « aussi ».
+    expect(title({ aim: 'also', warned: true })[0]).toBe('4 autres produits te vont')
+  })
+  it('rien de vérifié : les notes, et rien sur elle', () => {
+    expect(title({ aim: 'rated' })).toEqual(['Mieux notés dans le même rayon', "Sans parfum, comme tu l'as demandé."])
+    expect(title({ aim: 'rated', higher: false, count: 1, avoided: ['parfum', 'alcool'] })).toEqual(['Bien noté dans le même rayon', 'Sans parfum ni alcool.'])
+    expect(W.alternativesTitle(facts({ aim: 'rated', avoided: null })).sub).toBeNull()
+  })
+  it('sans son accord : mieux notés, même sous 70', () => {
+    expect(title({ personal: false, skin: null, avoided: null })[0]).toBe('4 produits sont mieux notés')
+  })
+  it('jamais « pour toi » quand rien n a été calculé avec ses réponses', () => {
+    for (const over of [{ aim: 'rated' as const }, { personal: false }]) {
+      for (const count of [1, 4]) {
+        for (const higher of [true, false]) {
+          const f = facts({ ...over, count, higher, helped: { count: 1, concern: 'tes boutons' } })
+          const t = W.alternativesTitle(f)
+          for (const text of [t.text, t.sub ?? '', W.offeredTitle(f).text, W.othersLine(f)]) expect(text).not.toMatch(PERSONAL)
+        }
+      }
+    }
+    for (const t of [W.BETTER.nothing('better', false), W.BETTER.nothing('rated', false), W.keepTitle(false, false).text, W.ROUTINE_SWAPS.allGood(false)]) {
+      expect(t).not.toMatch(PERSONAL)
     }
   })
+  it('combien ont un ingrédient connu pour son souci : compté', () => {
+    const helped = (count: number, over: Partial<W.AlternativesFacts> = {}) =>
+      W.whyThese(facts({ skin: null, avoided: null, helped: { count, concern: 'tes boutons' }, ...over }))
+    expect(helped(3)).toBe('Même usage que le tien. 3 ont un bon ingrédient pour tes boutons.')
+    expect(helped(1)).toBe("Même usage que le tien. L'un d'eux a un bon ingrédient pour tes boutons.")
+    expect(helped(4)).toBe('Même usage que le tien. Tous ont un bon ingrédient pour tes boutons.')
+    expect(helped(1, { count: 1 })).toBe('Même usage que le tien. Il a un bon ingrédient pour tes boutons.')
+  })
+  it('deux lignes au plus : ce qui ne tient pas saute, ce qu elle évite passe devant quand le sien en contient', () => {
+    const long = { skin: 'ta peau mixte et sensible', avoided: ['parfum', 'alcool'], helped: { count: 3, concern: 'tes boutons' } }
+    expect(W.whyThese(facts(long))).toBe('Vérifiés pour ta peau mixte et sensible. 3 ont un bon ingrédient pour tes boutons.')
+    expect(W.whyThese(facts({ ...long, warned: true }))).toBe('Sans parfum ni alcool. 3 ont un bon ingrédient pour tes boutons.')
+    for (const skin of [null, 'ta peau sèche', 'ta peau très sèche et sensible']) {
+      for (const avoided of [null, [], ['parfum'], ['huiles essentielles', 'conservateurs']]) {
+        for (const concern of ['tes boutons', 'tes rides et ridules', 'tes cernes et tes poches']) {
+          for (const warned of [true, false]) {
+            const t = W.whyThese(facts({ skin, avoided, warned, helped: { count: 3, concern } }))!
+            expect(t.length).toBeLessThanOrEqual(W.TWO_LINES)
+            expect(t).toMatch(/^[A-ZÉ3].*\.$/)
+          }
+        }
+      }
+    }
+  })
+  it('aucune promesse : ni « parfait », ni « solution », ni « règle »', () => {
+    const all = [...title(), ...title({ aim: 'also' }), ...title({ aim: 'rated' }), W.BETTER.gift, W.BETTER.open('better', 4)]
+    for (const t of all) expect(t).not.toMatch(/parfait|solution|règle|guéri|garanti/i)
+  })
   it('les autres, et l offert', () => {
-    expect(W.othersLine(3, true)).toBe('Et 3 autres te vont mieux aussi.')
-    expect(W.othersLine(1, true)).toBe('Et un autre te va mieux aussi.')
+    expect(plain(W.othersLine(facts({ count: 3 })))).toBe('Et 3 autres te vont mieux aussi.')
+    expect(W.othersLine(facts({ count: 1 }))).toBe('Et un autre te va mieux aussi.')
+    expect(plain(W.othersLine(facts({ count: 3, aim: 'also' })))).toBe('Et 3 autres te vont aussi.')
+    expect(plain(W.othersLine(facts({ count: 3, aim: 'rated' })))).toBe('Et 3 autres sont mieux notés aussi.')
+    expect(W.othersLine(facts({ count: 1, aim: 'rated', higher: false }))).toBe('Et un autre est bien noté aussi.')
     expect(W.BETTER.giftLine(1)).toBe("Tu en as 1 offert. Ensuite, c'est avec Premium.")
+    expect([W.offeredTitle(facts()).text, W.offeredTitle(facts({ personal: false })).text]).toEqual(['Mieux pour toi', 'Mieux noté'])
+    expect(plain(W.offeredTitle(facts({ aim: 'also' })).text)).toBe('1 autre produit te va aussi')
+  })
+  it('le bouton : on ne remplace pas un bon produit', () => {
+    expect(W.BETTER.open('better', 4)).toBe('Voir par quoi le remplacer')
+    expect([W.BETTER.open('also', 4), W.BETTER.open('rated', 1)]).toEqual(['Voir lesquels', 'Voir lequel'])
+  })
+  it('rien trouvé : une phrase, jamais un trou', () => {
+    expect(W.BETTER.nothing('better', true)).toBe("Je n'ai pas trouvé mieux pour toi dans ce rayon.")
+    expect(W.BETTER.nothing('also', true)).toBe("Rien d'autre à te proposer dans ce rayon.")
   })
   it('sa routine : un seul produit, « le remplacer »', () => {
     expect([W.ROUTINE_SWAPS.button(1), W.ROUTINE_SWAPS.title(1)]).toEqual(['Voir par quoi le remplacer', 'Par quoi le remplacer'])

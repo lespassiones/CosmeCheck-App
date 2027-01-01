@@ -65,6 +65,35 @@ export function withOpened(opened: readonly string[], ean: string): string[] {
   return opened.includes(code) ? [...opened] : [...opened, code]
 }
 
+/**
+ * Celui qu'elle a déjà vu en entier pour ce produit. Il reste le sien : vérifier le produit
+ * ensuite change l'ordre de la liste, pas ce qui lui a été donné. Pris dans l'appli
+ * (`replacement_given`), ou montré par le parcours.
+ */
+export function givenReplacement(preferences: unknown, code: string): string | null {
+  const prefs = (preferences ?? {}) as {
+    replacement_given?: Record<string, unknown> | null
+    onboarding?: { scannedEan?: unknown; better?: { ean?: unknown } | null } | null
+  }
+  const taken = prefs.replacement_given?.[code]
+  if (typeof taken === 'string') return taken
+  const { scannedEan, better } = prefs.onboarding ?? {}
+  const first = typeof scannedEan === 'string' ? (canonicalCode(scannedEan) ?? scannedEan) : null
+  return first === code && typeof better?.ean === 'string' ? better.ean : null
+}
+
+/** Ce qu'il faut retenir quand elle prend son remplaçant offert. */
+export const withGiven = (preferences: unknown, code: string, ean: string) => ({
+  replacements: withOpened(openedReplacements(preferences), code),
+  replacement_given: { ...(preferences as { replacement_given?: Record<string, string> } | null)?.replacement_given, [code]: ean },
+})
+
+/** La même liste, le sien devant. Il n'y est plus (il ne lui va pas) : rien ne bouge. */
+export function givenFirst<T extends { ean: string }>(list: readonly T[], given: string | null): T[] {
+  const mine = given === null ? undefined : list.find((p) => p.ean === given)
+  return mine ? [mine, ...list.filter((p) => p !== mine)] : [...list]
+}
+
 export function localAccess(p: {
   premium: boolean
   /** Remplaçants offerts par compte (`OfferRules.replacements`). */

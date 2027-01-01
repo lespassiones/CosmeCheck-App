@@ -211,6 +211,22 @@ describe("dans l'appli", () => {
     expect([v.story, v.finish]).toEqual([null, null])
   })
 
+  it('l offre ne dit jamais plus que le bloc qu elle vient de toucher', () => {
+    const t = (numbers: object) => view(member, { source: 'replacement', newcomer: false, numbers }).title
+    for (const [kind, text] of [
+      ['also', '4 autres produits te vont aussi'],
+      ['rated', '4 produits mieux notés que celui-là'],
+      ['noted', '4 produits bien notés dans ce rayon'],
+    ] as const) {
+      const title = t({ count: 4, kind })
+      expect(title.text.split(NB).join(' ')).toBe(text)
+      expect(title.text).toContain(title.strong)
+    }
+    expect(t({ count: 1, kind: 'rated' }).text.split(NB).join(' ')).toBe('1 produit mieux noté que celui-là')
+    // Une note sur 20 n'est pas un « % » : sans `best`, la case fermée n'en montre pas.
+    expect(view(member, { source: 'replacement', newcomer: false, numbers: { count: 4, kind: 'rated' } }).slots?.best ?? null).toBeNull()
+  })
+
   it('historique, fiche fermée, routine, objectifs, retour', () => {
     const t = (source: PaywallSource, numbers = {}) => view(member, { source, newcomer: false, answersLeft: 0, numbers }).title
     expect(t('history', { count: 12, below: 4 })).toMatchObject({

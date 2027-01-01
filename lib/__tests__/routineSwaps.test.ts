@@ -28,6 +28,7 @@ const product = (id: string, compat: number | null): RoutineAnalysis => ({
 })
 const found = (score: number): BetterSearch => ({
   looked: 40,
+  higher: true,
   list: [{ ean: '1', brand: 'Avène', name: 'Mieux', imageUrl: null, score, label: '', tone: 'vert', goodPoints: [], promise: null }],
 })
 
@@ -41,7 +42,7 @@ it('à 70 ou plus, on ne cherche pas ; sous 70, son vrai score part', async () =
 })
 
 it('rien trouvé n est pas compté, et un rayon illisible se dit', async () => {
-  mockFind.mockResolvedValueOnce({ looked: 30, list: [] }).mockResolvedValueOnce({ looked: 0, list: [] })
+  mockFind.mockResolvedValueOnce({ looked: 30, higher: false, list: [] }).mockResolvedValueOnce({ looked: 0, higher: false, list: [] })
   expect(await findRoutineSwaps(PREFS, [product('a', 20), product('b', 30)])).toEqual({ swaps: [], low: 2, unread: 1 })
 })
 
