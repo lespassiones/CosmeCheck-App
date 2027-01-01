@@ -37,6 +37,27 @@ export type CompareDiff = {
   insights: string[]
 }
 
+/** En dessous, sur 20, deux produits ont la même note. */
+const SAME_NOTE = 0.3
+
+export interface Best {
+  /** 0 : le premier des deux. */
+  side: 0 | 1
+  by: 'note' | 'perle'
+}
+
+/**
+ * Le mieux des deux, d'après les notes AFFICHÉES. Perle départage deux notes égales ; si
+ * elle conseille l'autre, rien n'est coché : son texte l'explique, et l'écran ne se
+ * contredit jamais. `null` : égalité, ou une note manque.
+ */
+export function bestOf(a: number | null, b: number | null, advised?: 'A' | 'B'): Best | null {
+  const noted = a === null || b === null || Math.abs(a - b) < SAME_NOTE ? null : a > b ? 0 : 1
+  const perle = advised ? (advised === 'A' ? 0 : 1) : null
+  if (noted === null) return perle === null ? null : { side: perle, by: 'perle' }
+  return perle !== null && perle !== noted ? null : { side: noted, by: 'note' }
+}
+
 function setOfNames(items: AnalyseItem[]): Map<string, AnalyseItem> {
   const m = new Map<string, AnalyseItem>()
   for (const it of items) {
@@ -55,7 +76,7 @@ export function compareAnalyses(
   const bScore = b.score ?? 0
   const scoreDelta = Number((bScore - aScore).toFixed(1))
   const winner: 'a' | 'b' | 'tie' =
-    Math.abs(scoreDelta) < 0.3 ? 'tie' : scoreDelta > 0 ? 'b' : 'a'
+    Math.abs(scoreDelta) < SAME_NOTE ? 'tie' : scoreDelta > 0 ? 'b' : 'a'
 
   const aMap = setOfNames(a.result.items)
   const bMap = setOfNames(b.result.items)

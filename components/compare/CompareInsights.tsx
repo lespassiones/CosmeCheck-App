@@ -1,15 +1,13 @@
 /**
- * CompareInsights — bloc narratif IA de la page Compare (deux portraits, « ce
- * qu'ils ont en commun », « comment choisir »). Port mobile de
- * CosmetWiki/components/compare/CompareInsights.tsx.
+ * Ce que Perle dit de deux produits : lequel choisir d'abord ; derrière « Voir l'analyse
+ * complète », le portrait de chacun et ce qu'ils ont en commun.
  *
  * Appelle l'Edge Function `compare-insights` via supabase.functions.invoke.
  * DÉGRADE EN DOUCEUR : tant que la fonction n'est pas déployée / renvoie une
  * erreur, on affiche un skeleton court puis on masque tout le bloc (le reste
  * de la page reste utile). Jamais de crash.
  *
- * Les noms de produits (courts) sont surlignés en bleu (A) / fuchsia (B) dans
- * la copie générée, comme sur le web.
+ * Les noms des produits y sont en gras, jamais d'une autre couleur : une couleur dit une note.
  *
  * Depuis le 01/01/2027, une comparaison prend une réponse de Perle : en gratuit,
  * elle ne part jamais toute seule, un bouton la demande (`OFFRE.md`, partie 2). En
@@ -20,7 +18,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, type FC, type ReactNode
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
 import { useQueryClient } from '@tanstack/react-query'
 
-import { GlassCard } from '@/components/design/GlassCard'
+import { WhiteCard } from '@/components/design/WhiteCard'
 import { PrimaryButton } from '@/components/onboarding/flow/ui'
 import { useCredits } from '@/hooks/useCredits'
 import { useIsPremium } from '@/hooks/useIsPremium'
@@ -30,7 +28,7 @@ import { COMPARE } from '@/lib/offer/words'
 import { openOffer } from '@/lib/offer/openOffer'
 import { colors } from '@/constants/colors'
 import { spacing } from '@/constants/spacing'
-import { fontFamilies } from '@/constants/typography'
+import { fontFamilies, typography } from '@/constants/typography'
 import { supabase } from '@/lib/supabase/client'
 import { isNoCreditsResponse } from '@/lib/credits/exhaustedStore'
 import {
@@ -66,9 +64,6 @@ function isValidInsights(x: unknown): x is Insights {
  *  « Voir l'analyse complète » et des blocs déterministes. `error` : rien à lire ici
  *  (pas demandé, refusé, indisponible), la page montre ce qu'elle a calculé. */
 export type CompareInsightsStatus = 'loading' | 'ready' | 'error'
-
-const TONE_A = { bg: 'rgba(219,234,254,0.8)', text: '#1E40AF' } // bleu
-const TONE_B = { bg: 'rgba(250,232,255,0.8)', text: '#86198F' } // fuchsia
 
 interface Props {
   aId: string
@@ -195,8 +190,10 @@ export const CompareInsights: FC<Props> = ({
   // Pas encore demandé, ou plus de réponse : le reste de la page s'affiche.
   if (toAsk || noCredits) {
     return (
-      <GlassCard style={styles.block} padding={spacing.lg}>
-        <Text style={styles.askTitle}>{COMPARE.title}</Text>
+      <WhiteCard style={styles.block}>
+        <Text style={styles.title} accessibilityRole="header">
+          {COMPARE.title}
+        </Text>
         <Text style={styles.askText}>{closed || noCredits ? noAnswer : COMPARE.text}</Text>
         {closed ? (
           <PrimaryButton
@@ -209,7 +206,7 @@ export const CompareInsights: FC<Props> = ({
         ) : noCredits ? null : (
           <PrimaryButton label={COMPARE.button} onPress={() => setAsked(true)} />
         )}
-      </GlassCard>
+      </WhiteCard>
     )
   }
 
@@ -218,129 +215,63 @@ export const CompareInsights: FC<Props> = ({
 
   if (!cleaned) {
     return (
-      <View style={styles.skeleton}>
-        <ActivityIndicator color={colors.accent} />
-        <Text style={styles.skeletonText}>Comparaison narrative…</Text>
-      </View>
+      <WhiteCard style={[styles.block, styles.waiting]}>
+        <ActivityIndicator color={colors.rose} />
+        <Text style={styles.waitingText}>Perle compare les deux listes…</Text>
+      </WhiteCard>
     )
   }
 
+  const said = (text: string) => withNames(text, [shortNameA, shortNameB])
   return (
     <View>
-      {/* Comment choisir — le verdict d'abord, toujours visible. */}
-      <GlassCard style={styles.block} padding={spacing.lg}>
-        <Text style={[styles.blockLabel, { color: '#0369A1' }]}>COMMENT CHOISIR ?</Text>
-        <Text style={styles.body}>
-          {renderWithHighlights(cleaned.howToChoose, shortNameA, shortNameB)}
+      {/* Le verdict d'abord, toujours visible. */}
+      <WhiteCard style={styles.block}>
+        <Text style={styles.title} accessibilityRole="header">
+          Comment choisir ?
         </Text>
-      </GlassCard>
+        <Text style={styles.body}>{said(cleaned.howToChoose)}</Text>
+      </WhiteCard>
 
-      {/* Détail (portraits + points communs) — révélé via « Voir l'analyse
-          complète » du parent. */}
-      {showFull && (
-        <>
-          <Text style={styles.sectionTitle}>Portrait des deux produits</Text>
-          <View style={styles.portraitGrid}>
-            <Portrait shortName={shortNameA} text={cleaned.portraitA} tone="A" otherShortName={shortNameB} />
-            <Portrait shortName={shortNameB} text={cleaned.portraitB} tone="B" otherShortName={shortNameA} />
-          </View>
-
-          <GlassCard style={styles.block} padding={spacing.lg}>
-            <Text style={styles.blockLabel}>CE QU'ILS ONT EN COMMUN</Text>
-            <Text style={styles.body}>{renderWithHighlights(cleaned.common, shortNameA, shortNameB)}</Text>
-          </GlassCard>
-        </>
-      )}
+      {showFull ? (
+        <WhiteCard style={styles.block}>
+          {[
+            { title: shortNameA, text: cleaned.portraitA },
+            { title: shortNameB, text: cleaned.portraitB },
+            { title: "Ce qu'ils ont en commun", text: cleaned.common },
+          ].map((part, i) => (
+            <View key={`${i}-${part.title}`} style={i > 0 && styles.divided}>
+              <Text style={styles.partTitle} accessibilityRole="header">
+                {part.title}
+              </Text>
+              <Text style={styles.body}>{said(part.text)}</Text>
+            </View>
+          ))}
+        </WhiteCard>
+      ) : null}
     </View>
   )
 }
 
-const Portrait: FC<{
-  shortName: string
-  text: string
-  tone: 'A' | 'B'
-  otherShortName: string
-}> = ({ shortName, text, tone, otherShortName }) => (
-  <GlassCard style={styles.portraitCard} padding={spacing.lg}>
-    <Text
-      style={[styles.portraitTitle, { color: tone === 'A' ? TONE_A.text : TONE_B.text }]}
-      numberOfLines={1}
-    >
-      {shortName}
-    </Text>
-    <Text style={styles.portraitBody}>
-      {renderWithHighlights(text, shortName, otherShortName, tone)}
-    </Text>
-  </GlassCard>
-)
+// ─── Rendu : « **gras** », et les noms des deux produits en gras ─────────────
 
-// ─── Rendu : **bold** + surlignage des noms produits ─────────────────────────
-
-function renderWithHighlights(
-  text: string,
-  shortNameA: string,
-  shortNameB: string,
-  forceTone?: 'A' | 'B',
-): ReactNode {
-  if (!text) return null
-  const boldChunks = text.split(/(\*\*[^*]+\*\*)/g)
-  return boldChunks.map((chunk, i) => {
-    if (chunk.startsWith('**') && chunk.endsWith('**')) {
-      return (
-        <Text key={i} style={styles.bold}>
-          {chunk.slice(2, -2)}
-        </Text>
-      )
-    }
-    return <Fragment key={i}>{highlightNames(chunk, shortNameA, shortNameB, forceTone)}</Fragment>
-  })
-}
-
-function highlightNames(
-  chunk: string,
-  shortNameA: string,
-  shortNameB: string,
-  forceTone?: 'A' | 'B',
-): ReactNode {
-  type Range = { start: number; end: number; tone: 'A' | 'B' }
-  const ranges: Range[] = []
-  const targets: { name: string; tone: 'A' | 'B' }[] = []
-  if (shortNameA) targets.push({ name: shortNameA, tone: 'A' })
-  if (shortNameB) targets.push({ name: shortNameB, tone: 'B' })
-  targets.sort((x, y) => y.name.length - x.name.length)
-
-  for (const { name, tone } of targets) {
-    if (!name) continue
-    const lcChunk = chunk.toLowerCase()
-    const lcName = name.toLowerCase()
-    let from = 0
-    while (true) {
-      const idx = lcChunk.indexOf(lcName, from)
-      if (idx === -1) break
-      const collides = ranges.some((r) => !(idx + lcName.length <= r.start || idx >= r.end))
-      if (!collides) ranges.push({ start: idx, end: idx + lcName.length, tone })
-      from = idx + lcName.length
-    }
-  }
-
-  if (ranges.length === 0) return chunk
-  ranges.sort((x, y) => x.start - y.start)
-
-  const out: ReactNode[] = []
-  let cursor = 0
-  ranges.forEach((r, i) => {
-    if (r.start > cursor) out.push(chunk.slice(cursor, r.start))
-    const useTone = i === 0 && forceTone ? forceTone : r.tone
-    const tone = useTone === 'A' ? TONE_A : TONE_B
-    out.push(
-      <Text key={`${r.start}-${i}`} style={{ backgroundColor: tone.bg, color: tone.text, fontFamily: fontFamilies.semiBold }}>
-        {chunk.slice(r.start, r.end)}
-      </Text>,
-    )
-    cursor = r.end
-  })
-  if (cursor < chunk.length) out.push(chunk.slice(cursor))
-  return out
+/** Les noms, le plus long d'abord : « Gel douche » ne coupe pas « Gel douche citron ». */
+function withNames(text: string, names: string[]): ReactNode {
+  const words = names
+    .filter(Boolean)
+    .sort((x, y) => y.length - x.length)
+    .map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  const cut = new RegExp(`(\\*\\*[^*]+\\*\\*${words.length > 0 ? `|${words.join('|')}` : ''})`, 'gi')
+  // Un texte coupé par une parenthèse qui capture : les morceaux trouvés sont aux rangs impairs.
+  return text.split(cut).map((part, i) =>
+    i % 2 === 1 ? (
+      <Text key={i} style={styles.bold}>
+        {part.replace(/^\*\*|\*\*$/g, '')}
+      </Text>
+    ) : (
+      <Fragment key={i}>{part}</Fragment>
+    ),
+  )
 }
 
 // ─── Réécriture défensive A/B ────────────────────────────────────────────────
@@ -360,69 +291,13 @@ function rewriteAB(text: string, nameA: string, nameB: string): string {
 }
 
 const styles = StyleSheet.create({
-  skeleton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.sm,
-    paddingVertical: spacing.lg,
-    marginBottom: spacing.base,
-  },
-  skeletonText: {
-    fontFamily: fontFamilies.medium,
-    fontSize: 13,
-    color: colors.inkMuted,
-  },
-  sectionTitle: {
-    fontFamily: fontFamilies.semiBold,
-    fontSize: 15,
-    color: colors.ink,
-    marginBottom: spacing.md,
-    paddingHorizontal: spacing.xs,
-  },
-  portraitGrid: {
-    gap: spacing.md,
-    marginBottom: spacing.base,
-  },
-  portraitCard: {},
-  portraitTitle: {
-    fontFamily: fontFamilies.semiBold,
-    fontSize: 14,
-    marginBottom: spacing.sm,
-  },
-  portraitBody: {
-    fontFamily: fontFamilies.regular,
-    fontSize: 13,
-    lineHeight: 20,
-    color: colors.ink,
-  },
-  block: {
-    marginBottom: spacing.base,
-  },
-  blockLabel: {
-    fontFamily: fontFamilies.semiBold,
-    fontSize: 12,
-    letterSpacing: 0.5,
-    color: colors.inkMuted,
-    marginBottom: spacing.sm,
-  },
-  body: {
-    fontFamily: fontFamilies.regular,
-    fontSize: 14,
-    lineHeight: 22,
-    color: colors.ink,
-  },
-  askTitle: { fontFamily: fontFamilies.bold, fontSize: 19, lineHeight: 25, color: colors.ink },
-  askText: {
-    fontFamily: fontFamilies.regular,
-    fontSize: 15,
-    lineHeight: 21,
-    color: colors.inkMuted,
-    marginTop: spacing.xs,
-    marginBottom: spacing.base,
-  },
-  bold: {
-    fontFamily: fontFamilies.semiBold,
-    color: colors.ink,
-  },
+  block: { marginBottom: spacing.base },
+  waiting: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  waitingText: { ...typography.bodyMedium, flex: 1, color: colors.inkMuted },
+  title: { ...typography.cardTitle, color: colors.ink },
+  askText: { ...typography.body, color: colors.inkMuted, marginTop: spacing.xs, marginBottom: spacing.base },
+  body: { ...typography.body, color: colors.ink, marginTop: spacing.xs },
+  bold: { fontFamily: fontFamilies.semiBold },
+  divided: { borderTopWidth: 1, borderTopColor: colors.borderMuted, marginTop: spacing.base, paddingTop: spacing.base },
+  partTitle: { ...typography.bodySemiBold, color: colors.ink },
 })
