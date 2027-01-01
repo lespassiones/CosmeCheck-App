@@ -26,6 +26,7 @@ import {
 } from "../advisor-chat/lib.ts";
 import { normalizeAdvisorForm } from "../advisor-chat/normalizeAdvisorForm.ts";
 import { formatRoutineContext, isAnnouncementOnly, isThinAnswer, normalizeRoutineEntries, ROUTINE_FETCH_LIMIT } from "./routineContext.ts";
+import { reponsesLibres } from "./accord.ts";
 import { decodeEntities, productNameKey, restrictionViolation } from "./productGuard.ts";
 
 type ChatMessage = { role: "user" | "assistant"; content: string };
@@ -654,6 +655,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     bodyLabel ? `Peau corps : ${bodyLabel}` : "",
     skin.concerns?.length ? `Préoccupations : ${skin.concerns.map((c) => SKIN_CONCERN_LABEL[c] ?? c).join(", ")}` : "",
     skin.allergiesFreeform ? `Allergies : ${skin.allergiesFreeform}` : "",
+    ...reponsesLibres(prefs),
     (skin.goals?.length || skin.otherGoals) ? `Objectifs : ${[...(skin.goals ?? []).map((gg) => GOAL_LABEL[gg] ?? gg), skin.otherGoals ?? ""].filter(Boolean).join(", ")}` : "",
   ].filter(Boolean).join("\n");
   // ── Restrictions : COCHÉES (explicites) OU DÉDUITES par l'IA ──────────────
