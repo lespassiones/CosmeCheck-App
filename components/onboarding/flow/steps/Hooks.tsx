@@ -56,6 +56,12 @@ interface HookProps {
 
 // Marges verticales de `styles.scroll`, comptées dans la place à trouver.
 const SCROLL_PAD_V = 24 + 12
+// La place ne bouge plus depuis ce temps : on décide.
+const SETTLE_MS = 60
+// La marge du haut (SafeAreaView) arrive juste APRÈS la première mise en page et
+// rétrécit la zone. Décider au premier relevé cachait le bas de la page sous le
+// bouton, à chaque ouverture sur petit écran Android (vu le 01/01/2027).
+const TOP_INSET_MS = 250
 
 /**
  * Hauteur de l'illustration qui fait tenir l'écran sans défiler. Mesuré, pas
@@ -70,28 +76,36 @@ const SCROLL_PAD_V = 24 + 12
  * « Unable to find viewState », 29/09/2026). La maquette, elle, n'anime rien.
  */
 function useIllustrationFit(natural: number, min: number) {
+  const { top } = useSafeAreaInsets()
   const [fit, setFit] = useState({ shrink: 0, live: false })
-  const m = useRef({ viewport: 0, column: 0, done: false })
-  const reveal = useCallback((shrink: number) => {
-    if (m.current.done) return
+  const m = useRef({ viewport: 0, column: 0, changes: 0, done: false })
+  const settle = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  /** Montre le vrai écran, une seule fois, avec la dernière mesure connue. */
+  const reveal = useCallback(() => {
+    const { viewport, column, done } = m.current
+    if (done) return
     m.current.done = true
-    setFit({ shrink, live: true })
+    const measured = viewport > 0 && column > 0
+    setFit({ shrink: measured ? Math.max(0, Math.ceil(column + SCROLL_PAD_V - viewport)) : 0, live: true })
   }, [])
   const decide = useCallback(() => {
-    const { viewport, column } = m.current
-    if (viewport <= 0 || column <= 0) return
-    reveal(Math.max(0, Math.ceil(column + SCROLL_PAD_V - viewport)))
-  }, [reveal])
-  // Filet : quoi qu'il arrive (mesure absente), on montre. Assez long pour un
-  // téléphone lent à l'ouverture : à 600 ms, il passait avant la mesure et le
-  // bas de l'écran se cachait sous le bouton (vu le 01/01/2027).
+    const { viewport, column, changes, done } = m.current
+    if (done || viewport <= 0 || column <= 0) return
+    clearTimeout(settle.current)
+    settle.current = setTimeout(reveal, top > 0 && changes < 2 ? TOP_INSET_MS : SETTLE_MS)
+  }, [reveal, top])
+  // Filet : quoi qu'il arrive (mesure absente), on montre.
   useEffect(() => {
-    const t = setTimeout(() => reveal(0), 1500)
-    return () => clearTimeout(t)
+    const t = setTimeout(reveal, 1500)
+    return () => {
+      clearTimeout(t)
+      clearTimeout(settle.current)
+    }
   }, [reveal])
   const onViewportLayout = useCallback(
     (e: LayoutChangeEvent) => {
       m.current.viewport = e.nativeEvent.layout.height
+      m.current.changes += 1
       decide()
     },
     [decide],
