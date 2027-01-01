@@ -1,9 +1,9 @@
 /**
  * Etat des pistes Google Play, en LECTURE SEULE.
  *
- * Affiche pour com.cosmecheck.app : les abonnements, les quatre pistes avec leur
- * version diffusee, les binaires deposes, et l'etat de la fiche (langues, longueurs
- * de description, nombre de visuels).
+ * Affiche pour com.cosmecheck.app : les abonnements, l'etat reel des versions (en
+ * examen, publiee), les quatre pistes avec leur version diffusee, les binaires
+ * deposes, et l'etat de la fiche (langues, longueurs de description, visuels).
  *
  * Ne modifie rien. L'API Play impose d'ouvrir une "edition" pour lire les pistes :
  * elle est supprimee dans un `finally`, y compris en cas d'erreur. Deux editions
@@ -89,6 +89,18 @@ for (const s of subs.body?.subscriptions ?? []) {
   console.log(`  ${s.productId.padEnd(20)} ${plans}`)
 }
 if (!subs.body?.subscriptions) console.log(' ', JSON.stringify(subs.body))
+
+// ── Etat reel : « completed » sur une piste veut dire envoye, pas publie ───────
+const VIE = { IN_REVIEW: 'en examen', PUBLISHED: 'publiee' }
+console.log('\nETAT REEL')
+for (const piste of ['production', 'internal']) {
+  const { body } = await get(`${API}/tracks/${piste}/releases`)
+  for (const r of body?.releases ?? []) {
+    const vie = r.releaseLifecycleState.replace('RELEASE_LIFECYCLE_STATE_', '')
+    const codes = (r.activeArtifacts ?? []).map((a) => a.versionCode).join(', ')
+    console.log(`  ${piste.padEnd(12)} ${r.releaseName} (${codes})  ${VIE[vie] ?? vie}`)
+  }
+}
 
 // ── Pistes, binaires, fiche (edition temporaire) ──────────────────────────────
 const created = await fetch(`${API}/edits`, { method: 'POST', headers: H })
