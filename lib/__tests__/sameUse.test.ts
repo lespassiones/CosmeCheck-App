@@ -4,7 +4,7 @@
  * Ce qui ne doit jamais régresser : un savon solide à la place d'une douche, une
  * crème sans filtre à la place d'une crème SPF, un lot ou une recharge.
  */
-import { isBar, isForOtherSkin, isForSomethingElse, isSameUse, isTrueSoap, kindOf, saysSameUse } from '@/lib/catalog/sameUse'
+import { isBar, isForOtherSkin, isForSomethingElse, isMisfiled, isSameUse, isTrueSoap, kindOf, saysSameUse } from '@/lib/catalog/sameUse'
 
 const GEL = 'Aqua, Glycerin, Coco-Glucoside, Cocamidopropyl Betaine'
 const SOAP = 'Sodium Olivate, Sodium Cocoate, Aqua, Glycerin'
@@ -85,8 +85,36 @@ describe('un savon n’est pas une douche', () => {
   })
   it('un nom muet passe, mais ne prouve rien', () => {
     expect(isSameUse(p('Cicaplast B5+'), p('Crème hydratante'))).toBe(true)
-    expect(saysSameUse('Cicaplast B5+', 'Crème hydratante')).toBe(false)
-    expect(saysSameUse('Baume réparateur', 'Crème hydratante')).toBe(true)
+    expect(saysSameUse('Cicaplast B5+', { name: 'Crème hydratante' })).toBe(false)
+    expect(saysSameUse('Baume réparateur', { name: 'Crème hydratante' })).toBe(true)
+  })
+})
+
+describe('les mauvaises propositions du contrôle du 01/01/2027', () => {
+  it('une lotion purifiante est un tonique, pas un lait pour le corps', () => {
+    for (const name of ['Effaclar Lotion astringente', 'Lotion purifiante', 'Lotion anti-imperfections']) expect(kindOf(name)).toBe('tonique')
+    expect(kindOf('Lotion corporelle au karité')).toBe('lait')
+    expect(isSameUse(p('Lotion corporelle au karité'), p('Lotion purifiante'))).toBe(false)
+  })
+  it('des croûtes de lait ne se soignent pas à l’arnica, et pour un bébé le nom doit le dire', () => {
+    const mine = { name: 'Kelual Émulsion Croûtes de Lait Bébé', category: 'soin-et-hygiene-bebe/soin-bebe' }
+    expect(isForSomethingElse('Arnica Crème', mine.name)).toBe(true)
+    expect(isForSomethingElse('Crème douce bébé', mine.name)).toBe(true)
+    expect(saysSameUse('Crème hydratante', { name: 'Crème bébé' })).toBe(false)
+    expect(saysSameUse('Crème hydratante bébé', { name: 'Crème bébé' })).toBe(true)
+    expect(saysSameUse('Crème hydratante', { name: 'Crème douce', category: 'soin-et-hygiene-bebe/creme' })).toBe(false)
+  })
+  it('un soin de la peau rangé parmi les cheveux : ni proposé, ni remplacé', () => {
+    const shelf = 'coiffure/apres-shampooing'
+    expect(isForSomethingElse('Cure régénérante pour la peau mature', 'Glycolic Gloss sérum sans rinçage', shelf)).toBe(true)
+    expect(isForSomethingElse('Gel douche corps et cheveux', 'Shampooing doux', shelf)).toBe(false)
+    expect(isMisfiled({ name: 'Derma Skin Clear gel nettoyant', category: 'coiffure/shampooing' })).toBe(true)
+    expect(isMisfiled({ name: 'Shampooing peaux sensibles', category: 'coiffure/shampooing' })).toBe(false)
+    expect(isMisfiled({ name: 'Crème visage', category: 'soin-du-corps-et-visage/creme-hydratante' })).toBe(false)
+  })
+  it('un savon vendu en millilitres se verse', () => {
+    expect(isBar(p('Savon Extra Pur de Marseille 500 ml', SOAP))).toBe(false)
+    expect(isBar(p('Savon de Marseille 300 g', SOAP))).toBe(true)
   })
 })
 

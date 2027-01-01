@@ -16,9 +16,10 @@ export interface Described {
   category?: string | null
 }
 
+const CHILD = /\b(bebes?|baby|babies|kids?|enfants?|juniors?|ados?|peques)\b/
 /** Fait pour quelqu'un d'autre : écarté, sauf si le sien l'est aussi. */
 const AUDIENCES: readonly RegExp[] = [
-  /\b(bebes?|baby|babies|kids?|enfants?|juniors?|ados?|peques)\b/,
+  CHILD,
   /\b(hommes?|men|man)\b/,
 ]
 
@@ -39,12 +40,17 @@ const GESTURES: readonly RegExp[] = [
   /\b(barbe|beard|rasage|shave|shaving)\b/,
   /\b(intim[eo]s?|intimate)\b/,
   /\b(tattoo|tatouages?)\b/,
+  /\bcroutes? de lait\b/,
+  /\b(arnica|coups|bleus|ecchymoses?)\b/,
   /\b(teintee?s?|tinted|bb|cc)\b/,
   /\b(peelings?|exfoliant\w*|exfoliat\w*|gommages?|gommant\w*|scrubs?|aha|bha|retinol|retinal|acide (citrique|glycolique|salicylique|lactique|mandelique|azelaique))\b/,
 ]
 
-/** Un soin des cheveux n'est pas un soin de la peau. L'inverse reste permis : un gel « corps et cheveux » lave le corps. */
-const HAIR = /\b(cheveux|hair|shampo\w*|capillaires?)\b/
+/** Un soin des cheveux n'est pas un soin de la peau. Un gel « corps et cheveux », lui, lave le corps. */
+const HAIR = /\b(cheveux|cheveu|chevelu|hair|scalp|shampo\w*|capillaires?|boucles?)\b/
+const SKIN = /\b(peaux?|visage|corps|skin|face|facial|body)\b/
+/** Un nom de soin de la peau, dans un rayon pour les cheveux : la fiche est mal rangée. */
+const isSkinAmongHair = (name: string, shelf: string): boolean => /^coiffure/.test(shelf) && SKIN.test(name) && !HAIR.test(name)
 
 /** Éclaircir la peau n'est pas un soin. Pour les dents, c'est une promesse ordinaire. */
 const LIGHTENING = /\b(eclaircissant\w*|lightening|whitening|blanchissant\w*)\b/
@@ -65,6 +71,7 @@ export function isForSomethingElse(name: string | null, mine: string, category: 
   if (LIGHTENING.test(his) && !/dentaire/.test(shelf)) return true
   if (AUDIENCES.some((re) => re.test(his) && !re.test(own) && !re.test(shelf))) return true
   if (HAIR.test(his) && !HAIR.test(own) && !/^coiffure/.test(shelf)) return true
+  if (isSkinAmongHair(his, shelf)) return true
   // Un geste à lui, que ni le sien ni le rayon ne disent.
   if (GESTURES.some((re) => re.test(his) && !re.test(own) && !re.test(shelf))) return true
   // Un geste à elle, que le rayon ne dit pas : il faut que le remplaçant en partage un.
@@ -87,7 +94,8 @@ const KINDS: readonly [kind: string, use: string, re: RegExp][] = [
   ['demaquillant', 'laver', /\b(demaquillant\w*|make-?up remover)\b/],
   ['baume', 'hydrater', /\b(baume|balm)\b/],
   ['huile', 'huiler', /\b(huile|oil)\b/],
-  ['tonique', 'tonifier', /\b(toniques?|toner|brume|mist|eau florale|hydrolat)\b/],
+  // « Lotion purifiante » ou « astringente » : un tonique, pas un lait pour le corps.
+  ['tonique', 'tonifier', /\b(toniques?|toner|brume|mist|eau florale|hydrolat)\b|\blotion\b.*\b(astringent\w*|purifiant\w*|(anti-?)?imperfections?)\b/],
   ['lait', 'hydrater', /\b(lait|milk|lotion)\b/],
   ['creme', 'hydrater', /\b(creme|cream|soin|hydratant\w*|moisturi[sz]er)\b/],
 ]
@@ -108,7 +116,7 @@ export const isTrueSoap = (ingredientsText: string | null): boolean =>
 
 const SOLID = /\b(solides?|solid|pains?|bar|barre|galets?|savonnettes?)\b/
 const SOAP_NAME = /\b(savons?|soaps?)\b/
-const POURED = /\b(liquides?|liquid|gel|creme|cream|mousse|huile|oil|douche|shower|lotion|lait)\b/
+const POURED = /\b(liquides?|liquid|gel|creme|cream|mousse|huile|oil|douche|shower|lotion|lait)\b|\b\d+ ?(ml|cl)\b/
 
 /** Un pain à faire mousser dans la main : un autre geste qu'un gel, qu'on ne remplace pas par lui. */
 export function isBar(p: Pick<Described, 'name' | 'ingredientsText'>): boolean {
@@ -127,11 +135,20 @@ export function isForOtherSkin(name: string | null, skin: 'seche' | 'grasse' | n
   return (skin === 'seche' ? FOR_OILY_SKIN : FOR_DRY_SKIN).test(normalizeToken(name ?? ''))
 }
 
-/** Vrai si son nom dit qu'il sert à la même chose (ou si le sien ne dit rien). Demandé au produit montré en entier. */
-export function saysSameUse(name: string | null, mine: string | null): boolean {
-  const own = kindRow(mine)
+/**
+ * Vrai si son nom dit qu'il sert à la même chose (ou si le sien ne dit rien). Demandé
+ * au produit montré en entier. Pour un enfant, son nom doit le dire aussi.
+ */
+export function saysSameUse(name: string | null, mine: Pick<Described, 'name' | 'category'>): boolean {
+  const forChild = /^soin-et-hygiene-bebe/.test(mine.category ?? '') || CHILD.test(normalizeToken(mine.name ?? ''))
+  if (forChild && !CHILD.test(normalizeToken(name ?? ''))) return false
+  const own = kindRow(mine.name)
   return !own || kindRow(name)?.[1] === own[1]
 }
+
+/** Son nom dit « visage », son rayon dit « shampooing » : on ne sait pas par quoi le remplacer. */
+export const isMisfiled = (p: Pick<Described, 'name' | 'category'>): boolean =>
+  isSkinAmongHair(normalizeToken(p.name ?? ''), shelfWords(p.category))
 
 /** Le même geste que le sien. Un nom qui ne dit rien ne prouve pas le contraire : le rayon décide. */
 export function isSameUse(p: Described, mine: Described): boolean {

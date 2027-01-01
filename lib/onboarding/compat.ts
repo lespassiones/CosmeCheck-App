@@ -214,7 +214,10 @@ function buildBadPoints(ctx: {
       const opt = RESTRICTION_OPTIONS.find((o) => o.key === key)
       if (!opt) continue
       const hits = ordered.filter((m) => fresh(m) && (m.tags ?? []).some((t) => opt.families.includes(t)))
-      if (hits.length > 0) families.push({ alert: opt.alert, short: opt.short, hits })
+      if (hits.length === 0) continue
+      // Benzyl Alcohol seul (un conservateur, le plus souvent) n'est pas « du parfum ».
+      const allergenOnly = key === 'parfum' && !hits.some((m) => (m.tags ?? []).includes('parfum-synthese'))
+      families.push({ alert: allergenOnly ? 'un allergène de parfum' : opt.alert, short: opt.short, hits })
     }
     if (families.length === 1) {
       const f = families[0]

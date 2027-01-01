@@ -160,7 +160,7 @@ describe('buildOnboardingCompat : ce qui ne va pas pour elle (12/12/2026)', () =
       matches: list(...clean, m('LINALOOL', 'Jaune', ['allergene-parfumant'])),
       skin: 'normale',
     })!
-    expect(c.badPoints[0]).toBe('Contient du parfum (Linalool), que tu veux éviter')
+    expect(c.badPoints[0]).toBe('Contient un allergène de parfum (Linalool), que tu veux éviter')
   })
 
   it('plusieurs familles évitées : une seule ligne', () => {

@@ -244,6 +244,9 @@ describe('le premier, montré en entier', () => {
   })
   it('dit dans son nom qu’il sert à la même chose', () => {
     expect(first(draft(), read({ brand: 'Avène', name: 'Hydrance', score: 20 }, { brand: 'Nuxe', score: 17 })).brand).toBe('Nuxe')
+    // Du bicarbonate à la place d'un dentifrice : une grande marque ne suffit pas.
+    const paste = draft({ scanned: { ...scanned, name: 'Dentifrice en pastille', category: 'hygiene-dentaire/dentifrice' } })
+    expect(keepBetter({ draft: paste, mine: 20, read: read({ brand: 'Avène', name: 'Bicarbonate de sodium', score: 20 }) })).toEqual([])
   })
   it('a une photo nette quand deux se valent', () => {
     const neat = 'https://incibeauty.com/photos/products/large/a.jpg'

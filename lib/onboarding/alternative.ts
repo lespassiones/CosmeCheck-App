@@ -48,7 +48,7 @@ import {
   resolveAlternativesQuery,
   type AlternativesQuery,
 } from '@/lib/catalog/productTypeCategory'
-import { isForOtherSkin, isSameUse, kindOf, saysSameUse } from '@/lib/catalog/sameUse'
+import { isForOtherSkin, isMisfiled, isSameUse, kindOf, saysSameUse } from '@/lib/catalog/sameUse'
 import { classifyFormulation, type Galenic } from '@/lib/inci/formulation'
 import { GOOD_FOR_YOU } from '@/lib/offer/goodForYou'
 import { draftRestrictionFamilies } from '@/lib/onboarding/buildPreferences'
@@ -302,9 +302,10 @@ export function compatFor(
  * Garde ceux qui font VRAIMENT mieux pour elle, le plus utile d'abord : son score
  * et les points de présentation. À égalité, l'ordre de la présélection reste.
  *
- * Le premier est montré en entier : il lui faut une marque qu'elle connaît, à
- * défaut une marque vendue ici et un nom qu'elle peut lire ; et un nom qui dit qu'il
- * sert à la même chose. Sinon, on ne montre rien.
+ * Le premier est montré en entier : il lui faut un nom qui dit qu'il sert à la même
+ * chose, et une marque qu'elle connaît, à défaut une marque vendue ici et un nom
+ * qu'elle peut lire. Sinon, on ne montre rien (01/01/2027 : du bicarbonate de grande
+ * marque proposé à la place d'un dentifrice).
  */
 export function keepBetter(input: {
   draft: OnboardingDraft
@@ -343,11 +344,9 @@ export function keepBetter(input: {
     .map((b, i) => ({ b, i, rank: b.score + appeal(b, wanted) }))
     .sort((x, y) => y.rank - x.rank || x.i - y.i)
     .map(({ b }) => b)
-  const alike = ranked.filter((b) => saysSameUse(b.name, scanned?.name ?? null))
+  const alike = ranked.filter((b) => !scanned || saysSameUse(b.name, { name: scanned.name, category: scanned.category }))
   const first =
-    alike.find((b) => isFamousBrand(b.brand)) ??
-    alike.find((b) => isKnownBrand(b.brand) && readsInFrench(b)) ??
-    ranked.find((b) => isFamousBrand(b.brand))
+    alike.find((b) => isFamousBrand(b.brand)) ?? alike.find((b) => isKnownBrand(b.brand) && readsInFrench(b))
   return first ? [first, ...ranked.filter((b) => b !== first)] : []
 }
 
@@ -476,7 +475,7 @@ async function search(draft: OnboardingDraft, product: ScannedProduct, mine: num
     fetchFamilyIngredientNames(families).catch(() => [] as string[]),
   ])
   const query = resolveAlternativesQuery({ catalogCategory: category, productName: product.name })
-  if (!query) return NOTHING
+  if (!query || isMisfiled({ name: product.name, category })) return NOTHING
   const exclusion = buildExclusionSet({
     restrictions: { families, ingredients: draft.restrictionIngredients },
     familyIngredientNames: familyNames,
@@ -502,13 +501,18 @@ async function search(draft: OnboardingDraft, product: ScannedProduct, mine: num
     // Les mieux notés d'abord : leurs comptes de couleurs viennent de la base.
     best.forEach(add)
     known.forEach(add)
-    picked = shortlist({ candidates: [...byEan.values()], mine: product, exclusion, draft })
+    picked = shortlist({ candidates: [...byEan.values()], mine: product, exclusion, draft, max: READ_MAX * 2 })
     if (picked.length >= READ_MAX || best.every((rows) => rows.length < PAGE)) break
   }
-  const read = await Promise.all(
-    picked.map(async (p) => ({ product: p, read: await matchIngredients(p.ingredientsText ?? '') })),
-  )
-  return { list: keepBetter({ draft, mine, read }), looked: byEan.size }
+  // Aucun des douze premiers ne lui va : les douze suivants, une seule fois.
+  for (const batch of [picked.slice(0, READ_MAX), picked.slice(READ_MAX)]) {
+    const read = await Promise.all(
+      batch.map(async (p) => ({ product: p, read: await matchIngredients(p.ingredientsText ?? '') })),
+    )
+    const list = keepBetter({ draft, mine, read })
+    if (list.length > 0) return { list, looked: byEan.size }
+  }
+  return { list: [], looked: byEan.size }
 }
 
 const memo = new Map<string, Promise<BetterSearch>>()
