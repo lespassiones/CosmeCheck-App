@@ -15,13 +15,14 @@
  */
 import type { PaywallSource } from '@/lib/analytics/events'
 import type { Bilan } from '@/lib/offer/bilan'
-import { ALL_REPLACEMENTS, firstAnswers, frenchDay, type OfferRules } from '@/lib/offer/rules'
+import { firstAnswers, frenchDay, type OfferRules } from '@/lib/offer/rules'
 
 /** Espace insécable : « 88 % » et « 3 jours » ne se coupent pas en fin de ligne. */
 const NB = String.fromCharCode(0xa0)
 
 const s = (n: number): string => (n > 1 ? 's' : '')
-export const products = (n: number): string => `${n} produit${s(n)}`
+/** Le nombre ne quitte pas son mot : « il te reste 4 » puis « produits » à la ligne se lisait mal. */
+export const products = (n: number): string => `${n}${NB}produit${s(n)}`
 
 // ── L'offre : son titre, selon ce qu'elle voulait faire ──────────────────
 
@@ -251,17 +252,27 @@ const now = (period: string): string =>
 
 export const answers = (n: number): string => `${n} réponse${s(n)} de Perle`
 
+/** Ce que le parcours vient déjà de lui donner, avant le compte. */
+export interface Welcome {
+  /** Son premier produit a été vérifié pour elle : c'est sa première réponse. */
+  answered: boolean
+  /** Son remplaçant a été montré en entier : c'est celui qui est offert. */
+  replaced: boolean
+}
+
 /**
- * Ce que donne le gratuit, tel que le serveur l'applique. `newcomer` : elle
- * arrive, ses réponses de bienvenue et son remplaçant offert l'attendent.
+ * Ce que donne le gratuit, tel que le serveur l'applique. `welcome` : elle arrive, et
+ * ce qu'elle vient de voir compte déjà (« dont celle-ci »). `null` : elle a un compte.
  */
-export function freeLine(rules: OfferRules, newcomer: boolean): string {
+export function freeLine(rules: OfferRules, welcome: Welcome | null): string {
   const usual = `${answers(rules.amount)} ${per(rules.period)}`.trim()
-  if (!newcomer) return usual
+  if (!welcome) return usual
   const n = rules.replacements
-  const gift = n > 0 && n !== ALL_REPLACEMENTS ? `, et ${n} remplaçant${s(n)} offert${s(n)}` : ''
+  const gift =
+    n <= 0 ? '' : welcome.replaced && n === 1 ? ', et ce remplaçant offert' : `, et ${n} remplaçant${s(n)} offert${s(n)}`
   if (rules.welcome <= 0 || !now(rules.period)) return usual + gift
-  return `${answers(firstAnswers(rules))} ${now(rules.period)}, puis ${rules.amount} ${per(rules.period)}${gift}`
+  const first = welcome.answered ? ', dont celle-ci' : ''
+  return `${answers(firstAnswers(rules))} ${now(rules.period)}${first}, puis ${rules.amount} ${per(rules.period)}${gift}`
 }
 
 export const PREMIUM_LINE = "Tout, aujourd'hui"
@@ -294,7 +305,7 @@ export const BUY_LABEL = 'Vérifier tous mes produits'
 
 /** La fenêtre du magasin vient d'être refermée sans payer. */
 export const PAYMENT_CLOSED = {
-  title: 'Pas de souci.',
+  title: "Pas de souci, rien n'a été payé.",
   text: 'Ton bilan et tes réponses gratuites restent ici.',
   monthly: 'Voir la formule au mois',
   again: 'Revoir les formules',

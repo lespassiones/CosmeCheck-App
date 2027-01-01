@@ -24,6 +24,7 @@ import { phCapture } from '@/lib/analytics/posthog'
 import { registerPushToken } from '@/lib/notifications/pushToken'
 import { buildOnboardingPreferences } from '@/lib/onboarding/buildPreferences'
 import { clearDraft, type OnboardingDraft } from '@/lib/onboarding/draft'
+import { flushFirstProduct, queueFirstProduct } from '@/lib/onboarding/firstProduct'
 
 function asPrefs(p: unknown): Record<string, unknown> {
   return p && typeof p === 'object' && !Array.isArray(p) ? (p as Record<string, unknown>) : {}
@@ -97,5 +98,8 @@ export async function applyOnboardingDraft(params: {
     scanned: Boolean(draft.scanned),
   })
 
+  // Noté sur l'appareil AVANT d'effacer le brouillon : rien ne se perd entre les deux.
+  await queueFirstProduct(userId, draft)
   await clearDraft()
+  void flushFirstProduct(userId, queryClient)
 }

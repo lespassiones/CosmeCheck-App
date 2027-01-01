@@ -36,11 +36,11 @@ function joinPrecision(...parts: (string | null | undefined)[]): string | undefi
     .join(' · ')
   return text ? text.slice(0, PRECISION_MAX) : undefined
 }
+import { CONSENT_VERSION } from '@/lib/legal/consentVersion'
+import { openedReplacements, withOpened } from '@/lib/offer/replacementAccess'
 import type { OnboardingDraft } from '@/lib/onboarding/draft'
 import { productPart } from '@/lib/onboarding/product'
 import { wastedEuros } from '@/lib/onboarding/qualify'
-
-export const ONBOARDING_CONSENT_VERSION = 1
 
 /** Champs du profil beauté issus du brouillon (seulement ceux répondus). */
 export function draftToSkinPatch(d: OnboardingDraft): Partial<SkinProfile> {
@@ -111,7 +111,7 @@ export function buildOnboardingPreferences(
     next.data_consent = {
       granted: true,
       at: d.consent?.at ?? nowIso,
-      version: d.consent?.version ?? ONBOARDING_CONSENT_VERSION,
+      version: d.consent?.version ?? CONSENT_VERSION,
     }
   }
 
@@ -125,6 +125,12 @@ export function buildOnboardingPreferences(
   // Paywall déjà montré dans le parcours invité : l'AuthGuard ne le remontre pas
   // après l'inscription.
   if (d.paywallSeen) next.paywall_shown = true
+
+  // Son remplaçant offert est celui du parcours. Le serveur tient le compte ; cette
+  // mémoire sert quand il ne répond pas (`lib/offer/replacementAccess.ts`).
+  if (d.better?.length && d.scanned?.ean) {
+    next.replacements = withOpened(openedReplacements(current), d.scanned.ean)
+  }
 
   // Trace du parcours (analyse produit), jamais une donnée de santé.
   next.onboarding = {

@@ -12,6 +12,8 @@
  */
 import type { QueryClient } from '@tanstack/react-query'
 
+import { CHECKED_PRODUCTS_KEY } from '@/lib/offer/keys'
+
 export const ANALYSIS_LIST_ROOT_KEYS = [
   'history',
   // Scans de l'Historique (hooks/useScanHistory) : relus à l'ouverture de l'onglet.
@@ -20,6 +22,8 @@ export const ANALYSIS_LIST_ROOT_KEYS = [
   'favorites',
   'has-analyses',
   'routine-eligible-analyses',
+  // Le bilan : un produit vérifié puis supprimé n'y est plus.
+  CHECKED_PRODUCTS_KEY,
 ] as const
 
 export function invalidateAnalysisLists(
@@ -31,4 +35,10 @@ export function invalidateAnalysisLists(
   }
   // Suppression : la routine peut référencer l'analyse retirée.
   if (opts.routine) void queryClient.invalidateQueries({ queryKey: ['routine'] })
+}
+
+/** Un produit vient d'être vérifié pour elle : ses réponses restantes et son bilan changent. */
+export function invalidateAfterCheck(queryClient: QueryClient): void {
+  void queryClient.invalidateQueries({ queryKey: ['credits'] })
+  void queryClient.invalidateQueries({ queryKey: [CHECKED_PRODUCTS_KEY] })
 }

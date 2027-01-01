@@ -195,8 +195,6 @@ function withLabel(found: string | null | undefined, i: NamedIngredient): ShownN
   return { main, inci: sameName(main, i.name) ? null : label }
 }
 
-export const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
-
 /** « huile de ricin hydrogénée et éthoxylée (PEG-40 Hydrogenated Castor Oil) ». L'écran met la parenthèse en petit. */
 export function nameLine({ main, inci }: ShownName): string {
   // Une parenthèse dans une parenthèse se lit mal : « CI 77891 (Titanium Dioxide) ».

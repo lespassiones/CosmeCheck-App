@@ -29,6 +29,8 @@ import {
 } from '@/lib/skin/profile'
 import { useAuth } from '@/hooks/useAuth'
 import { showToast } from '@/components/shared/Toast'
+import { CONSENT_VERSION } from '@/lib/legal/consentVersion'
+import { capital } from '@/lib/utils/capital'
 import { withTimeout } from '@/lib/utils/withTimeout'
 
 /**
@@ -92,9 +94,6 @@ interface UseProfileReturn {
   updateProfile: (updates: Record<string, unknown>, opts?: UpdateProfileOptions) => Promise<void>
   refresh: () => void
 }
-
-/** Version du texte consenti. À incrémenter si la finalité change vraiment. */
-export const DATA_CONSENT_VERSION = 1
 
 /** Lit `preferences` comme un objet exploitable (jamais null). */
 function asPrefsObject(
@@ -192,11 +191,10 @@ export function useProfile(): UseProfileReturn {
   )
 
   const firstName = useMemo<string | null>(() => {
-    const fromProfile = profile?.first_name?.trim()
-    if (fromProfile) return fromProfile
     const meta = user?.user_metadata as { first_name?: unknown } | undefined
     const fromMeta = typeof meta?.first_name === 'string' ? meta.first_name.trim() : ''
-    return fromMeta.length > 0 ? fromMeta : null
+    // « ina » tapé au clavier se lit « Ina » partout.
+    return capital(profile?.first_name?.trim() || fromMeta) || null
   }, [profile?.first_name, user?.user_metadata])
 
   /**
@@ -297,7 +295,7 @@ export function useProfile(): UseProfileReturn {
       data_consent: {
         granted: true,
         at: new Date().toISOString(),
-        version: DATA_CONSENT_VERSION,
+        version: CONSENT_VERSION,
       },
     }
     // Optimiste + SYNCHRONE : le guard voit le consentement dans le même tick,
@@ -309,7 +307,7 @@ export function useProfile(): UseProfileReturn {
         : ({ id: userId, preferences: nextPreferences } as UserProfileRow),
     )
     await mutation.mutateAsync(next)
-    phCapture('data_consent_granted', { version: DATA_CONSENT_VERSION })
+    phCapture('data_consent_granted', { version: CONSENT_VERSION })
   }, [userId, queryClient, queryKey, profile?.preferences, mutation])
 
   const updateProfile = useCallback(

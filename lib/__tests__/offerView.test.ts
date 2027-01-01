@@ -49,8 +49,11 @@ const guest = (patch: Partial<OnboardingDraft> = {}): OfferPerson => {
   return readOfferPerson(buildOnboardingPreferences({}, d, ISO), { firstName: d.firstName ?? null })
 }
 
-const view = (person: OfferPerson, patch: Partial<OfferViewInput> = {}): OfferView =>
+const exactView = (person: OfferPerson, patch: Partial<OfferViewInput> = {}): OfferView =>
   offerView({ source: 'onboarding', person, rules: DEFAULT_RULES, newcomer: true, answersLeft: null, now: THURSDAY, ...patch })
+/** La même, avec des espaces ordinaires : ceux qui ne se coupent pas ont leur essai à part. */
+const view = (person: OfferPerson, patch: Partial<OfferViewInput> = {}): OfferView =>
+  JSON.parse(JSON.stringify(exactView(person, patch)).split(NB).join(' ')) as OfferView
 
 const checked = (key: string, score: number): CheckedProduct => ({ key, brand: null, name: key, imageUrl: null, score })
 
@@ -69,13 +72,25 @@ describe('fin du parcours', () => {
     expect(v.slots).toMatchObject({ closed: 4, more: 0, best: null })
     expect(v.slots?.checked.map((c) => c.score)).toEqual([44])
     expect(v.finish).toEqual({
-      free: `En gratuit, tu finis le lundi${NB}11${NB}janvier.`,
+      free: 'En gratuit, tu finis le lundi 11 janvier.',
       premium: "Avec Premium, aujourd'hui.",
     })
     expect(v.result?.better).toMatchObject({ name: 'Hydrance', score: 92, count: 2 })
-    expect(v.free).toBe('3 réponses de Perle cette semaine, puis 1 par semaine, et 1 remplaçant offert')
+    expect(v.free).toBe('3 réponses de Perle cette semaine, dont celle-ci, puis 1 par semaine, et ce remplaçant offert')
     expect(v.premiumSmall).toBe("jusqu'à 50 réponses par jour")
     expect(v.lines).toHaveLength(4)
+  })
+
+  it('le nombre et la date ne se coupent pas en fin de ligne', () => {
+    const v = exactView(guest())
+    expect(v.title.strong).toBe(`4${NB}produits`)
+    expect(v.finish?.free).toContain(`lundi${NB}11${NB}janvier`)
+  })
+
+  it('un produit à garder : la réponse est comptée, le remplaçant reste à prendre', () => {
+    const v = view(guest({ compatSummary: { score: 84, label: 'Compatible', watch: 0 }, better: undefined }))
+    expect(v.free).toBe('3 réponses de Perle cette semaine, dont celle-ci, puis 1 par semaine, et 1 remplaçant offert')
+    expect(v.result).toBeNull()
   })
 
   it('1 à 3 produits : ses soins, sa peau et son souci, sans date', () => {
@@ -150,8 +165,31 @@ describe("dans l'appli", () => {
     })
     expect(v.slots?.checked).toHaveLength(3)
     expect(v.slots?.closed).toBe(2)
-    expect(v.finish?.free).toBe(`En gratuit, tu finis le lundi${NB}11${NB}janvier.`)
+    expect(v.finish?.free).toBe('En gratuit, tu finis le lundi 11 janvier.')
     expect(v.free).toBe('1 réponse de Perle par semaine')
+  })
+
+  it('une minute après l inscription : la même date que dans le parcours', () => {
+    // Son premier produit, vérifié par l'appli : 2 réponses sur 3, et il reste 4 produits.
+    const now = (checkedNow: CheckedProduct[]) =>
+      readOfferPerson(buildOnboardingPreferences({}, lina, ISO), { firstName: 'Lina', checked: checkedNow })
+    const before = view(guest()).finish
+    for (const person of [now([]), now([checked('3600542663199', 41)])]) {
+      expect(view(person, { source: 'pill', newcomer: false, answersLeft: 2 }).finish).toEqual(before)
+    }
+  })
+
+  it('un code court (8 ou 12 chiffres) : le produit du parcours ne compte qu une fois', () => {
+    const d = { ...lina, scanned: { ...lina.scanned!, ean: '30159839' } }
+    const p = readOfferPerson(buildOnboardingPreferences({}, d, ISO), { firstName: null, checked: [checked('0000030159839', 52)] })
+    expect(p.bilan.checked).toHaveLength(1)
+    // Et c'est le score de sa fiche qui se lit, partout.
+    expect([p.first?.score, p.bilan.checked[0].score]).toEqual([52, 52])
+  })
+
+  it('sa fiche dit finalement « à garder » : plus de remplaçant à côté', () => {
+    const p = readOfferPerson(buildOnboardingPreferences({}, lina, ISO), { firstName: null, checked: [checked('3600542663199', 72)] })
+    expect(p.better).toBeNull()
   })
 
   it('un remplaçant : les vrais nombres de la fiche', () => {

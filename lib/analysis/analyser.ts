@@ -46,6 +46,8 @@ export interface RunAnalysisParams {
   addToRoutine?: boolean
   /** Type de produit (hint pour la catégorisation serveur). */
   productType?: string
+  /** Enregistrée par l'appli elle-même (produit du parcours) : ce n'est pas un scan de plus. */
+  quiet?: boolean
 }
 
 /** Item enrichi côté client avec le flag de restriction utilisateur. */
@@ -341,9 +343,11 @@ export async function runAnalysis(params: RunAnalysisParams): Promise<RunAnalysi
     addedToRoutine,
   }
 
-  // Compteur de scans réussis (re-demande d'opt-in notifications au 2e scan).
-  void bumpScanCount()
-  phCapture('scan_completed', { source: params.source })
+  if (!params.quiet) {
+    // Compteur de scans réussis (re-demande d'opt-in notifications au 2e scan).
+    void bumpScanCount()
+    phCapture('scan_completed', { source: params.source })
+  }
 
   return { analysisId, response: enriched }
 }

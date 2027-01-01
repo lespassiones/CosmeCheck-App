@@ -31,7 +31,7 @@ import { colors } from '@/constants/colors'
 import { fontFamilies } from '@/constants/typography'
 import { LegalModal, type LegalDoc } from '@/components/legal/LegalModal'
 import { ConsentDetails } from '@/components/consent/ConsentDetails'
-import { ONBOARDING_CONSENT_VERSION } from '@/lib/onboarding/buildPreferences'
+import { CONSENT_VERSION } from '@/lib/legal/consentVersion'
 import { phCapture } from '@/lib/analytics/posthog'
 import { haptic } from '@/lib/haptics'
 import { productPart, yours } from '@/lib/onboarding/product'
@@ -73,7 +73,7 @@ export const ConsentStep: FC<StepProps & { asSheet: boolean }> = ({ draft, updat
     if (granted) haptic.success()
     else haptic.selection()
     update({
-      consent: { granted, at: new Date().toISOString(), version: ONBOARDING_CONSENT_VERSION },
+      consent: { granted, at: new Date().toISOString(), version: CONSENT_VERSION },
     })
     next()
   }

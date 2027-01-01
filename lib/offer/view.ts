@@ -86,8 +86,10 @@ export function offerView(input: OfferViewInput): OfferView {
       ? buildSlots([], numbers?.count ?? 0, numbers?.best ?? null)
       : buildSlots(bilan.checked, left)
 
-  // Dans le parcours, son premier produit a déjà pris une réponse.
-  const answers = newcomer ? firstAnswers(rules) - Math.min(1, bilan.checked.length) : input.answersLeft
+  // Dans le parcours, son premier produit a déjà pris une réponse : l'inscription la
+  // prend vraiment (`lib/onboarding/firstProduct.ts`), la date reste donc la même.
+  const answered = personal && person.first !== null
+  const answers = newcomer ? firstAnswers(rules) - (answered ? 1 : 0) : input.answersLeft
   const date = left > 0 && answers !== null ? freeFinishDate({ left, answers, rules, now }) : null
 
   return {
@@ -97,7 +99,7 @@ export function offerView(input: OfferViewInput): OfferView {
     finish: date ? finishLine(date, bilan.atLeast) : null,
     result: person.first && person.better ? { mine: person.first, better: person.better } : null,
     lines: premiumLines(person),
-    free: freeLine(rules, newcomer),
+    free: freeLine(rules, newcomer ? { answered, replaced: person.better !== null } : null),
     premiumSmall: premiumSmall(rules),
   }
 }

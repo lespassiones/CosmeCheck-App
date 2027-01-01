@@ -4,19 +4,13 @@
  * partagée, gardée en cache : l'offre s'ouvre avec ses vrais nombres.
  */
 import { useMemo } from 'react'
-import { useQuery, type QueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 
 import { useAuth } from '@/hooks/useAuth'
 import { useProfile } from '@/hooks/useProfile'
 import { readCheckedProducts } from '@/lib/offer/checkedProducts'
+import { CHECKED_PRODUCTS_KEY } from '@/lib/offer/keys'
 import { readOfferPerson, type OfferPerson } from '@/lib/offer/person'
-
-export const CHECKED_PRODUCTS_KEY = 'checked-products'
-
-/** Un produit vient d'être vérifié, ou une analyse supprimée. */
-export function invalidateCheckedProducts(queryClient: QueryClient): void {
-  void queryClient.invalidateQueries({ queryKey: [CHECKED_PRODUCTS_KEY] })
-}
 
 export function useOfferPerson(): { person: OfferPerson; isLoading: boolean } {
   const { user } = useAuth()

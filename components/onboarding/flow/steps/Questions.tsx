@@ -46,7 +46,8 @@ import { useCountUp } from '@/components/design/motion'
 import { colors } from '@/constants/colors'
 import { fontFamilies } from '@/constants/typography'
 import { haptic } from '@/lib/haptics'
-import { capital, chosenName } from '@/lib/inci/displayName'
+import { chosenName } from '@/lib/inci/displayName'
+import { capital } from '@/lib/utils/capital'
 import {
   ABANDONED_OPTIONS,
   BODY_EXCLUSIVE,
@@ -385,7 +386,7 @@ export const NameStep: FC<StepProps> = ({ draft, update, next }) => {
   const ok = value.trim().length > 0
   const submit = () => {
     if (!ok) return
-    update({ firstName: value.trim().slice(0, 40) })
+    update({ firstName: capital(value.trim()).slice(0, 40) })
     next()
   }
   return (

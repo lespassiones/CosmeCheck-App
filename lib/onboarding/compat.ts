@@ -34,7 +34,8 @@ import {
   composeCompatScore,
   type CompatTone,
 } from '../../supabase/functions/personal-insights/compat'
-import { capital, chosenName, inciLabel, nameLine, shownName } from '@/lib/inci/displayName'
+import { chosenName, inciLabel, nameLine, shownName } from '@/lib/inci/displayName'
+import { capital } from '@/lib/utils/capital'
 import {
   GOAL_SECTIONS,
   RESTRICTION_OPTIONS,

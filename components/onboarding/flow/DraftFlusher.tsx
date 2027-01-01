@@ -7,6 +7,9 @@
  * et l'AuthGuard s'abstient. Si l'écriture échoue (réseau), on cesse de bloquer
  * le guard : il enverra vers le parcours en mode connecté, qui reprend depuis
  * ce même brouillon et retentera l'écriture à la fin.
+ *
+ * Il reprend aussi le premier produit (`lib/onboarding/firstProduct.ts`) quand
+ * l'appli a été fermée avant qu'il soit enregistré.
  */
 
 import { useEffect, useRef, useSyncExternalStore } from 'react'
@@ -15,6 +18,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { withRetries } from '@/lib/utils/withRetries'
 import { useAuth } from '@/hooks/useAuth'
 import { applyOnboardingDraft } from '@/lib/onboarding/applyDraft'
+import { flushFirstProduct } from '@/lib/onboarding/firstProduct'
 import {
   getDraft,
   isDraftPendingFlush,
@@ -47,6 +51,10 @@ export function OnboardingDraftFlusher(): null {
         inFlight.current = false
       })
   }, [isAuthenticated, user?.id, pending, queryClient])
+
+  useEffect(() => {
+    if (isAuthenticated && user?.id) void flushFirstProduct(user.id, queryClient)
+  }, [isAuthenticated, user?.id, queryClient])
 
   return null
 }

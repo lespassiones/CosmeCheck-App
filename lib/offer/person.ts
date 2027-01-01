@@ -12,10 +12,13 @@
 import { SKIN_TYPE_SHORT } from '@/lib/onboarding/content'
 import { myConcerns } from '@/lib/onboarding/promiseVerdict'
 import { painFixes, storyLine, type SinceKey, type TriedKey } from '@/lib/onboarding/qualify'
+import { canonicalCode } from '@/lib/history/codes'
 import { buildBilan, type Bilan, type CheckedProduct } from '@/lib/offer/bilan'
+import { GOOD_FOR_YOU } from '@/lib/offer/goodForYou'
 import { STOPPED_SAID } from '@/lib/offer/words'
 import { readSkinProfile, type SkinProfile } from '@/lib/skin/profile'
 import { readRestrictions } from '@/lib/supabase/types'
+import { capital } from '@/lib/utils/capital'
 
 /** Le remplaçant trouvé pendant le parcours, et combien il y en avait. */
 export interface BetterFound {
@@ -84,7 +87,9 @@ function readFirst(onboarding: Json): CheckedProduct | null {
   const name = str(p.name)
   const score = percent(p.compatScore)
   if (!name || score === null) return null
-  return { key: str(onboarding.scannedEan) ?? name, brand: str(p.brand), name, imageUrl: str(p.imageUrl), score }
+  // Un code court (8 ou 12 chiffres) est rangé sur 13 dans l'appli : le même produit ne compte qu'une fois.
+  const ean = str(onboarding.scannedEan)
+  return { key: canonicalCode(ean) ?? ean ?? name, brand: str(p.brand), name, imageUrl: str(p.imageUrl), score }
 }
 
 function readBetter(onboarding: Json): BetterFound | null {
@@ -106,17 +111,20 @@ export function readOfferPerson(
   const skin = personal ? readSkinProfile(prefs) : {}
   const restrictions = readRestrictions(prefs)
   const part = obj(onboarding.scannedProduct).part
-  const first = readFirst(onboarding)
+  const checked = p.checked ?? []
+  const scanned = readFirst(onboarding)
+  // Vérifié depuis dans l'appli : c'est ce score-là, celui de sa fiche.
+  const first = scanned && (checked.find((c) => c.key === scanned.key) ?? scanned)
+  const found = first && first.score < GOOD_FOR_YOU ? readBetter(onboarding) : null
   const wasted = num(onboarding.wastedEuros)
   // Un souci de peau n'a rien à faire à côté d'un shampooing.
   const concerns = part === 'cheveux' ? null : myConcerns(skin.concerns ?? [])
   const said = STOPPED_SAID[onboarding.abandoned as keyof typeof STOPPED_SAID] as string | undefined
   const name = p.firstName?.trim() ?? ''
-  const checked = p.checked ?? []
 
   return {
     // « léa » tapé au clavier devient « Léa ».
-    firstName: name ? name.charAt(0).toUpperCase() + name.slice(1) : null,
+    firstName: capital(name) || null,
     personal,
     mine: mySkin(skin, part),
     concerns,
@@ -126,7 +134,7 @@ export function readOfferPerson(
     // Le produit du parcours compte tant que l'appli ne l'a pas vérifié elle-même.
     bilan: buildBilan(first ? [...checked, first] : checked, num(onboarding.productsPerDay)),
     first,
-    better: first ? readBetter(onboarding) : null,
+    better: found && first && found.score > first.score ? found : null,
     fixes: painFixes(onboarding.pains, personal),
     stopped: said && wasted && wasted > 0 ? { said, euros: Math.round(wasted) } : null,
   }

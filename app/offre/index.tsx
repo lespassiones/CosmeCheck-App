@@ -31,6 +31,7 @@ import { MySubscriptionView } from '@/components/profile/MySubscriptionView'
 import { useProfile } from '@/hooks/useProfile'
 import { isReviewReplayAccount } from '@/lib/auth/reviewReplay'
 import { readOffer } from '@/lib/offer/openOffer'
+import { isFirstAnswerPending, subscribeFirstAnswer } from '@/lib/onboarding/firstProduct'
 import { getPendingPurchase, subscribePendingPurchase } from '@/lib/paywall/pendingPurchase'
 import { isStoreEntitled, subscribeStoreEntitlement } from '@/lib/revenucat/entitlementStore'
 
@@ -39,6 +40,8 @@ const OffreScreen: FC = () => {
   const offer = readOffer(params)
   const { person } = useOfferPerson()
   const { credits } = useCredits()
+  // Juste après l'inscription, son premier produit prend sa réponse : elle est déjà comptée.
+  const firstAnswer = useSyncExternalStore(subscribeFirstAnswer, isFirstAnswerPending, isFirstAnswerPending)
   const baseCheckout = usePaywallCheckout({ source: offer.source })
   // Achat lancé ICI : le SDK annonce l'abonnement avant que `handlePurchase` ait
   // fini. Sans ce drapeau, l'écran se croyait « déjà abonné » et partait vers
@@ -92,7 +95,7 @@ const OffreScreen: FC = () => {
         checkout={checkout}
         person={person}
         numbers={offer}
-        answersLeft={credits?.remaining ?? null}
+        answersLeft={credits?.remaining === undefined ? null : credits.remaining - (firstAnswer ? 1 : 0)}
         onLater={leave}
       />
     )
