@@ -155,6 +155,9 @@ function notesPrevues(avant) {
     .replace('no identifying data sent and a consent screen names all three first', 'no identifying data sent (all three are named before consent: tap "En savoir plus" above the checkbox)')
     .replace('French-speaking general public, adults interested in skincare', 'French-speaking adults')
     .replace('None. The app behaves identically in every region, same features and same content, interface in French. Nothing is geo-gated.', 'None. Same features and content in every region, interface in French.')
+    // Depuis la 1.0.12 : le bouton du milieu s'appelle « Scan » et ouvre tout de suite la caméra.
+    .replace('Tap the central "Decode" button in the bottom bar, then pick one of three methods:', 'Tap the central "Scan" button in the bottom bar. The camera opens to scan a barcode; below it:')
+    .replace('\n3. "Code-barres" (barcode): opens the camera to scan a physical product.', '')
     // Aucun iPhone n'essaie cette version avant l'envoi : ne pas le laisser croire.
     .replace('iOS 26.6.1, via TestFlight on a physical device.', 'iOS 26.6.1, physical device (earlier versions).')
   if (!notes.includes('Anthropic')) throw new Error('Anthropic absent des notes : a relire a la main')
