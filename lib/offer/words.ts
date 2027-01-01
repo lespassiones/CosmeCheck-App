@@ -213,11 +213,10 @@ export function offerTitle(source: PaywallSource, f: OfferFacts): OfferTitle {
 
 /**
  * Ses derniers produits, sur l'accueil (Brian, 01/01/2027). « Pas encore vérifiés » ne
- * voulait rien dire à personne : on pose la question, et chaque ligne a son lien.
+ * voulait rien dire à personne : le titre dit quoi faire, et chaque ligne a son lien.
  */
 export const HOME_LIST = {
-  title: (n: number, unscored: boolean): string =>
-    !unscored ? 'Tes derniers produits' : n > 1 ? "Est-ce qu'ils te vont ?" : "Est-ce qu'il te va ?",
+  title: (unscored: boolean): string => (unscored ? 'Vérifie ta compatibilité' : 'Tes derniers produits'),
   seeScore: 'Voir mon score',
 }
 

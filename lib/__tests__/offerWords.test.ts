@@ -39,9 +39,8 @@ const PERSONAL = /pour toi|te va|te vont|ta peau|tes (boutons|rougeurs)/
 
 describe('ses derniers produits, sur l accueil', () => {
   it('sans score : on pose la question ; tous notés : la liste, simplement', () => {
-    expect(W.HOME_LIST.title(3, true)).toBe("Est-ce qu'ils te vont ?")
-    expect(W.HOME_LIST.title(1, true)).toBe("Est-ce qu'il te va ?")
-    expect(W.HOME_LIST.title(3, false)).toBe('Tes derniers produits')
+    expect(W.HOME_LIST.title(true)).toBe('Vérifie ta compatibilité')
+    expect(W.HOME_LIST.title(false)).toBe('Tes derniers produits')
   })
 })
 

@@ -2,10 +2,10 @@
  * DashboardScreen (onglet Accueil) : où elle en est, et quoi faire maintenant.
  *
  * L'ordre est celui de Brian (01/01/2027, `DESIGN-EPURE.md`) : chercher un produit ; ce
- * qu'il lui reste à faire et LE bouton rose (`PlanCard`) ; « Est-ce qu'ils te vont ? » ;
- * Ma routine ; « Est-ce qu'il tient sa promesse ? » ; et tout en bas le questionnaire
- * « Vrai ou faux », entier. La pépite du jour passe juste avant lui, quand le serveur
- * l'allume. Rien n'y bouge tout seul, rien n'y est montré deux fois.
+ * qu'il lui reste à faire et LE bouton rose (`PlanCard`) ; « Vérifie ta compatibilité » ;
+ * « Est-ce qu'il tient sa promesse ? » ; et tout en bas le questionnaire « Vrai ou faux »,
+ * entier. La pépite du jour passe juste avant lui, quand le serveur l'allume. La routine a
+ * son onglet. Rien n'y bouge tout seul, rien n'y est montré deux fois.
  *
  * Le bas attend que ses produits soient lus : rien ne saute sous son doigt.
  */
@@ -23,8 +23,8 @@ import { CHECKED_PRODUCTS_KEY } from '@/lib/offer/keys'
 import { Reveal } from '@/components/design/Reveal'
 import { ScreenHeader } from '@/components/shared/ScreenHeader'
 import { DailyPicksCard } from '@/components/home/DailyPicksCard'
-import { HomeTools } from '@/components/home/HomeTools'
 import { Nugget } from '@/components/home/Nugget'
+import { PromiseDoor } from '@/components/home/PromiseDoor'
 import { RecentProducts, useRecentProducts } from '@/components/home/RecentProducts'
 import { SearchPromptBar } from '@/components/home/SearchPromptBar'
 import { PlanCard } from '@/components/offer/PlanCard'
@@ -89,7 +89,7 @@ const DashboardScreen: FC = () => {
         {recent.ready ? (
           <Reveal stagger={60}>
             <RecentProducts list={recent.list} personal={recent.personal} />
-            <HomeTools onPromise={() => setChooserOpen(true)} />
+            <PromiseDoor onPress={() => setChooserOpen(true)} />
             <Nugget on={config.flag_weekly_picks} />
             <View style={styles.quiz}>
               {/* Tout en bas : la page descend pour montrer la réponse en entier. */}

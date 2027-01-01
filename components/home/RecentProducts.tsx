@@ -2,10 +2,10 @@
  * Ses derniers produits, sur l'accueil : trois lignes au plus, et jamais un produit déjà
  * montré dans la carte du haut. Un toucher ouvre la fiche. Rien à montrer : rien du tout.
  *
- * Tant que l'un d'eux n'a pas de score, le titre pose la question (« Est-ce qu'ils te
- * vont ? ») et sa ligne porte un lien vert, « Voir mon score », qui ouvre la fiche au bon
- * endroit. Le lien ne lance rien : une réponse ne part que du bouton de la fiche. Sans
- * l'accord santé, ni question ni lien : on ne lui a pas encore demandé.
+ * Tant que l'un d'eux n'a pas de score, le titre dit quoi faire (« Vérifie ta
+ * compatibilité ») et sa ligne porte un lien vert, « Voir mon score », qui ouvre la fiche
+ * au bon endroit. Le lien ne lance rien : une réponse ne part que du bouton de la fiche.
+ * Sans l'accord santé, ni l'un ni l'autre : on ne lui a pas encore demandé.
  */
 import type { FC } from 'react'
 import { StyleSheet, View } from 'react-native'
@@ -64,7 +64,7 @@ export const RecentProducts: FC<{ list: readonly RecentProduct[]; personal: bool
   return (
     <View style={styles.section}>
       <SectionHead
-        title={HOME_LIST.title(list.length, unscored)}
+        title={HOME_LIST.title(unscored)}
         action="Tout voir"
         onAction={() => router.push(ROUTES.TABS.HISTORY)}
       />
