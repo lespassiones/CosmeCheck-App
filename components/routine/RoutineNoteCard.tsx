@@ -38,7 +38,7 @@ export const RoutineNoteCard: FC<Props> = ({ note, change, how, onPress }) => {
       </View>
       <View style={styles.scoreLine}>
         <Text style={[styles.score, { color }]}>{noteText(note.score)}</Text>
-        <Text style={styles.outOf}>sur 20</Text>
+        <Text style={styles.outOf}>/20</Text>
         <Text style={[styles.word, { color }]}>{note.word}</Text>
       </View>
       <View style={styles.strokes}>
@@ -63,7 +63,8 @@ const styles = StyleSheet.create({
   title: { ...typography.smallMedium, color: colors.inkMuted, flexShrink: 1 },
   scoreLine: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', gap: 6, marginTop: 2 },
   score: { fontFamily: fontFamilies.bold, fontSize: 40, lineHeight: 48, letterSpacing: -1 },
-  outOf: { ...typography.small, color: colors.inkMuted },
+  // Collé à la note : « 11,1/20 » (Brian, 01/01/2027).
+  outOf: { ...typography.small, color: colors.inkMuted, marginLeft: -4 },
   word: { fontFamily: fontFamilies.bold, fontSize: 20, lineHeight: 26, marginLeft: spacing.sm },
   // Un vide fixe entre deux traits : deux produits ou vingt, chacun garde le sien.
   strokes: { flexDirection: 'row', gap: 4, marginTop: spacing.md },
