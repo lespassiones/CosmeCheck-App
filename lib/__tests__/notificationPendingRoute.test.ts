@@ -11,6 +11,7 @@ import {
   PENDING_ROUTE_TTL_MS,
   canOpenNotificationRoute,
   getPendingNotificationRoute,
+  notificationRouteAction,
   setPendingNotificationRoute,
   subscribePendingNotificationRoute,
   takePendingNotificationRoute,
@@ -91,5 +92,22 @@ describe('canOpenNotificationRoute', () => {
     }
     // /offre avant d'avoir vu le paywall = paywall de fin d'onboarding.
     expect(canOpenNotificationRoute({ ...READY, group: 'offre', paywallShown: false })).toBe(false)
+  })
+})
+
+describe('notificationRouteAction', () => {
+  it('démarrage par une notification : déjà dans les onglets, `dismissTo` ne ferait rien', () => {
+    expect(notificationRouteAction('/(tabs)/scan?mode=barcode', '(tabs)')).toBe('navigate')
+    expect(notificationRouteAction('/(tabs)/routine', '(tabs)')).toBe('navigate')
+  })
+
+  it('un écran est posé au-dessus : on revient aux onglets déjà ouverts', () => {
+    expect(notificationRouteAction('/(tabs)/scan?mode=barcode', 'advisor')).toBe('dismissTo')
+    expect(notificationRouteAction('/(tabs)', 'analyse')).toBe('dismissTo')
+  })
+
+  it('une page ordinaire s ouvre par-dessus', () => {
+    expect(notificationRouteAction('/advisor', '(tabs)')).toBe('push')
+    expect(notificationRouteAction('/ingredient/glycerin', 'analyse')).toBe('push')
   })
 })

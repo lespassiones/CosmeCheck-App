@@ -53,6 +53,17 @@ export function takePendingNotificationRoute(now: number = Date.now()): string |
   return route
 }
 
+/**
+ * Comment ouvrir la destination. Vers un onglet, `dismissTo` revient aux onglets déjà
+ * ouverts depuis un écran posé au-dessus (`push` en empilerait une 2e copie complète),
+ * mais il ne fait RIEN, sans message, quand on est déjà dans les onglets : c'était le cas
+ * à chaque démarrage par une notification, qui restait sur l'accueil. Là, `navigate`.
+ */
+export function notificationRouteAction(route: string, group: string | undefined): 'push' | 'navigate' | 'dismissTo' {
+  if (!route.startsWith('/(tabs)')) return 'push'
+  return group === '(tabs)' ? 'navigate' : 'dismissTo'
+}
+
 export interface NotificationRouteGate {
   /** Le navigateur racine est monté (`useRootNavigationState().key`). */
   navReady: boolean

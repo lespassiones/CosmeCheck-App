@@ -150,9 +150,10 @@ function clearLastResponse(Notifications: any): void {
 /** Extrait `content.data` d'une réponse de notification (forme tolérante). */
 function responseIdentifier(response: unknown): string | null {
   if (!response || typeof response !== 'object') return null
-  const r = response as { notification?: { request?: { identifier?: unknown } } }
+  const r = response as { notification?: { date?: unknown; request?: { identifier?: unknown } } }
   const id = r.notification?.request?.identifier
-  return typeof id === 'string' && id ? id : null
+  // Avec la date : le rappel du lundi garde le même identifiant d'une semaine à l'autre.
+  return typeof id === 'string' && id ? `${id}@${String(r.notification?.date ?? '')}` : null
 }
 
 function extractData(response: unknown): unknown {

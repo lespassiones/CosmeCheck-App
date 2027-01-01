@@ -40,6 +40,7 @@ import { offerHref } from '@/lib/offer/openOffer'
 import {
   canOpenNotificationRoute,
   getPendingNotificationRoute,
+  notificationRouteAction,
   subscribePendingNotificationRoute,
   takePendingNotificationRoute,
 } from '@/lib/notifications/pendingRoute'
@@ -283,10 +284,7 @@ function AuthGuard() {
       })
     ) {
       const route = takePendingNotificationRoute()
-      // Onglet : revenir à l'onglet EXISTANT. push/navigate/replace vers /(tabs)/…
-      // depuis un écran situé au-dessus empilent une 2e copie complète des onglets.
-      if (route?.startsWith('/(tabs)')) router.dismissTo(route as never)
-      else if (route) router.push(route as never)
+      if (route) router[notificationRouteAction(route, group)](route as never)
     }
   }, [
     navKey,
