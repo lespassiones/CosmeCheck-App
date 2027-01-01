@@ -78,6 +78,9 @@ export const ROUTES = {
     RECOMMENDATIONS: '/advisor/recommendations',
   },
 
+  /** Les produits trouvés pour ses objectifs, et le choix des objectifs (`OBJECTIFS.md`). */
+  GOALS: '/objectifs',
+
   // ── Compare ─────────────────────────────────────────────────────
   COMPARE: {
     INDEX: '/compare',

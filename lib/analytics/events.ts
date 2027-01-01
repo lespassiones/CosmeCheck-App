@@ -29,6 +29,7 @@ export const PAYWALL_SOURCES = [
   'compat', // carte « pour toi » fermée d'une fiche
   'routine', // remplacer dans la routine
   'goals', // objectifs de la routine
+  'goal_products', // les produits trouvés pour ses objectifs
   'coach', // question à Perle
   'promise', // promesse en détail
   'compare', // comparaison
@@ -39,7 +40,7 @@ export const PAYWALL_SOURCES = [
 export type PaywallSource = (typeof PAYWALL_SOURCES)[number]
 
 /** Un verrou est un morceau fermé affiché dans un écran. Mêmes noms que la source qu'il ouvre. */
-export const LOCKS = ['replacement', 'history', 'compat', 'routine', 'goals', 'coach', 'promise', 'compare'] as const
+export const LOCKS = ['replacement', 'history', 'compat', 'routine', 'goals', 'goal_products', 'coach', 'promise', 'compare'] as const
 export type Lock = (typeof LOCKS)[number]
 
 /** Tous les écrans du parcours, anciens compris : ils peuvent revenir en une ligne. */
@@ -53,7 +54,7 @@ const STEPS = [
 const SCREENS = [
   'home', 'history', 'profil', 'routine', 'scan',
   'advisor', 'advisor/recommendations', 'alternatives/[ean]', 'analyse/[id]', 'analyse/ingredients/[id]', 'compare',
-  'ingredient', 'ingredient/[slug]', 'offre', 'premium', 'promesses/[id]', 'promesses/nouvelle', 'quiz/[id]',
+  'ingredient', 'ingredient/[slug]', 'objectifs', 'offre', 'premium', 'promesses/[id]', 'promesses/nouvelle', 'quiz/[id]',
   'remplacements', 'profile', 'profile/beauty', 'profile/credits', 'profile/objectives', 'profile/restrictions',
   'routine/exposition', 'routine/favoris', 'routine/item/[id]', 'routine/produits',
   'legal/about', 'legal/cgu', 'legal/mentions', 'legal/privacy',
@@ -162,6 +163,18 @@ export const EVENTS = {
   notification_permission: { granted: 'bool', where: ['onboarding', 'credits', 'app'] },
   /** `kind` : `notificationKind(url)`, jamais l'adresse (elle porte un identifiant). */
   notification_opened: { kind: NOTIFICATIONS },
+
+  // Les produits trouvés pour ses objectifs
+  /** La carte de l'accueil, vue. La question : un vrai nombre donne-t-il plus envie que « que veux-tu ? » ? */
+  goal_card_viewed: { state: ['choose', 'found', 'covered'], count: 'count' },
+  goal_card_tapped: { state: ['choose', 'found', 'covered'] },
+  /** L'écran, une fois qu'il a quelque chose à montrer. La question : d'où viennent celles qui s'abonnent ? */
+  goal_screen_opened: { from: ['home', 'routine', 'other'], state: ['choose', 'found', 'empty'], count: 'count' },
+  /** Elle a choisi ou changé ses objectifs sur place. `first` : elle n'en avait pas donné. Jamais lesquels. */
+  goals_saved: { first: 'bool' },
+  goal_product_opened: { block: ['start', 'compare', 'flagged'] },
+  /** Ajouté à sa routine depuis l'écran. `routine_item_added` part aussi : ici, on sait d'où. */
+  goal_product_added: {},
 
   // Le compte
   signup: {},
