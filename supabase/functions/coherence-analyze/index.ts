@@ -288,9 +288,14 @@ async function coherenceAnalyze(req: Request, ticket: Ticket): Promise<Response>
       `${profileBlock ?? ""}|${restrictionsBlock ?? ""}`,
     )).slice(0, 16);
 
-    const cachedVal = (cacheRead.data as
+    // Un résultat entièrement vide ne se partage jamais, ni à l'écriture ni à la lecture :
+    // avant le 01/01/2027, une IA en panne en laissait, servis ensuite à tout le monde.
+    const rienTrouve = (v: { promises?: unknown[]; unverifiable?: unknown[]; outOfScope?: unknown[] } | null | undefined) =>
+      !v?.promises?.length && !v?.unverifiable?.length && !v?.outOfScope?.length;
+    const lueDuCache = (cacheRead.data as
       | { result_json: CacheVal; product_type: string | null }
       | null) ?? null;
+    const cachedVal = rienTrouve(lueDuCache?.result_json) ? null : lueDuCache;
 
     let cacheState: "full" | "partial" | "miss" = "miss";
     let cachedConclusion: string | null = null;
@@ -463,7 +468,7 @@ async function coherenceAnalyze(req: Request, ticket: Ticket): Promise<Response>
 
     // Écriture/mise à jour du cache cross-user (sauf promesse collée) : steps
     // 0-3 + la conclusion de CE profil (map bornée aux 20 dernières signatures).
-    if (cacheable && cacheState !== "full") {
+    if (cacheable && cacheState !== "full" && !rienTrouve({ promises, unverifiable, outOfScope })) {
       const prevConclusions = cachedVal?.result_json?.conclusions ?? {};
       const conclusionEntries = [
         ...Object.entries(prevConclusions).filter(([k]) => k !== personalSig),

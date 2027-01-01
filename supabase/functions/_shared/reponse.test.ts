@@ -16,15 +16,19 @@ const sql = async (q: string, v: unknown[] = []): Promise<any[]> => (await pool!
 
 const ID = "00000000-0000-4000-8000-0000000000e1";
 const AID = "00000000-0000-4000-8000-0000000000a1";
+const BID = "00000000-0000-4000-8000-0000000000b1";
 const INCI = ["AQUA", "GLYCERIN", "RETINOL", "PARFUM"];
 const items = INCI.map((nom, i) => ({ position: i + 1, input: nom, slug: nom.toLowerCase(), name: nom, tags: [], colorRating: "Vert", primaryFunction: "essai" }));
 const BLOC = { title: "Essai", description: "Un texte d'essai.", tone: "neutre" };
 const IA_BLOCS = JSON.stringify({ goals: BLOC, skin: BLOC, watch: BLOC, compatibility: { contributors: [], against: [], subtitle: "", relevance: "personal" } });
-const IA_PROMESSES = JSON.stringify({ product_type: "serum", promises: [], unverifiable: [], conclusion: "Conclusion" });
+const IA_PROMESSES = JSON.stringify({ product_type: "serum", promises: [{ label: "Hydrate", excerpt: "hydrate la peau", verdict: "tenue", score: 80, found: [{ slug: "glycerin", evidence: "documented" }], missing: [], is_absence: false }], unverifiable: [] });
+const IA_COMPARE = JSON.stringify({ portraitA: "Plus riche.", portraitB: "Plus léger.", common: "Hydratants.", howToChoose: "Selon ta peau." });
+const IA_CONFLITS = JSON.stringify({ additional_conflicts: [], overall_note: "Rien de gênant." });
+const IA_RANGE = JSON.stringify({ placements: [{ itemId: "p0", timeOfDay: "morning", reason: "léger" }, { itemId: "p1", timeOfDay: "evening", reason: "riche" }] });
 
-type Ia = "bonne" | "panne" | "fige" | "vide";
+type Ia = "bonne" | "panne" | "fige" | "vide" | "illisible" | "rien";
 // deno-lint-ignore no-explicit-any
-const monde = { ia: "bonne" as Ia, delai: 0, appels: 0, baseCoupee: false, analyse: {} as any, coherences: [] as any[], cache: 0 };
+const monde = { ia: "bonne" as Ia, delai: 0, appels: 0, baseCoupee: false, analyse: {} as any, coherences: [] as any[], partage: null as any, iaCache: new Map<string, unknown>(), texte: "" };
 
 const rendre = (corps: unknown, status = 200) => new Response(JSON.stringify(corps), { status, headers: { "content-type": "application/json" } });
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -59,7 +63,7 @@ globalThis.fetch = async (entree: RequestInfo | URL, init?: RequestInit) => {
     await pause(monde.delai);
     if (monde.ia === "fige") await new Promise(() => {});
     if (monde.ia === "panne") return rendre({ error: { message: "en panne", code: "server_error" } }, 500);
-    const contenu = monde.ia === "vide" ? "" : texte.includes("search_products") ? "Bois de l'eau et mets une crème simple matin et soir." : texte.includes("json_schema") ? IA_PROMESSES : IA_BLOCS;
+    const contenu = monde.ia === "vide" ? "" : texte.includes("search_products") ? "Bois de l'eau et mets une crème simple matin et soir." : monde.ia === "illisible" ? "{}" : monde.ia === "rien" ? '{"product_type":"serum","promises":[],"unverifiable":[]}' : texte.includes("json_schema") ? IA_PROMESSES : monde.texte;
     return rendre({ id: "c", object: "chat.completion", model: "essai", choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant", content: contenu } }], usage: { prompt_tokens: 1, completion_tokens: 1 } });
   }
   if (url.pathname === "/auth/v1/user") return rendre({ id: ID, aud: "authenticated", role: "authenticated", email: "essai@example.com", app_metadata: {}, user_metadata: {}, created_at: "2026-12-31T00:00:00Z" });
@@ -73,7 +77,8 @@ globalThis.fetch = async (entree: RequestInfo | URL, init?: RequestInit) => {
   const un = (req.headers.get("accept") ?? "").includes("vnd.pgrst.object");
   if (req.method !== "GET" && req.method !== "HEAD") {
     if (table === "analyses") Object.assign(monde.analyse, JSON.parse(texte));
-    if (table === "coherence_cache") monde.cache++;
+    if (table === "coherence_cache") monde.partage = JSON.parse(texte);
+    if (table === "ai_cache") monde.iaCache.set(JSON.parse(texte).cache_key, JSON.parse(texte).result);
     if (table === "coherence_analyses") {
       monde.coherences.push({ id: `c${monde.coherences.length + 1}`, ...JSON.parse(texte) });
       return rendre({ id: `c${monde.coherences.length}` }, 201);
@@ -81,7 +86,9 @@ globalThis.fetch = async (entree: RequestInfo | URL, init?: RequestInit) => {
     return rendre([], 201);
   }
   // deno-lint-ignore no-explicit-any
-  const lignes: any[] = table === "analyses" ? [structuredClone(monde.analyse)]
+  const lignes: any[] = table === "analyses" ? [structuredClone(monde.analyse), { ...monde.analyse, id: BID, name: "Crème", product_label: "Crème" }].filter((a) => (url.searchParams.get("id") ?? "").includes(a.id))
+    : table === "coherence_cache" ? (monde.partage ? [monde.partage] : [])
+    : table === "ai_cache" ? [...monde.iaCache].filter(([k]) => url.searchParams.get("cache_key") === `eq.${k}`).map(([, result]) => ({ result }))
     : table === "user_profiles" ? [{ id: ID, preferences: { skin: { skinTypeFace: "sensible", concerns: ["rougeurs"] }, data_consent: { version: 3, accepted: true } } }]
     : table === "coherence_analyses" ? [...monde.coherences].reverse().slice(0, 1) : [];
   if (un) return lignes.length ? rendre(lignes[0]) : rendre({ code: "PGRST116", message: "0 rows", details: "The result contains 0 rows" }, 406);
@@ -109,12 +116,21 @@ async function appeler(nom: string, corps: unknown): Promise<Response> {
 const fiche = () => appeler("personal-insights", { analysisId: AID, compat: true });
 const promesse = () => appeler("coherence-analyze", { analysis_id: AID, description: "Ce sérum hydrate la peau et lisse les rides dès la première semaine." });
 const perle = (stream = false) => appeler("advisor-agent", { messages: [{ role: "user", content: "Que faire pour ma peau sèche ?" }], stream });
-const FONCTIONS = { "fiche": fiche, "promesse": promesse, "Perle": () => perle() };
+const avec = (texte: string, nom: string, corps: unknown) => () => { monde.texte = texte; return appeler(nom, corps); };
+const PRODUITS = [0, 1].map((i) => ({ itemId: `p${i}`, name: `Sérum ${i}`, category: "serum visage", ingredients: INCI, signals: ["retinol"], timeOfDay: "evening", frequency: "daily" }));
+const synthese = avec("Un **bon** produit, simple et doux.", "synthesis", { analysisId: AID });
+const comparaison = avec(IA_COMPARE, "compare-insights", { aId: AID, bId: BID });
+const conflits = avec(IA_CONFLITS, "routine-conflicts-ai", { products: PRODUITS, profileSummary: null, deterministicFindings: [] });
+const rangement = avec(IA_RANGE, "routine-organize-ai", { products: PRODUITS });
+const UNE_FOIS = { fiche, promesse, synthese, comparaison, conflits, rangement };
+const FONCTIONS = { ...UNE_FOIS, "Perle": () => perle() };
+/** L'appli lit « synthèse nulle » (200) comme un échec : ce contrat n'a pas changé. */
+const echoue = async (r: Response) => r.status >= 500 || (r.ok && (await r.clone().json()).synthesis === null);
 
 /** Repart d'un compte neuf : `limite` réponses par semaine, plus `bonus` versées. */
 async function depart(limite = 1, bonus = 0, tier = "free") {
-  Object.assign(monde, { ia: "bonne", delai: 0, appels: 0, baseCoupee: false, coherences: [], cache: 0 });
-  monde.analyse = { id: AID, user_id: ID, name: "Sérum", product_label: "Sérum", brand: "Essai", product_type: "sérum visage", score: 9, category: "serum visage", category_precise: "serum visage", result_json: { items, scoreLabel: "Moyen", counts: { vert: 4, jaune: 0, orange: 0, rouge: 0 }, category: "serum visage", catalogCategory: "serum visage", productType: "sérum visage" } };
+  Object.assign(monde, { ia: "bonne", delai: 0, appels: 0, baseCoupee: false, coherences: [], partage: null, iaCache: new Map(), texte: IA_BLOCS });
+  monde.analyse = { id: AID, user_id: ID, name: "Sérum", product_label: "Sérum", brand: "Essai", product_type: "sérum visage", score: 9, category: "serum visage", category_precise: "serum visage", result_json: { items, score: 9, scoreLabel: "Moyen", scoreTone: "orange", observations: [], counts: { vert: 4, jaune: 0, orange: 0, rouge: 0 }, category: "serum visage", catalogCategory: "serum visage", productType: "sérum visage" } };
   await sql("delete from auth.users where id = $1", [ID]);
   await sql("insert into auth.users (id, email) values ($1, 'essai@example.com')", [ID]);
   await sql("insert into cosme_check.user_profiles (id, tier) values ($1, $2) on conflict (id) do update set tier = excluded.tier", [ID, tier]);
@@ -139,11 +155,10 @@ for (const [nom, appel] of Object.entries(FONCTIONS)) {
     monde.ia = "panne";
     for (let i = 0; i < 3; i++) {
       const r = await appel();
-      assert(r.status >= 500, `${r.status}`);
-      await r.body?.cancel();
+      assert(await echoue(r), `${r.status}`);
       assertEquals(await reste(), 1);
     }
-    assertEquals(monde.coherences.length + monde.cache, 0, "un échec ne s'enregistre pas");
+    assertEquals([monde.coherences.length, monde.partage, monde.iaCache.size], [0, null, 0], "un échec ne s'enregistre pas");
     monde.ia = "bonne";
     assertEquals((await appel()).status, 200);
     assertEquals(await reste(), 0);
@@ -151,21 +166,13 @@ for (const [nom, appel] of Object.entries(FONCTIONS)) {
   essai(`${nom} : plus de réponse, refus lu par les applis installées, aucun appel à l'IA`, async () => {
     await depart(0);
     const r = await appel();
-    assertEquals(r.status, 429);
-    assertEquals((await r.json()).credits, { used: 0, limit: 0, remaining: 0 });
+    const corps = await r.json();
+    if (nom === "rangement") assertEquals([r.status, corps.locked], [200, true]);
+    else {
+      assertEquals(r.status, 429);
+      assertEquals(corps.credits, { used: 0, limit: 0, remaining: 0 });
+    }
     assertEquals(monde.appels, 0);
-  });
-  essai(`${nom} : coupée en plein appel, la réponse revient après l'heure limite`, async () => {
-    await depart(1);
-    monde.ia = "fige";
-    void appel();
-    while (!monde.appels) await pause(20);
-    assertEquals(await reste(), 0);
-    await expirer();
-    assertEquals(await reste(), 1);
-    monde.ia = "bonne";
-    assertEquals((await appel()).status, 200);
-    assertEquals(await reste(), 0);
   });
   essai(`${nom} : base injoignable, ni réponse prise ni « plus de réponse »`, async () => {
     await depart(1);
@@ -187,14 +194,18 @@ for (const [nom, appel] of Object.entries(FONCTIONS)) {
   });
 }
 
-for (const [nom, appel] of Object.entries({ fiche, promesse })) {
+/** Demandes à l'IA pour un seul travail (la fiche en fait trois et vote, la promesse conclut). */
+const UN_TRAVAIL: Record<string, number> = { fiche: 3, promesse: 2, synthese: 1, comparaison: 1, conflits: 1, rangement: 1 };
+for (const [nom, appel] of Object.entries(UNE_FOIS)) {
   essai(`${nom} : deux appels en même temps, une réponse et un seul travail`, async () => {
     await depart(3);
     monde.delai = 300;
     const [a, b] = await Promise.all([appel(), appel()]);
     assertEquals([a.status, b.status], [200, 200]);
     const [x, y] = [await a.json(), await b.json()];
-    assertEquals(x.blocks ?? x.id, y.blocks ?? y.id);
+    const contenu = (o: Record<string, unknown>) => { const { credits: _c, cached: _d, cache: _e, ...reste } = o; return reste; };
+    assertEquals(contenu(x), contenu(y));
+    assertEquals(monde.appels, UN_TRAVAIL[nom]);
     assertEquals(await reste(), 2);
     assertEquals(monde.coherences.length, nom === "promesse" ? 1 : 0);
   });
@@ -205,7 +216,7 @@ for (const [nom, appel] of Object.entries({ fiche, promesse })) {
     const a = appel();
     while (!monde.appels) await pause(20);
     const b = appel();
-    assert((await a).status >= 500);
+    assert(await echoue(await a));
     monde.ia = "bonne";
     assertEquals((await b).status, 200);
     assertEquals(await reste(), 0);
@@ -215,11 +226,43 @@ for (const [nom, appel] of Object.entries({ fiche, promesse })) {
     await appel();
     assertEquals((await appel()).status, 200);
     delete monde.analyse.result_json.personalBlocks;
+    delete monde.analyse.result_json.synthesis;
     monde.coherences = [];
+    monde.iaCache.clear();
     assertEquals((await appel()).status, 200);
     assertEquals(await reste(), 0);
   });
 }
+
+essai("promesse : réponse illisible de l'IA, rien de payé, d'enregistré ni de partagé", async () => {
+  await depart(1);
+  monde.ia = "illisible";
+  assertEquals((await promesse()).status, 503);
+  assertEquals([await reste(), monde.coherences.length, monde.partage], [1, 0, null]);
+});
+essai("promesse : « aucune promesse » n'entre jamais dans le cache partagé, et n'en sort plus", async () => {
+  await depart(2);
+  monde.ia = "rien";
+  assertEquals((await promesse()).status, 200);
+  assertEquals(monde.partage, null);
+
+  await depart(2);
+  monde.partage = { product_type: "autre", result_json: { promises: [], unverifiable: [], outOfScope: [], conclusions: {} } };
+  const r = await (await promesse()).json();
+  assertEquals(r.result.promises.length, 1);
+  assertEquals(monde.partage.result_json.promises.length, 1, "l'entrée vide est remplacée");
+});
+essai("conflits : réponse illisible de l'IA, rien de payé ni de partagé", async () => {
+  await depart(1);
+  monde.ia = "illisible";
+  assertEquals((await conflits()).status, 503);
+  assertEquals([await reste(), monde.iaCache.size], [1, 0]);
+});
+essai("comparaison : demande refusée (produit introuvable), rien de pris", async () => {
+  await depart(1);
+  const r = await appeler("compare-insights", { aId: AID, bId: "00000000-0000-4000-8000-0000000000c1" });
+  assertEquals([r.status, await reste()], [404, 1]);
+});
 
 essai("Perle : dix messages en même temps, deux réponses en poche, deux passent", async () => {
   await depart(2);
@@ -292,3 +335,19 @@ essai("base : cent débits et réservations mêlés ne dépassent jamais le sold
   assertEquals(r.filter(Boolean).length, 7);
   assertEquals(await reste(), 0);
 });
+
+// En dernier : un appel figé finit par se réveiller (délai de l'IA) et brouillerait les comptes des autres.
+for (const [nom, appel] of Object.entries(FONCTIONS)) {
+  essai(`${nom} : coupée en plein appel, la réponse revient après l'heure limite`, async () => {
+    await depart(1);
+    monde.ia = "fige";
+    void appel();
+    while (!monde.appels) await pause(20);
+    assertEquals(await reste(), 0);
+    await expirer();
+    assertEquals(await reste(), 1);
+    monde.ia = "bonne";
+    assertEquals((await appel()).status, 200);
+    assertEquals(await reste(), 0);
+  });
+}

@@ -46,7 +46,7 @@ const BLOC = { title: "Essai", text: "Un texte d'essai assez long pour être gar
 const REPONSE_IA = JSON.stringify({
   goals: BLOC, skin: BLOC, watch: BLOC, compatibility: { score: 60, reasons: [], pros: [], cons: [] },
   suggestions: [{ text: "Mets une protection solaire le matin." }], portraitA: "Plus riche.", portraitB: "Plus léger.", common: "Hydratants.", howToChoose: "Selon ta peau.", winner: "A",
-  promises: [{ quote: "Hydrate la peau", promise: "Hydrate la peau", claim: "hydratation", status: "held" }], conclusion: "Conclusion",
+  promises: [{ label: "Hydrate la peau", excerpt: "hydrate la peau", verdict: "tenue", score: 80, found: [], missing: [], is_absence: false }], conclusion: "Conclusion",
   insights: ["Un constat"], results: [{ best_indices: [1], reason: "Plus doux" }], items: [], text: "Texte",
 });
 

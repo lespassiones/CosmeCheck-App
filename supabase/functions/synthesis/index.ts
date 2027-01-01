@@ -23,10 +23,12 @@
  *
  * Entrée : { analysisId: string }
  * Sortie : { synthesis: string | null }  (ou { error } + status sur échec)
- * Crédit : 1 débité À LA GÉNÉRATION (gratuit en relecture, synthèse persistée).
+ * Crédit : 1 réservé avant la génération, gardé si elle RÉUSSIT (gratuit en relecture, synthèse persistée).
  */
 import { handleOptions, jsonResponse } from "../_shared/cors.ts";
+import { avecReponse, type Ticket } from "../_shared/reponse.ts";
 import { getBearerToken, unauthorizedResponse, userClient } from "../_shared/auth.ts";
+import { sha256Hex } from "../_shared/aiClient.ts";
 import { stripAbsencesParagraph } from "../_shared/sanitize.ts";
 import {
   type CheckableItem,
@@ -85,7 +87,9 @@ function restrictionsKey(
   return `${fams.join(",")}|${ings.join(",")}`;
 }
 
-Deno.serve(async (req: Request): Promise<Response> => {
+Deno.serve(avecReponse(synthese));
+
+async function synthese(req: Request, ticket: Ticket): Promise<Response> {
   const pre = handleOptions(req);
   if (pre) return pre;
 
@@ -160,28 +164,32 @@ Deno.serve(async (req: Request): Promise<Response> => {
     return jsonResponse({ synthesis: stripAbsencesParagraph(resultJson.synthesis) });
   }
 
-  // ── 3c-bis. Crédit : 1 crédit débité À LA GÉNÉRATION uniquement. ───────────
+  // ── 3c-bis. Crédit : 1 réponse par génération, rendue si elle échoue. ──────
   // La synthèse est persistée dans result_json → revoir une analyse déjà
   // synthétisée repasse par le court-circuit ci-dessus (gratuit). On ne débite
   // donc QUE la première génération (ou une régénération après changement de
   // restrictions). Épuisé → 429 + payload `credits` (le client ouvre la modale).
-  const { data: creditData } = await supabase.rpc("cosme_check_consume_credit", {
-    p_feature: "synthesis",
+  const prise = await ticket.prendre({
+    userId: user.id,
+    feature: "synthesis",
+    ref: `${analysisId}:${(await sha256Hex(synthKey)).slice(0, 40)}`,
+    dureeMaxSec: 120,
+    dejaLa: async () => {
+      const { data } = await supabase.schema("cosme_check").from("analyses")
+        .select("result_json").eq("id", analysisId).maybeSingle();
+      const r = (data?.result_json ?? null) as StoredResultJson | null;
+      return r?.synthesis && r.synthesisRestrictionsKey === synthKey ? r.synthesis : null;
+    },
   });
-  const consume = (creditData ?? { ok: false }) as {
-    ok: boolean
-    used?: number
-    limit?: number
-    remaining?: number
-  };
-  if (!consume.ok) {
+  if (prise.etat === "deja") return jsonResponse({ synthesis: stripAbsencesParagraph(prise.valeur) });
+  if (prise.etat === "vide") {
     return jsonResponse(
-      {
-        error: "Tu as utilisé tous tes crédits pour le moment.",
-        credits: { used: consume.used ?? 0, limit: consume.limit ?? 100, remaining: 0 },
-      },
+      { error: "Tu as utilisé tous tes crédits pour le moment.", credits: prise.credits },
       { status: 429 },
     );
+  }
+  if (prise.etat === "attendre") {
+    return jsonResponse({ error: "Impossible de générer la synthèse pour le moment." }, { status: 503 });
   }
 
   try {
@@ -251,6 +259,10 @@ Deno.serve(async (req: Request): Promise<Response> => {
         .update({ result_json: updatedJson })
         .eq("id", analysisId);
       // En cas d'échec d'update on renvoie quand même la synthèse.
+      await ticket.garder();
+    } else {
+      // Réponse inchangée pour les applis (200, synthèse nulle), mais rien n'est payé.
+      await ticket.rendre();
     }
 
     return jsonResponse({ synthesis });
@@ -260,4 +272,4 @@ Deno.serve(async (req: Request): Promise<Response> => {
       { status: 500 },
     );
   }
-});
+}

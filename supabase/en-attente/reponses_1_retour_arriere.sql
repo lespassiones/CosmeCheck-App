@@ -1,6 +1,6 @@
 -- Retour arrière de reponses_1_reserver.sql.
--- D'ABORD remettre en ligne les versions précédentes de personal-insights, coherence-analyze et
--- advisor-agent : sans ces fonctions de base, les nouvelles répondent « indisponible ».
+-- D'ABORD remettre en ligne les versions précédentes des sept fonctions (LISEZMOI.txt) :
+-- sans ces fonctions de base, les nouvelles répondent « indisponible ».
 -- Les réponses encore réservées sont rendues, puis tout revient à l'état d'avant.
 begin;
 do $$ declare v record; begin

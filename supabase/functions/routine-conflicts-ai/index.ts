@@ -7,9 +7,9 @@
  *   2. validateDeepCheckRequest -> 400 si forme invalide.
  *   3. Clé cache = 'routine-conflicts:v1:' + sha256Hex(buildCacheSeed(req)).
  *      HIT ai_cache serveur -> réponse SANS débit (cross-user, cross-device).
- *   4. MISS -> débit d'1 crédit APRÈS le miss (429 pass-through si épuisé), puis
- *      appel modèle (AI_MODEL json_object, fallback Mistral), parse défensif,
- *      setCached.
+ *   4. MISS -> 1 réponse réservée APRÈS le miss (429 si épuisé), puis appel
+ *      modèle (AI_MODEL json_object, fallback Mistral), parse défensif, setCached.
+ *      Échec : la réponse est rendue et rien n'entre dans le cache partagé.
  *
  * Le modèle ne peut émettre que des sévérités medium/info (parseAiConflicts
  * coerce le reste en info) : le `high` reste réservé au moteur déterministe.
@@ -18,7 +18,8 @@
  * Sortie : { additional_conflicts, overall_note, cached, credits }.
  */
 import { handleOptions, jsonResponse } from "../_shared/cors.ts";
-import { gate } from "../_shared/gate.ts";
+import { avecReponse, type Ticket } from "../_shared/reponse.ts";
+import { gate, noCreditsResponse } from "../_shared/gate.ts";
 import {
   callWithFallback,
   getCached,
@@ -35,7 +36,11 @@ import {
 } from "./lib/normalize.ts";
 import { buildPrompt, PROMPT_VERSION } from "./lib/prompt.ts";
 
-Deno.serve(async (req: Request): Promise<Response> => {
+type Payload = { additional_conflicts: unknown[]; overall_note: string | null };
+
+Deno.serve(avecReponse(routineConflicts));
+
+async function routineConflicts(req: Request, ticket: Ticket): Promise<Response> {
   const pre = handleOptions(req);
   if (pre) return pre;
 
@@ -68,16 +73,22 @@ Deno.serve(async (req: Request): Promise<Response> => {
   // ── 3. Cache serveur (ai_cache) : hit = 0 crédit. ──────────────────────────
   // PROMPT_VERSION dans le préfixe : bumper la version invalide le cache serveur.
   const cacheKey = `routine-conflicts:${PROMPT_VERSION}:${await sha256Hex(buildCacheSeed(parsed))}`;
-  const cached = await getCached<{ additional_conflicts: unknown[]; overall_note: string | null }>(
-    cacheKey,
-  );
+  const cached = await getCached<Payload>(cacheKey);
   if (cached) {
     return jsonResponse({ ...cached, cached: true, credits: null });
   }
 
-  // ── 4. Miss -> débit 1 crédit, puis appel modèle. ──────────────────────────
-  const charge = await g.consumeCredit("routine_conflicts", 1);
-  if (!charge.ok) return charge.response;
+  // ── 4. Miss -> 1 réponse réservée, puis appel modèle. ──────────────────────
+  const prise = await ticket.prendre({
+    userId: g.user.id,
+    feature: "routine_conflicts",
+    ref: cacheKey,
+    dureeMaxSec: 120,
+    dejaLa: () => getCached<Payload>(cacheKey),
+  });
+  if (prise.etat === "deja") return jsonResponse({ ...prise.valeur, cached: true, credits: null });
+  if (prise.etat === "vide") return noCreditsResponse(prise.credits);
+  if (prise.etat === "attendre") return indisponible();
 
   const { system, user } = buildPrompt(parsed);
 
@@ -120,12 +131,25 @@ Deno.serve(async (req: Request): Promise<Response> => {
       }),
     });
   } catch {
-    // IA indisponible après débit : identique aux autres features (volume faible).
-    return jsonResponse({ error: "Analyse indisponible pour le moment." }, { status: 503 });
+    return indisponible();
   }
+  // Réponse vide ou illisible : une panne, pas « aucun conflit ».
+  if (!reponseLisible(rawText)) return indisponible();
 
   const payload = parseAiConflicts(rawText);
   await setCached(cacheKey, payload);
 
-  return jsonResponse({ ...payload, cached: false, credits: charge.credits });
-});
+  await ticket.garder();
+  return jsonResponse({ ...payload, cached: false, credits: prise.credits });
+}
+
+const indisponible = () => jsonResponse({ error: "Analyse indisponible pour le moment." }, { status: 503 });
+
+function reponseLisible(texte: string): boolean {
+  try {
+    const o = JSON.parse(texte) as Record<string, unknown> | null;
+    return Array.isArray(o?.additional_conflicts) || typeof o?.overall_note === "string";
+  } catch {
+    return false;
+  }
+}

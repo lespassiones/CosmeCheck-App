@@ -1126,10 +1126,12 @@ function safeParseCoherence(raw: string, knownSlugs: Set<string>): CoherenceAnal
       typeof pt === "string" && (PRODUCT_TYPES as readonly string[]).includes(pt)
         ? (pt as ProductType)
         : "autre";
-    const rawPromises = Array.isArray(obj.promises) ? obj.promises : [];
+    // Sans la liste demandée, ce n'est pas « aucune promesse » : c'est une réponse ratée.
+    if (!Array.isArray(obj.promises)) return null;
+    const rawPromises = obj.promises;
     const rawUnver = Array.isArray(obj.unverifiable) ? obj.unverifiable : [];
     const verdicts = ["tenue", "partielle", "non_demontree", "contredite"];
-    return {
+    const lu: CoherenceAnalysis = {
       productType,
       promises: rawPromises
         .map((p) => p as Record<string, unknown>)
@@ -1182,6 +1184,8 @@ function safeParseCoherence(raw: string, knownSlugs: Set<string>): CoherenceAnal
             : "autre",
         })),
     };
+    // Des promesses rendues mais toutes illisibles : ratée aussi.
+    return rawPromises.length + rawUnver.length > 0 && lu.promises.length + lu.unverifiable.length === 0 ? null : lu;
   } catch {
     return null;
   }
