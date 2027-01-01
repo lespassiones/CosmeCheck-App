@@ -24,7 +24,7 @@ const ZONE_TONE = {
   Vert: { bg: '#F0FDF4', border: '#BBF7D0', name: '#166534', pos: '#16A34A' },
   Jaune: { bg: '#FFFBEB', border: '#FDE68A', name: '#92400E', pos: '#B45309' },
   Orange: { bg: '#FFF7ED', border: '#FED7AA', name: '#9A3412', pos: '#C2410C' },
-  Rouge: { bg: '#FFF1F2', border: '#FECDD3', name: '#9F1239', pos: '#BE123C' },
+  Rouge: { bg: '#FEE2E2', border: '#FECACA', name: '#7F1D1D', pos: '#DC2626' },
 } as const
 
 const Bubble: FC<{ item: Key }> = ({ item }) => {

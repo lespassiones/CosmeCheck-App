@@ -267,7 +267,7 @@ const ScanScreen: FC = () => {
   if (mode === 'link') {
     return (
       <View style={styles.root}>
-        <BackgroundGlow variant="minimal" />
+        <BackgroundGlow />
         <ScanFrame title="Coller le lien" onClose={close}>
           {errorBanner}
           <KeyboardAvoidingView
@@ -299,7 +299,7 @@ const ScanScreen: FC = () => {
   if (mode === 'manual') {
     return (
       <View style={styles.root}>
-        <BackgroundGlow variant="minimal" />
+        <BackgroundGlow />
         <ScanFrame title="Coller la liste INCI" onClose={close}>
           {errorBanner}
           <KeyboardAvoidingView
@@ -323,7 +323,7 @@ const ScanScreen: FC = () => {
   if (mode === 'search') {
     return (
       <View style={styles.root}>
-        <BackgroundGlow variant="minimal" />
+        <BackgroundGlow />
         <ScanFrame title="Rechercher un produit" onClose={close}>
           {errorBanner}
           <KeyboardAvoidingView
@@ -354,7 +354,7 @@ const ScanScreen: FC = () => {
   // ─── Landing par défaut (pas de mode) ──────────────────────────────────
   return (
     <View style={styles.root}>
-      <BackgroundGlow variant="default" />
+      <BackgroundGlow />
       <SafeAreaView style={styles.safe} edges={['top']}>
         <View style={styles.landing}>
           <View style={styles.landingIcon}>
@@ -483,7 +483,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
     paddingHorizontal: spacing.lg,
     borderRadius: radius.full,
-    backgroundColor: colors.success,
+    backgroundColor: colors.rose,
   },
   resumePrimaryText: { ...typography.smallSemiBold, color: colors.surface },
 })

@@ -9,7 +9,7 @@
  *   - emerald : #16A34A sur #F0FDF4  (vert unique de l'app / green-50)
  *   - amber   : #CA8A04 sur #FEFCE8  (amber-700 / amber-50)
  *   - orange  : #EA580C sur #FFF7ED  (orange-700 / orange-50)
- *   - rose    : #E11D48 sur #FFF1F2  (rose-700 / rose-50)
+ *   - rose    : #DC2626 sur #FEF2F2  (le rouge d'une note, pas le rose des boutons)
  *
  * Interface :
  *   { pct: number; label: string; tone: 'emerald' | 'amber' | 'orange' | 'rose'; size?: 'sm' | 'md' }
@@ -35,7 +35,7 @@ const TONE: Record<PenaltyTone, { fg: string; bg: string }> = {
   emerald: { fg: '#16A34A', bg: '#F0FDF4' },
   amber: { fg: '#CA8A04', bg: '#FEFCE8' },
   orange: { fg: '#EA580C', bg: '#FFF7ED' },
-  rose: { fg: '#E11D48', bg: '#FFF1F2' },
+  rose: { fg: '#DC2626', bg: '#FEF2F2' },
 }
 
 export const PenaltyPill: FC<Props> = ({ pct, label, tone, size = 'md' }) => {

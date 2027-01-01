@@ -173,7 +173,7 @@ const DashboardScreen: FC = () => {
 
   return (
     <View style={styles.root}>
-      <BackgroundGlow variant="dashboard" />
+      <BackgroundGlow />
 
       {/* En-tête commun : titre + CreditsPill + filet. La barre de recherche y est
           posée (`below`) : elle reste fixe en haut quand on fait défiler (28/09/2026). */}

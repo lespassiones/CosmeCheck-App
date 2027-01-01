@@ -212,10 +212,10 @@ export const IngredientSpectrum = memo(function IngredientSpectrum({
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: colors.glass.bg,
+    backgroundColor: colors.surface,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: colors.glass.border,
+    borderColor: colors.borderMuted,
     padding: 20,
   },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 12 },

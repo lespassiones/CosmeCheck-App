@@ -90,11 +90,10 @@ const TONE_COLOR: Record<CompatTone, { ring: string; text: string; bg: string }>
 // Teinte de la tranche d'extrusion (l'épaisseur 3D sous l'arc), par tone.
 // Miroir exact du web (CompatibilityCard.tsx, TONE.ringDark).
 const RING_DARK: Record<CompatTone, string> = {
-  // Tranche du vert des boutons (#16A34A) : green-800, pas l'émeraude du web.
   vert: '#166534',
   jaune: '#B45309',
   orange: '#C2410C',
-  rouge: '#BE123C',
+  rouge: '#991B1B',
 }
 
 /** Ce que la fiche sait d'elle et du produit, sans IA. */

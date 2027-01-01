@@ -241,7 +241,7 @@ const styles = StyleSheet.create({
     borderRadius: 9999,
     backgroundColor: colors.accentSoft,
     borderWidth: 1,
-    borderColor: colors.glass.border,
+    borderColor: colors.accentSoft,
   },
   buttonPressed: {
     opacity: 0.8,

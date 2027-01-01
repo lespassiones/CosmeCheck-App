@@ -271,7 +271,7 @@ const RestrictionsScreen: FC = () => {
 
   return (
     <View style={styles.root}>
-      <BackgroundGlow variant="minimal" />
+      <BackgroundGlow />
       <SafeAreaView style={styles.safe} edges={['top']}>
         <View style={styles.header}>
           <Pressable
@@ -582,7 +582,7 @@ const styles = StyleSheet.create({
   intro: { ...typography.small, color: colors.inkMuted },
   error: { ...typography.small, color: colors.error },
 
-  // Onglets : contrôle segmenté blanc, onglet actif plein (violet de l'app).
+  // Onglets : contrôle segmenté blanc, onglet actif plein (rose de l'appli).
   tabs: {
     flexDirection: 'row',
     backgroundColor: colors.surface,

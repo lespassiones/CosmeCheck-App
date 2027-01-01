@@ -92,7 +92,7 @@ const RoutineItemScreen: FC = () => {
 
   return (
     <View style={styles.root}>
-      <BackgroundGlow variant="minimal" />
+      <BackgroundGlow />
       <SafeAreaView style={styles.safe} edges={['top']}>
         <View style={styles.topBar}>
           <Pressable
@@ -271,7 +271,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    backgroundColor: colors.success,
+    backgroundColor: colors.rose,
     borderRadius: radius.full,
     paddingVertical: 13,
     marginBottom: spacing.sm,
@@ -284,7 +284,7 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingVertical: 12,
   },
-  deleteBtnText: { fontFamily: fontFamilies.semiBold, fontSize: 13, color: colors.rose },
+  deleteBtnText: { fontFamily: fontFamilies.semiBold, fontSize: 13, color: colors.inkMuted },
 })
 
 // Erreur de rendu : seule cette page est remplacée (pas toute l'app).

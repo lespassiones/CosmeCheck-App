@@ -13,14 +13,18 @@ export const colors = {
   border: '#E5E7EB',       // Bordures légères
   borderMuted: 'rgba(0,0,0,0.06)', // Bordures très subtiles
 
-  // ── Accent & Brand ────────────────────────────────────────────────
-  accent: '#8B5CF6',       // Violet — couleur principale CTA
-  accentDeep: '#7C3AED',   // Violet foncé (pressed state)
-  accentDark: '#6D28D9',   // Violet très foncé (web accentDark)
-  accentSoft: '#EDE9FE',   // Fond violet très clair
-  rose: '#F43F5E',         // Rose — FAB central, CTAs primaires
-  roseSoft: '#FFE4E6',     // Fond rose très clair
-  roseDeep: '#E11D48',     // Rose foncé (pressed/hover)
+  // ── Le rose de la marque : la SEULE couleur d'action (01/01/2027) ──
+  // Boutons, liens, onglet actif, choix sélectionné. Le vert, le jaune, l'orange et le
+  // rouge ne servent qu'à NOTER (étoiles, anneau, score, alerte) ; l'or, à Premium.
+  // Un score n'est jamais en rose : son chiffre est en encre, sa couleur est sa note.
+  rose: '#F43F5E',         // Fond des boutons, icônes
+  roseDeep: '#E11D48',     // Texte rose (lisible sur blanc), bouton appuyé
+  roseSoft: '#FFE4E6',     // Fond très clair d'un choix sélectionné
+  // L'ancien violet : mêmes valeurs que le rose, pour les écrans qui lisent `accent`.
+  accent: '#F43F5E',
+  accentDeep: '#E11D48',
+  accentDark: '#E11D48',
+  accentSoft: '#FFE4E6',
 
   // ── Système de notation (Rating) ─────────────────────────────────
   // text (couleur texte), bg/soft (fond chip), ink (texte foncé sur fond clair), DEFAULT (couleur pleine)
@@ -102,8 +106,7 @@ export const colors = {
   gray800: '#1F2937',
   gray900: '#111827',
 
-  // ⚠️ VERT UNIQUE (28/09/2026) : tout vert « bon » = #16A34A (= success, le
-  // vert des boutons). Textes foncés #15803D/#166534, fonds #F0FDF4/#DCFCE7,
+  // ⚠️ VERT UNIQUE (28/09/2026) : tout vert « bon » = #16A34A (= success). Textes foncés #15803D/#166534, fonds #F0FDF4/#DCFCE7,
   // liserés #BBF7D0. Plus d'émeraude (#10B981/#34D399…) ni de vert lime.
 
   // ── Blob / Donut (IngredientBlob) — DISTINCT des chips rating ─────
@@ -118,10 +121,11 @@ export const colors = {
   blobText: { vert: '#16A34A', jaune: '#D4A017', orange: '#E07F2C', rouge: '#C73523' },
 
   // ── HalfDonut (composant séparé) — palette HARD, distincte du blob ─
-  halfDonut: { vert: '#16A34A', jaune: '#FBBF24', orange: '#F97316', rouge: '#F43F5E', empty: '#E5E7EB' },
+  // Le rouge d'une note est un vrai rouge : le rose est réservé aux boutons.
+  halfDonut: { vert: '#16A34A', jaune: '#FBBF24', orange: '#F97316', rouge: '#DC2626', empty: '#E5E7EB' },
 
   // ── Spectrum (carrés analyse) ─────────────────────────────────────
-  spectrum: { vert: '#16A34A', jaune: '#FBBF24', orange: '#FB923C', rouge: '#F43F5E', empty: '#E5E7EB' },
+  spectrum: { vert: '#16A34A', jaune: '#FBBF24', orange: '#FB923C', rouge: '#DC2626', empty: '#E5E7EB' },
 
   // ── Verdict (PROMESSES) — source unique de vérité ─────────────────
   verdict: {

@@ -109,7 +109,7 @@ export function promiseRingColor(pct: number): string {
   if (pct >= 80) return '#16A34A' // vert
   if (pct >= 60) return '#FBBF24' // jaune
   if (pct >= 35) return '#F97316' // orange
-  return '#F43F5E' // rouge
+  return '#DC2626' // rouge
 }
 
 /** Libellé FR convivial pour la raison d'une mention non vérifiable. */

@@ -51,7 +51,7 @@ const QuizQuestionScreen: FC = () => {
 
   return (
     <View style={styles.root}>
-      <BackgroundGlow variant="minimal" />
+      <BackgroundGlow />
       <SafeAreaView style={styles.safe} edges={['top']}>
         <View style={styles.topBar}>
           <Pressable

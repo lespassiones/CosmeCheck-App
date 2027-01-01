@@ -50,7 +50,7 @@ const ForgotPasswordScreen: FC = () => {
 
   return (
     <View style={styles.root}>
-      <BackgroundGlow variant="auth" />
+      <BackgroundGlow />
       <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
         <KeyboardAvoidingView
           style={styles.flex}
@@ -218,16 +218,16 @@ const styles = StyleSheet.create({
   submit: {
     height: 52,
     borderRadius: radius.full,
-    backgroundColor: colors.success,
+    backgroundColor: colors.rose,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: colors.success,
+    shadowColor: colors.rose,
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.3,
     shadowRadius: 12,
     elevation: 4,
   },
-  submitPressed: { backgroundColor: colors.successDeep },
+  submitPressed: { backgroundColor: colors.roseDeep },
   submitDisabled: { opacity: 0.6 },
   // Bouton secondaire de l'écran de confirmation : plus bas, plus large (padding
   // horizontal) et détaché du texte pour ne pas paraître à l'étroit.
@@ -236,7 +236,7 @@ const styles = StyleSheet.create({
     minHeight: 46,
     paddingHorizontal: spacing['2xl'],
     borderRadius: radius.full,
-    backgroundColor: colors.success,
+    backgroundColor: colors.rose,
     alignItems: 'center',
     justifyContent: 'center',
   },

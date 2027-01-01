@@ -196,7 +196,8 @@ export const HistoryRowCard = memo(function HistoryRowCard({
   }
 
   const hasCoherence = Boolean(item.latestCoherenceId)
-  const promesseTint = hasCoherence ? colors.success : colors.rose
+  // Déjà fait : discret. À faire : le rose des actions.
+  const promesseTint = hasCoherence ? colors.inkMuted : colors.roseDeep
 
   return (
     <WhiteCard onPress={() => onOpen(item)} padding={spacing.base} borderRadius={radius.lg}>

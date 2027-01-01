@@ -85,7 +85,7 @@ const NouvellePromesseScreen: FC = () => {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <BackgroundGlow variant="default" />
+      <BackgroundGlow />
 
       <View style={styles.topBar}>
         <Pressable

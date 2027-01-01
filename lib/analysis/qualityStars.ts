@@ -32,8 +32,8 @@ export const STAR_PALETTE_BY_TONE: Record<VerdictTone, StarPalette> = {
   safe: STAR_GREEN,
   caution: { face: '#FBBF24', dark: '#D97706', light: '#FDE68A' }, // amber 400/600/200
   warning: { face: '#F97316', dark: '#C2410C', light: '#FDBA74' }, // orange 500/700/300
-  danger: { face: '#F43F5E', dark: '#BE123C', light: '#FDA4AF' }, // rose 500/700/300
-  'high-risk': { face: '#F43F5E', dark: '#BE123C', light: '#FDA4AF' },
+  danger: { face: '#DC2626', dark: '#991B1B', light: '#F87171' }, // le rouge d'une note, jamais le rose des boutons
+  'high-risk': { face: '#DC2626', dark: '#991B1B', light: '#F87171' },
   unknown: { face: '#E5E7EB', dark: '#C7CBD1', light: '#F5F6F8' },
 }
 

@@ -128,7 +128,7 @@ const ProduitsScreen: FC = () => {
 
   return (
     <View style={styles.root}>
-      <BackgroundGlow variant="minimal" />
+      <BackgroundGlow />
       <SafeAreaView style={styles.safe} edges={['top']}>
         <View style={styles.topBar}>
           <Pressable
@@ -305,8 +305,8 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   backPillText: { fontFamily: fontFamilies.semiBold, fontSize: 13, color: colors.ink },
-  // Variante verte de la pilule Retour (mêmes dimensions), ombre teintée.
-  addPill: { backgroundColor: colors.success, shadowColor: colors.success, shadowOpacity: 0.25 },
+  // Variante rose de la pilule Retour (mêmes dimensions), ombre teintée.
+  addPill: { backgroundColor: colors.rose, shadowColor: colors.rose, shadowOpacity: 0.25 },
   addPillText: { fontFamily: fontFamilies.semiBold, fontSize: 13, color: '#FFFFFF' },
   // Filtres par zone : actif = pilule noire texte blanc, inactif = gris clair.
   filtersScroll: { flexGrow: 0 },
@@ -338,7 +338,7 @@ const styles = StyleSheet.create({
   favLink: {
     fontFamily: fontFamilies.semiBold,
     fontSize: 13,
-    color: colors.success,
+    color: colors.roseDeep,
     textDecorationLine: 'underline',
   },
   emptyWrap: {

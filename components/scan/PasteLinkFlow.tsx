@@ -351,7 +351,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.sm,
-    backgroundColor: colors.success,
+    backgroundColor: colors.rose,
     borderRadius: radius.lg,
     paddingVertical: spacing.base,
     marginTop: spacing.md,
@@ -392,7 +392,7 @@ const styles = StyleSheet.create({
   previewText: { flex: 1, minWidth: 0 },
   previewBrand: {
     ...typography.xsSemiBold,
-    color: colors.accent,
+    color: colors.accentDeep,
     textTransform: 'uppercase',
     letterSpacing: 0.4,
     marginBottom: 2,

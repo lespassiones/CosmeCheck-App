@@ -571,7 +571,7 @@ const HistoryScreen: FC = () => {
 
   return (
     <View style={styles.root}>
-      <BackgroundGlow variant="minimal" />
+      <BackgroundGlow />
       <ScreenHeader
         title="Historique"
         onBack={

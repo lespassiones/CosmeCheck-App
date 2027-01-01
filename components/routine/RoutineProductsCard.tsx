@@ -105,7 +105,7 @@ export const RoutineProductsCard = memo(function RoutineProductsCard({
                     <Text style={styles.slotText}>{morning}</Text>
                   </View>
                   <View style={styles.slotChip}>
-                    <Ionicons name="moon" size={10} color="#6366F1" />
+                    <Ionicons name="moon" size={10} color={colors.inkMuted} />
                     <Text style={styles.slotText}>{evening}</Text>
                   </View>
                 </>

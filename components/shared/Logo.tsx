@@ -3,7 +3,7 @@
  *
  * Présentatif, sans asset externe : "Cosme" en `ink` (ou `color` si fourni) et
  * "Check" en `rose`, le tout en Inter-Bold, précédé d'une petite pastille/goutte
- * dégradée rose → violet pour rappeler l'univers cosmétique.
+ * rose.
  *
  * Interface : <Logo size? color? />
  *   - size : taille de police du wordmark (défaut 24). La pastille s'échelonne.
@@ -111,9 +111,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.rose,
     alignItems: 'center',
     justifyContent: 'center',
-    // Liseré violet subtil pour l'effet bi-couleur rose/violet.
     borderWidth: 2,
-    borderColor: colors.accent,
+    borderColor: colors.rose,
   },
   dotCore: {
     backgroundColor: colors.surface,

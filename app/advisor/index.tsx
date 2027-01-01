@@ -86,7 +86,7 @@ const AdvisorScreen: FC = () => {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-      <BackgroundGlow variant="default" />
+      <BackgroundGlow />
 
       {/* Header UNE ligne : retour + ✨ titre à gauche, crayon + historique à droite
           (le titre n'occupe plus sa propre ligne → plus de place pour le chat). */}

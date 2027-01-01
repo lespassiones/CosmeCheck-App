@@ -958,7 +958,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     borderRadius: radius.md,
-    backgroundColor: colors.success,
+    backgroundColor: colors.rose,
   },
   relaxBtnPressed: { opacity: 0.85 },
   relaxBtnText: {
@@ -1136,7 +1136,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: colors.success,
+    backgroundColor: colors.rose,
     alignItems: 'center',
     justifyContent: 'center',
   },

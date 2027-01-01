@@ -255,7 +255,7 @@ const CompareScreen: FC = () => {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <BackgroundGlow variant="default" />
+      <BackgroundGlow />
 
       <View style={styles.topBar}>
         <Pressable
@@ -455,9 +455,9 @@ export default CompareScreen
 // ─── Cartes / helpers de rendu ───────────────────────────────────────────────
 
 const AttentionCard: FC<{ name: string; groups: FamilyGroup[] }> = ({ name, groups }) => (
-  <GlassCard style={styles.attentionCard} padding={spacing.base} opacity={0.82}>
+  <GlassCard style={styles.attentionCard} padding={spacing.base}>
     <View style={styles.attentionHeader}>
-      <Ionicons name="warning-outline" size={18} color={colors.rose} style={styles.attentionIcon} />
+      <Ionicons name="warning-outline" size={18} color={colors.rating.rouge.DEFAULT} style={styles.attentionIcon} />
       <View style={styles.attentionHeaderText}>
         <Text style={styles.attentionKicker}>À SURVEILLER</Text>
         <Text style={styles.attentionName} numberOfLines={1}>
@@ -468,7 +468,7 @@ const AttentionCard: FC<{ name: string; groups: FamilyGroup[] }> = ({ name, grou
     <View style={styles.attentionList}>
       {groups.map((g) => (
         <Text key={g.label} style={styles.attentionLine}>
-          <Text style={{ color: g.color === 'Rouge' ? colors.rose : colors.rating.orange.DEFAULT }}>
+          <Text style={{ color: g.color === 'Rouge' ? colors.rating.rouge.DEFAULT : colors.rating.orange.DEFAULT }}>
             {'● '}
           </Text>
           <Text style={styles.attentionGroup}>{g.label}</Text>
@@ -647,7 +647,7 @@ const styles = StyleSheet.create({
     fontFamily: fontFamilies.semiBold,
     fontSize: 10,
     letterSpacing: 0.8,
-    color: colors.roseDeep,
+    color: colors.rating.rouge.text,
   },
   attentionName: {
     fontFamily: fontFamilies.semiBold,
@@ -667,14 +667,14 @@ const styles = StyleSheet.create({
     color: '#7F1D1D',
   },
   attentionDim: {
-    color: colors.roseDeep,
+    color: colors.rating.rouge.text,
   },
   expandBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.xs,
-    backgroundColor: colors.rating.vert.DEFAULT,
+    backgroundColor: colors.rose,
     borderRadius: radius.full,
     paddingVertical: 14,
     paddingHorizontal: spacing.lg,

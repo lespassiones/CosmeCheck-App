@@ -24,7 +24,7 @@ export default function NotFound() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-      <BackgroundGlow variant="auth" />
+      <BackgroundGlow />
 
       <View style={styles.logoRow}>
         <LogoMark size={18} />

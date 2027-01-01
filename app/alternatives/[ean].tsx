@@ -152,7 +152,7 @@ const AlternativesScreen: FC = () => {
 
   return (
     <SafeAreaView style={styles.root} edges={['top']}>
-      <BackgroundGlow variant="minimal" />
+      <BackgroundGlow />
 
       <View style={styles.topBar}>
         <Pressable onPress={back} style={styles.backPill} hitSlop={8} accessibilityRole="button" accessibilityLabel="Retour">

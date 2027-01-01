@@ -118,7 +118,7 @@ const PromesseDetailScreen: FC = () => {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <BackgroundGlow variant="minimal" />
+      <BackgroundGlow />
 
       <View style={styles.topBar}>
         <Pressable
@@ -294,7 +294,7 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     paddingHorizontal: 24,
   },
-  showMoreText: { ...typography.button, color: colors.accent },
+  showMoreText: { ...typography.button, color: colors.accentDeep },
 })
 
 // Erreur de rendu : seule cette page est remplacée (pas toute l'app).

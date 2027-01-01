@@ -83,14 +83,14 @@ function ConflictCard({
         <Ionicons
           name={ai ? 'sparkles' : sev.icon}
           size={16}
-          color={ai ? colors.accent : sev.color}
+          color={ai ? colors.inkMuted : sev.color}
         />
         {title.length > 0 && <Text style={styles.cardTitle}>{title}</Text>}
       </View>
       {explanation.length > 0 && <Text style={styles.cardExplanation}>{explanation}</Text>}
       {tip.length > 0 && (
         <View style={styles.tipRow}>
-          <Ionicons name="arrow-forward" size={14} color={colors.accent} />
+          <Ionicons name="arrow-forward" size={14} color={colors.inkMuted} />
           <Text style={styles.tipText}>{tip}</Text>
         </View>
       )}
@@ -282,8 +282,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   cardAi: {
-    backgroundColor: colors.accentSoft,
-    borderColor: 'transparent',
+    backgroundColor: colors.surface,
   },
   cardHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   cardTitle: {
@@ -294,7 +293,7 @@ const styles = StyleSheet.create({
   },
   cardExplanation: { fontFamily: fontFamilies.regular, fontSize: 13, color: colors.inkMuted },
   tipRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
-  tipText: { flex: 1, fontFamily: fontFamilies.medium, fontSize: 13, color: colors.accent },
+  tipText: { flex: 1, fontFamily: fontFamilies.medium, fontSize: 13, color: colors.ink },
   cardProducts: {
     fontFamily: fontFamilies.regular,
     fontSize: 11,
@@ -342,5 +341,5 @@ const styles = StyleSheet.create({
   creditChipText: { fontFamily: fontFamilies.semiBold, fontSize: 11, color: '#FFFFFF' },
   errorRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm },
   errorText: { fontFamily: fontFamilies.regular, fontSize: 12, color: colors.error },
-  retryText: { fontFamily: fontFamilies.semiBold, fontSize: 12, color: colors.accent },
+  retryText: { fontFamily: fontFamilies.semiBold, fontSize: 12, color: colors.accentDeep },
 })

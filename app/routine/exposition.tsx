@@ -62,7 +62,7 @@ const ExpositionScreen: FC = () => {
 
   return (
     <View style={styles.root}>
-      <BackgroundGlow variant="minimal" />
+      <BackgroundGlow />
       <SafeAreaView style={styles.safe} edges={['top']}>
         {/* Barre supérieure : pilule "< Retour" à gauche. */}
         <View style={styles.topBar}>
@@ -233,7 +233,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: 'rgba(255,255,255,0.7)',
+    backgroundColor: colors.surface,
     borderRadius: radius.full,
     paddingHorizontal: 10,
     paddingVertical: 4,

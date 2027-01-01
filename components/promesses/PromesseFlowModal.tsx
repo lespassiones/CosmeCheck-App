@@ -661,7 +661,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.sm,
-    backgroundColor: colors.success,
+    backgroundColor: colors.rose,
     borderRadius: radius.full,
     paddingVertical: 14,
     paddingHorizontal: spacing.xl,
@@ -670,7 +670,7 @@ const styles = StyleSheet.create({
   ctaDisabled: { opacity: 0.5 },
   ctaText: { ...typography.button, color: '#FFFFFF' },
   linkBtn: { paddingVertical: spacing.md, alignItems: 'center' },
-  linkText: { ...typography.smallSemiBold, color: colors.rose },
+  linkText: { ...typography.smallSemiBold, color: colors.roseDeep },
   warnBox: {
     flexDirection: 'row',
     alignItems: 'flex-start',

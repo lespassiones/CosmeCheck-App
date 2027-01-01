@@ -25,7 +25,7 @@ const SEG = {
   vert: '#16A34A',
   jaune: '#FACC15',
   orange: '#F97316',
-  rouge: '#F43F5E',
+  rouge: '#DC2626',
 } as const
 
 export const ExposureBar: FC<{ counts: ExposureCounts }> = ({ counts }) => {

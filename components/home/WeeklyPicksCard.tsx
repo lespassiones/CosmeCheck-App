@@ -96,7 +96,7 @@ const styles = StyleSheet.create({
     fontFamily: fontFamilies.bold,
     fontSize: 12,
     letterSpacing: 1,
-    color: colors.accent,
+    color: colors.accentDeep,
   },
   // Full-bleed : déborde le padding horizontal du dashboard.
   bleed: { marginHorizontal: -EDGE },

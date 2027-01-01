@@ -476,7 +476,7 @@ const styles = StyleSheet.create({
   registeredText: { ...typography.smallSemiBold, color: colors.success, flex: 1 },
   btnRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.md },
   primaryBtn: {
-    backgroundColor: colors.success,
+    backgroundColor: colors.rose,
     borderRadius: radius.md,
     paddingHorizontal: spacing.base,
     paddingVertical: spacing.sm,
@@ -505,7 +505,7 @@ const styles = StyleSheet.create({
   permTitle: { ...typography.h4, color: colors.ink },
   permText: { ...typography.small, color: colors.inkMuted, textAlign: 'center', paddingHorizontal: spacing.lg },
   permCta: {
-    backgroundColor: colors.success,
+    backgroundColor: colors.rose,
     borderRadius: radius.lg,
     paddingHorizontal: spacing.xl,
     paddingVertical: spacing.md,

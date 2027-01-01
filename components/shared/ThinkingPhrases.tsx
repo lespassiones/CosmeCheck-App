@@ -16,7 +16,7 @@ const INTERVAL_MS = 2400
 
 interface Props {
   phrases: string[]
-  /** Couleur du texte (défaut : accent violet). */
+  /** Couleur du texte (défaut : le rose de l'appli). */
   color?: string
 }
 

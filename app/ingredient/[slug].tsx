@@ -182,7 +182,7 @@ const IngredientDetailScreen: FC = () => {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <BackgroundGlow variant="default" />
+      <BackgroundGlow />
 
       <View style={styles.topBar}>
         <Pressable
@@ -371,7 +371,7 @@ const ReadyView: FC<{ ing: IngredientDetail; products: IngredientProductHit[] }>
                             width: `${Math.min(pct, 100)}%`,
                             backgroundColor: rating
                               ? colors.rating[rating].DEFAULT
-                              : colors.accent,
+                              : colors.gray400,
                           },
                         ]}
                       />
@@ -603,9 +603,9 @@ const styles = StyleSheet.create({
   fnDetailCard: {
     borderRadius: 16,
     padding: 14,
-    backgroundColor: 'rgba(255,255,255,0.6)',
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: colors.glass.border,
+    borderColor: colors.border,
   },
   fnDetailName: {
     fontFamily: fontFamilies.semiBold,
@@ -688,9 +688,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 9999,
-    backgroundColor: 'rgba(255,255,255,0.6)',
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: colors.glass.border,
+    borderColor: colors.border,
   },
   langText: {
     fontFamily: fontFamilies.regular,

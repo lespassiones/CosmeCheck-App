@@ -16,9 +16,6 @@ import { spacing } from '@/constants/spacing'
 import { fontFamilies } from '@/constants/typography'
 import type { CoherenceResult } from '@/lib/coherence/types'
 
-const ROSE_DEEP = '#BE123C'
-const ROSE_TEXT = '#9F1239'
-
 export const MarketingIndexCard: FC<{ metrics: CoherenceResult['metrics'] }> = ({ metrics }) => {
   const idx = metrics.marketingIndex
   const unsupportedCount = metrics.marketingCount + metrics.nonDemontreeCount + metrics.contrediteCount
@@ -71,10 +68,10 @@ export const MarketingIndexCard: FC<{ metrics: CoherenceResult['metrics'] }> = (
 }
 
 const styles = StyleSheet.create({
-  kicker: { fontFamily: fontFamilies.semiBold, fontSize: 11, letterSpacing: 1, color: ROSE_DEEP, marginBottom: 4 },
-  big: { fontFamily: fontFamilies.bold, fontSize: 48, lineHeight: 52, color: ROSE_DEEP, letterSpacing: -1 },
-  subCount: { fontFamily: fontFamilies.regular, fontSize: 11, color: ROSE_TEXT, opacity: 0.85, marginTop: 4 },
-  body: { fontFamily: fontFamilies.regular, fontSize: 13, lineHeight: 19, color: ROSE_TEXT, marginTop: spacing.md },
+  kicker: { fontFamily: fontFamilies.semiBold, fontSize: 11, letterSpacing: 1, color: colors.inkMuted, marginBottom: 4 },
+  big: { fontFamily: fontFamilies.bold, fontSize: 48, lineHeight: 52, color: colors.ink, letterSpacing: -1 },
+  subCount: { fontFamily: fontFamilies.regular, fontSize: 11, color: colors.inkMuted, marginTop: 4 },
+  body: { fontFamily: fontFamilies.regular, fontSize: 13, lineHeight: 19, color: colors.ink, marginTop: spacing.md },
   breakdown: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md, marginTop: spacing.md },
   bItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   bDot: { width: 6, height: 6, borderRadius: 3 },

@@ -97,7 +97,7 @@ const BeautyProfileScreen: FC = () => {
 
   return (
     <View style={styles.root}>
-      <BackgroundGlow variant="minimal" />
+      <BackgroundGlow />
       <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
         {/* Header : retour + titre */}
         <View style={styles.header}>
@@ -228,7 +228,7 @@ const styles = StyleSheet.create({
   saveBtn: {
     height: 52,
     borderRadius: radius.full,
-    backgroundColor: colors.success,
+    backgroundColor: colors.rose,
     alignItems: 'center',
     justifyContent: 'center',
   },

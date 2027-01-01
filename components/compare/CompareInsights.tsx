@@ -195,7 +195,7 @@ export const CompareInsights: FC<Props> = ({
   // Pas encore demandé, ou plus de réponse : le reste de la page s'affiche.
   if (toAsk || noCredits) {
     return (
-      <GlassCard style={styles.block} padding={spacing.lg} opacity={0.8}>
+      <GlassCard style={styles.block} padding={spacing.lg}>
         <Text style={styles.askTitle}>{COMPARE.title}</Text>
         <Text style={styles.askText}>{closed || noCredits ? noAnswer : COMPARE.text}</Text>
         {closed ? (
@@ -231,7 +231,7 @@ export const CompareInsights: FC<Props> = ({
   return (
     <View>
       {/* Comment choisir — le verdict d'abord, toujours visible. */}
-      <GlassCard style={styles.block} padding={spacing.lg} opacity={0.8}>
+      <GlassCard style={styles.block} padding={spacing.lg}>
         <Text style={[styles.blockLabel, { color: '#0369A1' }]}>COMMENT CHOISIR ?</Text>
         <Text style={styles.body}>
           {renderWithHighlights(cleaned.howToChoose, shortNameA, shortNameB)}

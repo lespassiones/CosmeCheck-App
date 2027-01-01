@@ -110,7 +110,7 @@ const styles = StyleSheet.create({
     height: SIZE,
     borderRadius: SIZE / 2,
     borderWidth: 4,
-    borderColor: 'rgba(255,255,255,0.70)',
+    borderColor: '#FFFFFF',
     overflow: 'hidden',
   },
   gradient: {

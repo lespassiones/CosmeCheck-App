@@ -44,7 +44,7 @@ const SLOTS: Slot[] = [
   {
     key: 'very-safe',
     icon: 'heart',
-    activeBg: '#16A34A', // vert unique de l'app (boutons)
+    activeBg: '#16A34A', // vert unique de l'app
     activeIcon: '#FFFFFF',
     inactiveBg: '#DCFCE7', // green-100
     inactiveIcon: '#16A34A',
@@ -84,11 +84,11 @@ const SLOTS: Slot[] = [
   {
     key: 'danger',
     icon: 'stop',
-    activeBg: '#F43F5E', // rose-500
+    activeBg: '#DC2626', // le rouge d'une note, jamais le rose des boutons
     activeIcon: '#FFFFFF',
-    inactiveBg: '#FFE4E6', // rose-100
-    inactiveIcon: '#F43F5E', // rose-500
-    shadow: '#F43F5E',
+    inactiveBg: '#FEE2E2',
+    inactiveIcon: '#DC2626',
+    shadow: '#DC2626',
     srLabel: 'Composition à examiner attentivement',
   },
 ]

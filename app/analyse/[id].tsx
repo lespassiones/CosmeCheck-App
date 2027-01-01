@@ -401,7 +401,7 @@ const AnalyseDetailScreen: FC = () => {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <BackgroundGlow variant="default" />
+      <BackgroundGlow />
 
       {/* Barre supérieure : pilule "< Retour" à gauche, espace libre à droite */}
       <View style={styles.topBar}>

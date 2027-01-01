@@ -389,7 +389,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.gray100,
   },
   staleBannerPressed: { opacity: 0.7 },
-  staleText: { fontFamily: fontFamilies.medium, fontSize: 12, color: colors.accent, flex: 1 },
+  staleText: { fontFamily: fontFamilies.medium, fontSize: 12, color: colors.accentDeep, flex: 1 },
 
   // Jauges
   gaugeList: { gap: 12 },
@@ -400,7 +400,7 @@ const styles = StyleSheet.create({
     gap: 4,
     paddingTop: 8,
   },
-  moreText: { fontFamily: fontFamilies.semiBold, fontSize: 12.5, color: colors.accent },
+  moreText: { fontFamily: fontFamilies.semiBold, fontSize: 12.5, color: colors.accentDeep },
   gaugeRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   // Ligne empilée (défaut) : nom de l'objectif au-dessus, barre + % en dessous.
   gaugeRowStacked: { gap: 7 },
@@ -432,14 +432,7 @@ const styles = StyleSheet.create({
 
   // CTA / lock
   ctaBlock: { alignItems: 'center', gap: 8, paddingVertical: spacing.xs },
-  lockIconWrap: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.accentSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  lockIconWrap: { alignItems: 'center', justifyContent: 'center' },
   ctaText: {
     fontFamily: fontFamilies.regular,
     fontSize: 13,
@@ -448,7 +441,7 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
   ctaLinkRow: { flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: 2 },
-  ctaLink: { fontFamily: fontFamilies.semiBold, fontSize: 13, color: colors.accent },
+  ctaLink: { fontFamily: fontFamilies.semiBold, fontSize: 13, color: colors.accentDeep },
 
   hint: {
     fontFamily: fontFamilies.regular,
@@ -471,12 +464,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: colors.success,
+    backgroundColor: colors.rose,
     borderRadius: radius.full,
     paddingVertical: 12,
     paddingHorizontal: spacing.md,
   },
-  evalBtnPressed: { backgroundColor: colors.successDeep },
+  evalBtnPressed: { backgroundColor: colors.roseDeep },
   evalBtnText: {
     fontFamily: fontFamilies.semiBold,
     fontSize: 12,

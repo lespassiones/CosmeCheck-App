@@ -198,7 +198,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 12,
     borderRadius: radius.pill,
-    backgroundColor: colors.success,
+    backgroundColor: colors.rose,
   },
   seeText: { ...typography.button, color: '#FFFFFF' },
 })

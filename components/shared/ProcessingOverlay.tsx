@@ -1,14 +1,13 @@
 /**
  * ProcessingOverlay — overlay plein écran (Modal transparent) pour les
- * opérations longues. Backdrop sombre + carte glassmorphique centrée avec
- * spinner et message.
+ * opérations longues. Fond sombre + carte blanche pleine, au centre, avec un
+ * rond qui tourne et un message.
  *
  * Props : { visible, message? }
  */
 
 import { type FC } from 'react'
 import { ActivityIndicator, Modal, StyleSheet, Text, View } from 'react-native'
-import { BlurView } from 'expo-blur'
 
 import { colors } from '@/constants/colors'
 import { spacing, radius } from '@/constants/spacing'
@@ -24,7 +23,6 @@ export const ProcessingOverlay: FC<Props> = ({ visible, message = 'Analyse en co
     <Modal visible={visible} transparent animationType="fade" statusBarTranslucent>
       <View style={styles.backdrop}>
         <View style={styles.card}>
-          <BlurView intensity={24} tint="light" style={StyleSheet.absoluteFill} />
           <View style={styles.cardInner}>
             <ActivityIndicator size="large" color={colors.rose} />
             <Text style={styles.message}>{message}</Text>
@@ -47,10 +45,7 @@ const styles = StyleSheet.create({
   card: {
     width: 280,
     borderRadius: radius.card,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: colors.glass.border,
-    backgroundColor: colors.glass.bgStrong,
+    backgroundColor: colors.surface,
   },
   cardInner: {
     paddingVertical: spacing['2xl'],

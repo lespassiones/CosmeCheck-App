@@ -28,12 +28,12 @@ import { colors } from '@/constants/colors'
 
 const PIECE_COUNT = 44
 
-/** Palette de la marque : rose, violet, vert, or. */
+/** Palette de la marque : ses roses, et l'or de Premium. */
 const PALETTE = [
   colors.rose,
   colors.roseDeep,
-  colors.accent,
-  colors.success,
+  '#FB7185',
+  colors.roseSoft,
   '#F5B301',
   '#FDE68A',
 ]

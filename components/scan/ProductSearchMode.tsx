@@ -1136,7 +1136,7 @@ const styles = StyleSheet.create({
     color: colors.inkLight,
     marginBottom: spacing.xs,
   },
-  sectionKickerAccent: { color: colors.accent },
+  sectionKickerAccent: { color: colors.accentDeep },
   sectionSubtitle: {
     ...typography.caption,
     color: colors.inkMuted,
@@ -1168,7 +1168,7 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     paddingVertical: spacing.sm,
   },
-  thinkerText: { ...typography.smallSemiBold, color: colors.accent, flex: 1 },
+  thinkerText: { ...typography.smallSemiBold, color: colors.accentDeep, flex: 1 },
   webRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1181,7 +1181,7 @@ const styles = StyleSheet.create({
   },
   webSourceHint: {
     ...typography.caption,
-    color: colors.accent,
+    color: colors.accentDeep,
     marginTop: 2,
     textTransform: 'capitalize',
   },

@@ -89,7 +89,7 @@ const styles = StyleSheet.create({
     minHeight: 50,
     paddingHorizontal: spacing.xl,
     borderRadius: radius.full,
-    backgroundColor: colors.success,
+    backgroundColor: colors.rose,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -185,7 +185,7 @@ export const DailyPicksCard: FC<Props> = ({ onReveal }) => {
         ? { bg: '#F0FDF4', fg: '#15803D' }
         : ratio >= 0.5
           ? { bg: '#FFFBEB', fg: '#B45309' }
-          : { bg: '#FFF1F2', fg: '#9F1239' }
+          : { bg: '#FEE2E2', fg: '#7F1D1D' }
     const message =
       ratio === 1
         ? 'Sans-faute, bravo ! 🎉'

@@ -79,14 +79,9 @@ export const ConsentDetails: FC = () => (
           C'est ce qui distingue un consentement éclairé d'un consentement
           simplement documenté. */}
       <View style={styles.aiCallout}>
-        <View style={styles.aiHead}>
-          <View style={styles.aiIcon}>
-            <Ionicons name="sparkles" size={16} color={colors.accent} />
-          </View>
-          <Text style={styles.aiTitle}>
-            Ton profil est transmis à une intelligence artificielle
-          </Text>
-        </View>
+        <Text style={styles.aiTitle}>
+          Ton profil est transmis à une intelligence artificielle
+        </Text>
         <Text style={styles.aiPara}>
           Toutes les réponses <Text style={styles.aiStrong}>personnalisées</Text>{' '}
           de l'application, les explications d'ingrédients, la compatibilité
@@ -287,23 +282,9 @@ const styles = StyleSheet.create({
     borderColor: `${colors.accent}33`,
     gap: spacing.sm,
   },
-  aiHead: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
-  aiIcon: {
-    width: 30,
-    height: 30,
-    borderRadius: radius.full,
-    backgroundColor: colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   aiTitle: {
     ...typography.bodySemiBold,
     color: colors.ink,
-    flex: 1,
   },
   aiPara: {
     ...typography.small,

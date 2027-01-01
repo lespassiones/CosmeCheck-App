@@ -148,7 +148,7 @@ const AdvisorRecommendationsScreen: FC = () => {
 
   return (
     <SafeAreaView style={styles.root} edges={['top']}>
-      <BackgroundGlow variant="minimal" />
+      <BackgroundGlow />
 
       <View style={styles.topBar}>
         <Pressable onPress={back} style={styles.backPill} hitSlop={8} accessibilityRole="button" accessibilityLabel="Retour">
@@ -260,7 +260,7 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: colors.accent,
   },
-  moreText: { ...typography.smallSemiBold, color: colors.accent },
+  moreText: { ...typography.smallSemiBold, color: colors.accentDeep },
 })
 
 // Erreur de rendu : seule cette page est remplacée (pas toute l'app).

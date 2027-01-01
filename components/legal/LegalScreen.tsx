@@ -36,7 +36,7 @@ export const LegalScreen: FC<Props> = ({ title, subtitle, sections, footer }) =>
 
   return (
     <View style={styles.root}>
-      <BackgroundGlow variant="minimal" />
+      <BackgroundGlow />
       <SafeAreaView style={styles.safe} edges={['top']}>
         <View style={styles.header}>
           <Pressable

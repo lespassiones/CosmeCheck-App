@@ -321,13 +321,13 @@ const styles = StyleSheet.create({
   },
   subtitle: { ...typography.xs, color: colors.inkMuted },
   // Carte « Vérifier une promesse » : même largeur et même rayon que les cartes
-  // de la liste, fond vert unique de l'app (colors.success).
+  // de la liste, rose des boutons.
   verifyWrap: { paddingHorizontal: spacing.base, paddingBottom: spacing.md },
   verifyCard: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.base,
-    backgroundColor: colors.success,
+    backgroundColor: colors.rose,
     borderRadius: radius.lg,
     paddingVertical: 18,
     paddingHorizontal: spacing.lg,
@@ -416,7 +416,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.xl,
     paddingVertical: spacing.md,
     borderRadius: radius.full,
-    backgroundColor: colors.success,
+    backgroundColor: colors.rose,
   },
   emptyCtaText: { ...typography.button, color: '#FFFFFF' },
 })

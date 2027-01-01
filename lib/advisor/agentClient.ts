@@ -354,15 +354,8 @@ export const ADVISOR_LOADING_STEPS = [
   'Presque prêt…',
 ] as const
 
-/** Palette rose/violet/bleu/teal/ambre/rose vif pour colorer les phrases. */
-export const ADVISOR_LOADING_COLORS = [
-  '#F43F5E', // rose
-  '#8B5CF6', // violet
-  '#0EA5A4', // teal
-  '#3B82F6', // bleu
-  '#F59E0B', // ambre
-  '#EC4899', // rose vif
-] as const
+/** Couleur des phrases d'attente : le rose de la marque, le seul (01/01/2027). */
+export const ADVISOR_LOADING_COLORS = ['#E11D48'] as const
 
 /** Mélange (Fisher-Yates) le pool → un ordre aléatoire par envoi. */
 export function makeLoadingSequence(): string[] {

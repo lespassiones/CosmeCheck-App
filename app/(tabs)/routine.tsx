@@ -97,10 +97,10 @@ const RoutineScreen: FC = () => {
 
   return (
     <View style={styles.root}>
-      <BackgroundGlow variant="minimal" />
+      <BackgroundGlow />
       <ScreenHeader
         title="Ma routine"
-        titleAdornment={<Ionicons name="leaf-outline" size={20} color={colors.success} />}
+        titleAdornment={<Ionicons name="leaf-outline" size={20} color={colors.rose} />}
       />
       <SafeAreaView style={styles.safe} edges={[]}>
         {isLoading ? (
@@ -194,7 +194,7 @@ function RestrictionsChip({ count }: { count: number }) {
           <Text style={styles.restrictBadgeText}>{count}</Text>
         </View>
       )}
-      <Ionicons name="chevron-forward" size={14} color={colors.accent} />
+      <Ionicons name="chevron-forward" size={14} color={colors.inkLight} />
     </Pressable>
   )
 }
@@ -219,20 +219,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: colors.accentSoft,
+    backgroundColor: colors.surface,
     borderRadius: radius.full,
     borderWidth: 1,
-    borderColor: colors.accent,
+    borderColor: colors.border,
     paddingHorizontal: spacing.md,
     paddingVertical: 9,
-    shadowColor: colors.accent,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.18,
-    shadowRadius: 6,
-    elevation: 2,
   },
   restrictChipPressed: { opacity: 0.7 },
-  restrictText: { fontFamily: fontFamilies.semiBold, fontSize: 13, color: colors.accent },
+  restrictText: { fontFamily: fontFamilies.semiBold, fontSize: 13, color: colors.ink },
   restrictBadge: {
     minWidth: 18,
     height: 18,

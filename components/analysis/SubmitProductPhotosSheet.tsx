@@ -287,7 +287,7 @@ const styles = StyleSheet.create({
     marginTop: 'auto',
     height: 52,
     borderRadius: radius.full,
-    backgroundColor: colors.success,
+    backgroundColor: colors.rose,
     alignItems: 'center',
     justifyContent: 'center',
   },
