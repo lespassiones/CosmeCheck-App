@@ -1,5 +1,5 @@
 /** Les remplaçants encore fermés : vraies photos, vrais scores, vrai nombre. */
-import { rowTiles, topScore, type RowProduct } from '@/lib/offer/betterRow'
+import { firstLines, rowTiles, topScore, type RowProduct } from '@/lib/offer/betterRow'
 
 const clean = 'https://incibeauty.com/photos/products/large/a.jpg'
 const hand = 'https://incibeauty.com/photos/a/b.jpg'
@@ -35,5 +35,19 @@ describe('rowTiles', () => {
 
   it('aucun autre : rien', () => {
     expect(rowTiles([])).toEqual({ shown: [], more: 0 })
+  })
+})
+
+describe('les premières lignes d’une liste ouverte', () => {
+  const list = [{ score: 90 }, { score: 87 }, { score: 92 }, { score: 100 }, { score: 88 }]
+
+  it('« Jusqu’à 100 % » : celui à 100 % est sous le titre', () => {
+    expect(firstLines(list, 3).map((p) => p.score)).toEqual([90, 87, 100])
+  })
+
+  it('il y est déjà, ou la liste est courte : rien ne bouge', () => {
+    expect(firstLines(list.slice(0, 3), 3)).toEqual(list.slice(0, 3))
+    expect(firstLines(list.slice(0, 2), 3)).toEqual(list.slice(0, 2))
+    expect(firstLines([], 3)).toEqual([])
   })
 })

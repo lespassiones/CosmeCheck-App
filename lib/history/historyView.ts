@@ -12,10 +12,12 @@ import {
   dayRows,
   entryRows,
   groupByDay,
+  lastBigDay,
   sortByRating,
   summarizeDays,
   summarizeHistory,
   summarySentence,
+  type BigDay,
   type HistoryRow,
   type MergedHistory,
 } from '@/lib/history/timeline'
@@ -53,6 +55,8 @@ export interface HistoryView<A> {
   foot: HistoryNotice | null
   /** Cette vue n'est juste qu'une fois TOUS les scans lus. */
   needsAllScans: boolean
+  /** Sa dernière journée, quand elle a beaucoup scanné (rangé par jour seulement). */
+  bigDay: BigDay | null
 }
 
 const BUSY: HistoryNotice = { kind: 'busy', text: 'On retrouve tes scans…' }
@@ -89,6 +93,7 @@ export function historyView<A>(
       head: searching ? info(resultsLabel(found.length)) : null,
       foot: null,
       needsAllScans: false,
+      bigDay: null,
     }
   }
 
@@ -104,6 +109,7 @@ export function historyView<A>(
       head: allRead ? info(count) : unread,
       foot: null,
       needsAllScans: true,
+      bigDay: null,
     }
   }
 
@@ -122,5 +128,6 @@ export function historyView<A>(
         : summary && { kind: 'info', text: summary.sentence, since: summary.since },
     foot: scans.status === 'ready' && !allRead ? unread : null,
     needsAllScans: false,
+    bigDay: lastBigDay(days),
   }
 }

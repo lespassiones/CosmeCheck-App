@@ -163,8 +163,9 @@ export const BarcodeScanner: FC<Props> = ({
       failed = true
     }
     // Le serveur garde chaque code reçu, même si sa réponse n'est plus attendue :
-    // l'Historique relira les scans à sa prochaine ouverture.
+    // l'Historique et l'accueil reliront les scans à leur prochaine ouverture.
     void queryClient.invalidateQueries({ queryKey: [SCAN_HISTORY_ROOT_KEY] })
+    void queryClient.invalidateQueries({ queryKey: ['dashboard'] })
     // Un autre code a pris la place, ou l'écran a été quitté : rien à dire.
     if (!lookups.settle(turn)) return
 

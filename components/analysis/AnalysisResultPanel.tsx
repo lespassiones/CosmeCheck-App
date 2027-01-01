@@ -143,6 +143,28 @@ export const AnalysisResultPanel: FC<Props> = ({
   const reviewCheckedRef = useRef(false)
   const [restrictionsSheetOpen, setRestrictionsSheetOpen] = useState(false)
 
+  // Items restreints : recalculés en temps réel depuis les restrictions actuelles
+  // du profil (pas le flag `is_restricted` stocké à l'analyse, qui peut être
+  // périmé si l'utilisateur a modifié ses restrictions après l'analyse).
+  // DÉTECTION PAR TAG (parité EXACTE avec le web + le backend analyser) : on
+  // matche item.tags[] contre ingredient_families.tag_slug. Garantit que mobile
+  // et web affichent les MÊMES familles réellement présentes dans le produit
+  // (fini l'ancienne heuristique slice(0,N) qui montrait les mauvaises familles).
+  const { data: families = [] } = useIngredientFamilies()
+
+  const restrictionMatches = useMemo(
+    () => checkRestrictions(result.items, restrictions, families),
+    [result.items, restrictions, families],
+  )
+
+  // Une ligne par restriction présente (famille + ses ingrédients, ou ingrédient
+  // restreint) pour la feuille « N de tes restrictions ».
+  const restrictionGroups = useMemo(
+    () => groupRestrictionMatches(restrictionMatches, result.items),
+    [restrictionMatches, result.items],
+  )
+  /** Il contient ce qu'elle évite : même bien noté, ce n'est pas une bonne nouvelle. */
+  const containsAvoided = restrictionGroups.length > 0
 
   // ── Cartes de sollicitation au pic d'engagement ────────────────────────────
   // Déclenchées quand les 3 blocs IA viennent d'apparaître (scan réussi).
@@ -154,7 +176,7 @@ export const AnalysisResultPanel: FC<Props> = ({
   const handleBlocksReady = useCallback((score: number | null) => {
     if (reviewCheckedRef.current) return
     reviewCheckedRef.current = true
-    if (score === null || score < GOOD_FOR_YOU) return
+    if (score === null || score < GOOD_FOR_YOU || containsAvoided) return
     void (async () => {
       // 1. Re-demande notifications (dernière sollicitation, consommée à l'affichage).
       const prefs = readNotificationPrefs(
@@ -183,7 +205,7 @@ export const AnalysisResultPanel: FC<Props> = ({
       }
       setShowReview(true)
     })()
-  }, [profile?.preferences])
+  }, [profile?.preferences, containsAvoided])
 
   const enableNotifications = useEnableNotifications('app')
   const handleNotifAccept = useCallback(() => {
@@ -250,27 +272,6 @@ export const AnalysisResultPanel: FC<Props> = ({
   // Couleur dérivée UNIQUEMENT du score (source unique ; jamais du scoreTone
   // stocké) → la même pastille partout (analyse = reco = recherche = browse).
   const rating: ColorRating = getColorRatingFromScore(result.score)
-
-  // Items restreints : recalculés en temps réel depuis les restrictions actuelles
-  // du profil (pas le flag `is_restricted` stocké à l'analyse, qui peut être
-  // périmé si l'utilisateur a modifié ses restrictions après l'analyse).
-  // DÉTECTION PAR TAG (parité EXACTE avec le web + le backend analyser) : on
-  // matche item.tags[] contre ingredient_families.tag_slug. Garantit que mobile
-  // et web affichent les MÊMES familles réellement présentes dans le produit
-  // (fini l'ancienne heuristique slice(0,N) qui montrait les mauvaises familles).
-  const { data: families = [] } = useIngredientFamilies()
-
-  const restrictionMatches = useMemo(
-    () => checkRestrictions(result.items, restrictions, families),
-    [result.items, restrictions, families],
-  )
-
-  // Une ligne par restriction présente (famille + ses ingrédients, ou ingrédient
-  // restreint) pour la feuille « N de tes restrictions ».
-  const restrictionGroups = useMemo(
-    () => groupRestrictionMatches(restrictionMatches, result.items),
-    [restrictionMatches, result.items],
-  )
 
   // Map nom-d'ingrédient → slug pour les liens dans les observations.
   const slugByName = useMemo(() => {
@@ -371,6 +372,7 @@ export const AnalysisResultPanel: FC<Props> = ({
       <ReplacementsCard
         replacements={replacements}
         me={me}
+        warned={containsAvoided}
         offered={rules.replacements}
         onOpen={openReplacement}
         onSeeAisle={seeAisle}

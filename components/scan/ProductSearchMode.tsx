@@ -637,7 +637,9 @@ export const ProductSearchMode: FC<Props> = ({
               <View style={styles.searchHeader}>
                 <Text style={styles.sectionKicker}>DANS NOTRE BASE</Text>
                 <Text style={styles.sectionSubtitle}>
-                  {searchResults.length}{searchHasMore ? '+' : ''} résultats
+                  {searchHasMore
+                    ? `${searchResults.length}+ résultats`
+                    : `${searchResults.length} résultat${searchResults.length > 1 ? 's' : ''}`}
                 </Text>
               </View>
             ) : null

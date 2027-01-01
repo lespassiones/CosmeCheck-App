@@ -16,14 +16,13 @@
 import { type FC } from 'react'
 import { FlatList, StyleSheet, Text, View } from 'react-native'
 import { useRouter } from 'expo-router'
-import { Ionicons } from '@expo/vector-icons'
 
 import { colors } from '@/constants/colors'
 import { radius, spacing } from '@/constants/spacing'
-import { fontFamilies, typography } from '@/constants/typography'
+import { typography } from '@/constants/typography'
 import { ROUTES } from '@/constants/routes'
+import { QuietButton } from '@/components/design/QuietButton'
 import { ProductMiniCard } from '@/components/shared/ProductMiniCard'
-import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 import { useWeeklyPicks } from '@/hooks/useWeeklyPicks'
 import { useLaunchAlternative } from '@/hooks/useLaunchAlternative'
 
@@ -36,12 +35,14 @@ export const WeeklyPicksCard: FC = () => {
   const { picks, isLoading, isEmptyProfile } = useWeeklyPicks(true)
   const { analyze, isAnalyzing } = useLaunchAlternative()
 
+  // Rien pour elle aujourd'hui : pas de titre au-dessus d'un vide.
+  if (!isLoading && !isEmptyProfile && picks.length === 0) return null
+
   return (
-    <View>
-      <View style={styles.header}>
-        <Ionicons name="sparkles" size={18} color={colors.accent} />
-        <Text style={styles.kicker}>PÉPITES DU JOUR</Text>
-      </View>
+    <View style={styles.section}>
+      <Text style={styles.title} accessibilityRole="header">
+        Pépites du jour
+      </Text>
 
       {isLoading ? (
         <View style={[styles.row, styles.bleed]}>
@@ -54,20 +55,8 @@ export const WeeklyPicksCard: FC = () => {
           <Text style={styles.emptyText}>
             Complète ton profil beauté pour découvrir tes pépites personnalisées.
           </Text>
-          <Pressable
-            style={styles.cta}
-            onPress={() => router.push(ROUTES.PROFILE.INDEX)}
-            haptic="primary"
-            accessibilityRole="button"
-          >
-            <Text style={styles.ctaText}>Compléter mon profil</Text>
-            <Ionicons name="arrow-forward" size={15} color="#FFFFFF" />
-          </Pressable>
+          <QuietButton label="Compléter mon profil" onPress={() => router.push(ROUTES.PROFILE.INDEX)} />
         </View>
-      ) : picks.length === 0 ? (
-        <Text style={styles.emptyText}>
-          Pas de pépites compatibles avec tes restrictions aujourd'hui. Reviens demain.
-        </Text>
       ) : (
         <FlatList
           horizontal
@@ -91,13 +80,8 @@ export const WeeklyPicksCard: FC = () => {
 }
 
 const styles = StyleSheet.create({
-  header: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: spacing.md },
-  kicker: {
-    fontFamily: fontFamilies.bold,
-    fontSize: 12,
-    letterSpacing: 1,
-    color: colors.accentDeep,
-  },
+  section: { marginTop: spacing.xl },
+  title: { ...typography.cardTitle, color: colors.ink, marginBottom: spacing.sm, paddingHorizontal: spacing.xs },
   // Full-bleed : déborde le padding horizontal du dashboard.
   bleed: { marginHorizontal: -EDGE },
   listContent: { gap: spacing.md, paddingHorizontal: EDGE, paddingVertical: spacing.xs },
@@ -108,20 +92,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     backgroundColor: colors.gray100,
   },
-  emptyWrap: { gap: spacing.md, alignItems: 'flex-start' },
-  emptyText: {
-    ...typography.small,
-    color: colors.inkMuted,
-    lineHeight: 20,
-  },
-  cta: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: colors.accent,
-    borderRadius: radius.full,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
-  },
-  ctaText: { fontFamily: fontFamilies.semiBold, fontSize: 13, color: '#FFFFFF' },
+  emptyWrap: { gap: spacing.md, paddingHorizontal: spacing.xs },
+  emptyText: { ...typography.body, lineHeight: 22, color: colors.inkMuted },
 })

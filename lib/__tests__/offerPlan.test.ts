@@ -2,7 +2,7 @@
 import { buildBilan, type CheckedProduct } from '@/lib/offer/bilan'
 import { planFor } from '@/lib/offer/plan'
 import { bilanSlots } from '@/lib/offer/view'
-import { AFTER_PURCHASE } from '@/lib/offer/words'
+import { AFTER_PURCHASE, PLAN } from '@/lib/offer/words'
 
 const plain = (text: string) => text.replace(/\u00a0/g, ' ')
 const product = (score: number, i: number): CheckedProduct => ({
@@ -32,7 +32,7 @@ describe('ce qu il reste à faire', () => {
   it('tout est vérifié : le moins bon d abord', () => {
     expect(plan([84, 30, 12], 3)).toMatchObject({
       action: 'replace', does: 'sheet', analysisId: 'a2',
-      title: '3 produits vérifiés : 1 à garder, 2 à remplacer', button: 'Remplacer le premier',
+      title: '3 produits vérifiés : 1 à garder, 2 à remplacer', button: 'Commencer par le premier',
     })
   })
   it('tout lui va : rien à remplacer', () => {
@@ -61,4 +61,15 @@ it('après l achat : le produit suivant, sur son vrai nombre', () => {
   expect(AFTER_PURCHASE.line(bilan([61], 11))).toBe("Scanne ton 2e produit. On finit aujourd'hui.")
   expect(AFTER_PURCHASE.line(bilan([], null))).toContain('Scanne un produit')
   expect(AFTER_PURCHASE.line(bilan([20], 1))).toContain('remplacer')
+})
+
+it('son souci, avec ses mots ; rien de dit, rien d écrit', () => {
+  const mind = (mine: string | null, concerns: string | null) => PLAN.mind({ mine, concerns })
+  expect(mind('ta peau mixte', 'tes boutons')).toBe('Perle lit chaque liste pour ta peau mixte et tes boutons.')
+  expect(mind('ta peau mixte', 'tes boutons et tes rougeurs')).toBe(
+    'Perle lit chaque liste pour ta peau mixte, tes boutons et tes rougeurs.',
+  )
+  expect(mind('tes cheveux', null)).toBe('Perle lit chaque liste pour tes cheveux.')
+  expect(mind(null, 'tes taches')).toBe('Perle lit chaque liste pour tes taches.')
+  expect(mind(null, null)).toBeNull()
 })

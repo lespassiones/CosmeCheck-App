@@ -15,9 +15,12 @@ import { toneForScore } from '../../supabase/functions/personal-insights/compat'
 /** Mêmes paliers de couleur que l'écran du score. */
 export const scoreColor = (score: number): string => colors.rating[toneForScore(score)].DEFAULT
 
+/** Plus large que la case : « 100 % » tient toujours sur une ligne. */
 const ScoreChip: FC<{ score: number }> = ({ score }) => (
-  <View style={[styles.chip, { backgroundColor: scoreColor(score) }]}>
-    <Text style={styles.chipText}>{`${score}\u00a0%`}</Text>
+  <View style={styles.chipLine}>
+    <View style={[styles.chip, { backgroundColor: scoreColor(score) }]}>
+      <Text style={styles.chipText} numberOfLines={1}>{`${score}\u00a0%`}</Text>
+    </View>
   </View>
 )
 
@@ -66,6 +69,7 @@ const styles = StyleSheet.create({
   mark: { fontFamily: fontFamilies.bold, fontSize: 22, lineHeight: 27, color: ROSE_ON_NIGHT },
   more: { fontSize: 16, lineHeight: 20, color: colors.surface },
   markOnWhite: { color: colors.rose },
-  chip: { position: 'absolute', bottom: -9, borderRadius: 999, paddingHorizontal: 7, paddingVertical: 2 },
+  chipLine: { position: 'absolute', bottom: -9, left: -12, right: -12, alignItems: 'center' },
+  chip: { borderRadius: 999, paddingHorizontal: 7, paddingVertical: 2 },
   chipText: { fontFamily: fontFamilies.bold, fontSize: 11.5, lineHeight: 15, color: colors.surface },
 })

@@ -101,6 +101,15 @@ function general(f: OfferFacts): OfferTitle {
 const orWait = (f: OfferFacts): string =>
   f.nextAnswer ? `Maintenant avec Premium, ou ${f.nextAnswer} avec ta réponse gratuite.` : 'Tout de suite, avec Premium.'
 
+/** Un jour de grosses courses : les mêmes mots en haut de l'historique et sur l'offre. */
+export const bigDayTitle = (n: number, below: number, personal: boolean): OfferTitle => ({
+  text: `Tu as scanné ${products(n)}. Lesquels ${personal ? 'sont faits pour toi' : 'garder'} ?`,
+  strong: personal ? 'faits pour toi' : 'garder',
+  sub: below > 0 ? `${below} ${below > 1 ? 'ont' : 'a'} moins de 10 sur 20.` : null,
+})
+
+export const bigDayButton = (n: number): string => `Vérifier mes ${products(n)}`
+
 export function offerTitle(source: PaywallSource, f: OfferFacts): OfferTitle {
   const n = f.count ?? 0
   switch (source) {
@@ -126,12 +135,11 @@ export function offerTitle(source: PaywallSource, f: OfferFacts): OfferTitle {
     }
     case 'history': {
       if (n < 2) return general(f)
-      const bad = f.below ?? 0
-      const start = bad > 0 ? `${bad} ${bad > 1 ? 'ont' : 'a'} moins de 10 sur 20. ` : ''
+      const { text, strong, sub } = bigDayTitle(n, f.below ?? 0, f.personal)
       return {
-        text: `Tu as scanné ${products(n)}. Lesquels ${f.personal ? 'sont faits pour toi' : 'garder'} ?`,
-        strong: f.personal ? 'faits pour toi' : 'garder',
-        sub: `${start}Premium vérifie chacun${f.personal ? ' pour ta peau' : ''} et te montre par quoi le remplacer.`,
+        text,
+        strong,
+        sub: `${sub ? `${sub} ` : ''}Premium vérifie chacun${f.personal ? ' pour ta peau' : ''} et te montre par quoi le remplacer.`,
       }
     }
     case 'compat':
@@ -304,6 +312,13 @@ export const keepTitle = (personal: boolean, hair: boolean): OfferTitle => ({
   strong: 'Garde-le.',
   sub: null,
 })
+
+/** Bon score, mais ce qu'elle évite est dedans : jamais « garde-le ». */
+export const KEEP_WARNED: OfferTitle = {
+  text: 'Bon score, mais il contient ce que tu évites.',
+  strong: 'ce que tu évites',
+  sub: 'Si tu y réagis, prends-en un autre.',
+}
 
 // ── Le solde ─────────────────────────────────────────────────────────────
 
@@ -529,10 +544,18 @@ export const PLAN = {
     text: progressLine(b) ?? '',
     strong: products(b.checked.length),
   }),
+  /** Son souci, avec ses mots : « Perle lit chaque liste pour ta peau mixte et tes boutons. » `null` : pas dit. */
+  mind: (f: { mine: string | null; concerns: string | null }): string | null => {
+    const { mine, concerns } = f
+    if (!mine && !concerns) return null
+    const who = mine && concerns ? `${mine}${concerns.includes(' et ') ? ', ' : ' et '}${concerns}` : (mine ?? concerns)
+    return `Perle lit chaque liste pour ${who}.`
+  },
   first: 'Scanner un produit',
   next: (b: Bilan): string => `Scanner mon ${nth(b.checked.length + 1)} produit`,
   finish: "Finir aujourd'hui",
-  replace: (b: Bilan): string => (b.replace > 1 ? 'Remplacer le premier' : 'Voir par quoi le remplacer'),
+  /** On cherche, on ne promet pas de trouver : un produit sur cinq n'a rien de mieux dans son rayon. */
+  replace: (b: Bilan): string => (b.replace > 1 ? 'Commencer par le premier' : 'Chercher par quoi le remplacer'),
   another: 'Scanner avant mon prochain achat',
 }
 

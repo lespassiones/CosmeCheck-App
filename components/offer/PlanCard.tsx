@@ -1,7 +1,7 @@
 /**
  * La suite, en une carte : ses produits vérifiés, ce qu'il reste, et UN bouton
- * (`lib/offer/plan.ts`). En haut de l'accueil, et sous la fiche d'un produit qu'on
- * vient de vérifier, pour enchaîner sur le suivant.
+ * (`lib/offer/plan.ts`). En haut de l'accueil, avec son souci redit dans ses mots, et
+ * sous la fiche d'un produit qu'on vient de vérifier, pour enchaîner sur le suivant.
  *
  * Sous une fiche, elle se tait quand elle n'aide pas : en gratuit sans réponse, la
  * carte fermée juste au-dessus dit déjà tout.
@@ -27,6 +27,7 @@ import { openOffer } from '@/lib/offer/openOffer'
 import { planFor, type Plan } from '@/lib/offer/plan'
 import { nextFreeAnswer } from '@/lib/offer/rules'
 import { bilanSlots } from '@/lib/offer/view'
+import { PLAN } from '@/lib/offer/words'
 
 const helps = (plan: Plan, premium: boolean): boolean =>
   premium ? plan.action !== 'scan' : plan.action === 'verify' && plan.does === 'scan'
@@ -40,7 +41,8 @@ export const PlanCard: FC<{
   const { credits, remaining } = useCredits()
   const rules = useOfferRules()
   const premium = useIsPremium()
-  if (isLoading) return null
+  // Sur l'accueil, la carte garde sa place : le reste ne saute pas quand elle arrive.
+  if (isLoading) return where === 'home' ? <WhiteCard style={styles.waiting}>{null}</WhiteCard> : null
 
   const { bilan, personal } = person
   const plan = planFor({
@@ -53,6 +55,7 @@ export const PlanCard: FC<{
   if (where === 'sheet' && !helps(plan, premium)) return null
 
   const slots = bilanSlots(bilan)
+  const mind = where === 'home' && personal ? PLAN.mind(person) : null
   const at = plan.title.text.indexOf(plan.title.strong)
   const go = () => {
     if (where === 'home') phCapture('home_plan_tapped', { action: plan.action })
@@ -65,12 +68,13 @@ export const PlanCard: FC<{
   }
 
   return (
-    <WhiteCard padding={spacing.base} style={where === 'home' ? styles.home : styles.sheet}>
+    <WhiteCard padding={spacing.base}>
       <Text style={styles.title} accessibilityRole="header">
         {plan.title.text.slice(0, at)}
         <Text style={styles.strong}>{plan.title.strong}</Text>
         {plan.title.text.slice(at + plan.title.strong.length)}
       </Text>
+      {mind ? <Text style={styles.mind}>{mind}</Text> : null}
       {slots ? (
         <View style={styles.slots}>
           <Slots slots={slots} on="white" inset={spacing.base * 2} />
@@ -89,12 +93,12 @@ export const PlanCard: FC<{
 }
 
 const styles = StyleSheet.create({
-  home: { marginBottom: spacing.base },
-  sheet: {},
+  waiting: { height: 236 },
   title: { ...typography.cardTitle, color: colors.ink, textAlign: 'center' },
   strong: { color: colors.roseDeep },
   // Les cases portent déjà leur marge du haut.
   slots: { marginTop: -4 },
+  mind: { fontFamily: fontFamilies.regular, fontSize: 15, lineHeight: 21, color: colors.inkMuted, textAlign: 'center', marginTop: 4 },
   line: { fontFamily: fontFamilies.regular, fontSize: 15, lineHeight: 21, color: colors.inkMuted, textAlign: 'center', marginTop: spacing.md },
   button: { marginTop: spacing.base },
 })

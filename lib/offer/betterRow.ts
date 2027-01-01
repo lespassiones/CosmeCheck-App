@@ -32,3 +32,10 @@ export function rowTiles(products: readonly RowProduct[], max = ROW_MAX): { show
 
 /** Le plus haut score d'une liste : le seul qu'on a le droit d'annoncer. */
 export const topScore = (products: readonly { score: number }[]): number => Math.max(...products.map((p) => p.score))
+
+/** Les premières lignes d'une liste ouverte, dans son ordre : le plus haut score, celui du titre, y est toujours. */
+export function firstLines<T extends { score: number }>(products: readonly T[], count: number): T[] {
+  const shown = products.slice(0, count)
+  const top = products.find((p) => p.score === topScore(products))
+  return !top || shown.some((p) => p.score === top.score) ? shown : [...shown.slice(0, count - 1), top]
+}

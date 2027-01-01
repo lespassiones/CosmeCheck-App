@@ -9,6 +9,7 @@ import {
   entryRows,
   groupByDay,
   isPoorlyRated,
+  lastBigDay,
   mergeHistory,
   sortByRating,
   summarizeDays,
@@ -263,6 +264,29 @@ describe('summarizeDays', () => {
   it('seulement des codes sans fiche : rien à dire', () => {
     const only = mergeHistory([], [unknownScan(ean(1), NOW)])
     expect(summarizeDays(groupByDay(only, view), view)).toBeNull()
+  })
+})
+
+describe('lastBigDay (« Tu as scanné 12 produits »)', () => {
+  const day = (scans: ScannedLine[], analyses: DatedAnalysis[] = [], frontier: number | null = null) =>
+    lastBigDay(groupByDay(mergeHistory(analyses, scans), { ...view, frontier }))
+  const five = [1, 2, 3, 4, 5].map((n) => scan(ean(n), NOW - n * HOUR, [4, 9.9, 10, 18, null][n - 1]))
+
+  it('cinq produits le même jour : ses codes, et combien ont moins de 10 sur 20', () => {
+    expect(day(five)).toEqual({ codes: [1, 2, 3, 4, 5].map(ean), below: 2 })
+  })
+
+  it('un produit scanné puis ouvert ne compte qu’une fois, une liste collée ne compte pas', () => {
+    const opened = [analysis('a', { code: ean(1), at: NOW, score: 4 }), analysis('collée')]
+    expect(day(five.slice(0, 4), opened)).toBeNull()
+    expect(day(five, opened)?.codes).toHaveLength(5)
+  })
+
+  it('une petite journée depuis, une journée pas entièrement lue, rien : pas de carte', () => {
+    const yesterday = five.map((s) => ({ ...s, at: s.at - DAY }))
+    expect(day([scan(ean(9), NOW), ...yesterday])).toBeNull()
+    expect(day(five, [], NOW - 6 * HOUR)).toBeNull()
+    expect(lastBigDay([])).toBeNull()
   })
 })
 

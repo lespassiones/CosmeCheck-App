@@ -33,7 +33,7 @@ import { useCountUp } from '@/components/design/motion'
 import { InciLine } from '@/components/shared/InciLine'
 import { haptic } from '@/lib/haptics'
 import { compatFor } from '@/lib/onboarding/alternative'
-import type { OnboardingCompat } from '@/lib/onboarding/compat'
+import { compatSummaryOf, type OnboardingCompat } from '@/lib/onboarding/compat'
 import { SKIN_TYPE_SHORT } from '@/lib/onboarding/content'
 import { productPart, skinFor } from '@/lib/onboarding/product'
 import { myConcerns } from '@/lib/onboarding/promiseVerdict'
@@ -247,7 +247,7 @@ export const CompatStep: FC<StepProps> = ({ draft, next, update, firstName }) =>
   useEffect(() => {
     if (!compat || saved.current) return
     saved.current = true
-    update({ compatSummary: { score: compat.score, label: compat.label, watch: compat.badPoints.length } })
+    update({ compatSummary: compatSummaryOf(compat) })
   }, [compat, update])
 
   if (!p) return null

@@ -40,6 +40,7 @@ import {
 import { markNotifPromptGranted, markNotifPromptSkipped } from '@/lib/notifications/optInPrompt'
 import { readInciList } from '@/lib/inci/list'
 import { GOOD_FOR_YOU, compatFor, findBetter, kindOf } from '@/lib/onboarding/alternative'
+import { compatSummaryOf } from '@/lib/onboarding/compat'
 import { CATALOG_SIZE_LABEL, RESTRICTION_OPTIONS, montageLines } from '@/lib/onboarding/content'
 import { productPart, skinFor } from '@/lib/onboarding/product'
 import { readIngredients } from '@/components/onboarding/flow/useIngredientRead'
@@ -240,7 +241,7 @@ export const MontageStep: FC<StepProps> = ({ draft, update, next }) => {
       if (!alive) return
       if (compat) {
         update({
-          compatSummary: { score: compat.score, label: compat.label, watch: compat.badPoints.length },
+          compatSummary: compatSummaryOf(compat),
           better: found?.list ?? [],
         })
       }

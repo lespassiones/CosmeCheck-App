@@ -30,7 +30,12 @@ const Tile: FC<{ product: RowProduct; text: string }> = ({ product, text }) => (
         <Ionicons name="flask-outline" size={22} color={colors.inkLight} />
       )}
     </View>
-    <Text style={[styles.score, { color: scoreColor(product.score) }]} numberOfLines={1}>
+    <Text
+      style={[styles.score, { color: scoreColor(product.score) }]}
+      numberOfLines={1}
+      adjustsFontSizeToFit
+      minimumFontScale={0.8}
+    >
       {text}
     </Text>
   </View>
@@ -83,7 +88,15 @@ const styles = StyleSheet.create({
   },
   lock: { position: 'absolute', top: 6, right: 6, zIndex: 1 },
   photo: { width: '86%', aspectRatio: 1, alignItems: 'center', justifyContent: 'center' },
-  score: { fontFamily: fontFamilies.bold, fontSize: 14, lineHeight: 18, fontVariant: ['tabular-nums'] },
+  // Toute la largeur de la case : « 100 % » tient en entier sur un petit écran.
+  score: {
+    alignSelf: 'stretch',
+    marginHorizontal: -5,
+    textAlign: 'center',
+    fontFamily: fontFamilies.bold,
+    fontSize: 14,
+    lineHeight: 18,
+  },
   moreTile: { justifyContent: 'center', backgroundColor: colors.gray50 },
   more: { fontFamily: fontFamilies.bold, fontSize: 17, lineHeight: 22, color: colors.ink },
 })

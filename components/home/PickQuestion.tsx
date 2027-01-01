@@ -9,6 +9,7 @@
 import { type FC, Fragment } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 
+import { QuietButton } from '@/components/design/QuietButton'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 import { colors } from '@/constants/colors'
 import { fontFamilies } from '@/constants/typography'
@@ -86,14 +87,7 @@ export const PickQuestion: FC<Props> = ({ item, picked, onPick, action }) => {
           <Text style={styles.revealKicker}>RÉPONSE</Text>
           <Text style={styles.revealText}>{item.reveal}</Text>
           {action ? (
-            <Pressable
-              onPress={action.onPress}
-              haptic="primary"
-              style={({ pressed }) => [styles.nextBtn, pressed && styles.btnPressed]}
-              accessibilityRole="button"
-            >
-              <Text style={styles.nextBtnText}>{action.label}</Text>
-            </Pressable>
+            <QuietButton label={action.label} onPress={action.onPress} style={styles.next} />
           ) : null}
         </View>
       ) : null}
@@ -108,8 +102,8 @@ export const PickQuestion: FC<Props> = ({ item, picked, onPick, action }) => {
 const styles = StyleSheet.create({
   question: {
     fontFamily: fontFamilies.semiBold,
-    fontSize: 15,
-    lineHeight: 21,
+    fontSize: 16,
+    lineHeight: 23,
     color: colors.ink,
     marginBottom: spacing.base,
   },
@@ -138,57 +132,46 @@ const styles = StyleSheet.create({
   },
   optionText: {
     fontFamily: fontFamilies.medium,
-    fontSize: 14,
+    fontSize: 15,
     color: colors.ink,
   },
   optionTextCorrect: {
     fontFamily: fontFamilies.semiBold,
-    fontSize: 14,
+    fontSize: 15,
     color: colors.rating.vert.ink,
   },
   optionTextWrong: {
     fontFamily: fontFamilies.semiBold,
-    fontSize: 14,
+    fontSize: 15,
     color: colors.rating.rouge.ink,
   },
   reveal: {
     marginTop: spacing.base,
     padding: spacing.base,
     borderRadius: radius.md,
-    backgroundColor: '#F0F9FF',
+    backgroundColor: colors.bg,
   },
   revealKicker: {
     fontFamily: fontFamilies.semiBold,
     fontSize: 11,
     letterSpacing: 1.1,
-    color: '#0284C7',
+    color: colors.inkMuted,
     marginBottom: 4,
   },
   revealText: {
     fontFamily: fontFamilies.regular,
-    fontSize: 13,
-    lineHeight: 19,
+    fontSize: 15,
+    lineHeight: 21,
     color: colors.ink,
   },
-  nextBtn: {
-    marginTop: spacing.base,
-    backgroundColor: colors.ink,
-    borderRadius: radius.full,
-    paddingVertical: 12,
-    alignItems: 'center',
-  },
-  nextBtnText: {
-    fontFamily: fontFamilies.semiBold,
-    fontSize: 13,
-    color: '#FFFFFF',
-  },
+  next: { marginTop: spacing.base },
   btnPressed: {
     opacity: 0.85,
   },
   category: {
     fontFamily: fontFamilies.regular,
-    fontSize: 10,
-    color: '#9CA3AF',
+    fontSize: 11,
+    color: colors.inkLight,
     textTransform: 'uppercase',
     letterSpacing: 0.8,
     textAlign: 'right',

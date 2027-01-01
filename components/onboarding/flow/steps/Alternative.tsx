@@ -209,13 +209,15 @@ const TenBottles: FC<{ at: number }> = ({ at }) => {
   )
 }
 
-const Keep: FC<{ product: ScannedProduct; score: number; personal: boolean; who: string; next: () => void }> = ({
-  product,
-  score,
-  personal,
-  who,
-  next,
-}) => {
+const Keep: FC<{
+  product: ScannedProduct
+  score: number
+  personal: boolean
+  /** Il contient ce qu'elle évite : même bien noté, on ne dit pas « garde-le ». */
+  avoids: boolean
+  who: string
+  next: () => void
+}> = ({ product, score, personal, avoids, who, next }) => {
   const fit = useFit()
   const size = fitFont(17, fit)
   useEffect(() => {
@@ -233,15 +235,15 @@ const Keep: FC<{ product: ScannedProduct; score: number; personal: boolean; who:
       <RevealAt delay={0}>
         <PerleBubble size={58}>
           <BubbleText>
-            {personal ? 'Celui-là te va' : 'Celui-là est bien noté'}
-            {`${who}. `}
-            <Accent>Garde-le.</Accent>
+            {avoids ? 'Bon score' : personal ? 'Celui-là te va' : 'Celui-là est bien noté'}
+            {avoids ? `${who}. Mais il contient ` : `${who}. `}
+            <Accent>{avoids ? 'ce que tu évites.' : 'Garde-le.'}</Accent>
           </BubbleText>
         </PerleBubble>
       </RevealAt>
       <Gap h={18} />
       <View style={styles.keepRow}>
-        <Side product={product} score={score} label={personal ? 'À GARDER' : 'BIEN NOTÉ'} at={MINE_AT} best />
+        <Side product={product} score={score} label={personal && !avoids ? 'À GARDER' : 'BIEN NOTÉ'} at={MINE_AT} best />
       </View>
       <Gap h={26} />
       <TenBottles at={1150} />
@@ -263,7 +265,9 @@ export const AlternativeStep: FC<StepProps> = ({ draft, next, firstName }) => {
   const personal = draft.consent?.granted === true
   const who = firstName ? `, ${firstName}` : ''
   const better = draft.better ?? []
-  if (mine.score >= GOOD_FOR_YOU) return <Keep product={p} score={mine.score} personal={personal} who={who} next={next} />
+  if (mine.score >= GOOD_FOR_YOU) {
+    return <Keep product={p} score={mine.score} personal={personal} avoids={mine.avoids === true} who={who} next={next} />
+  }
   // Rien de mieux trouvé : on ne dit pas « garde-le » d'un produit qui ne lui va pas.
   if (better.length === 0) return null
   return <Found mine={p} mineScore={mine.score} better={better} personal={personal} who={who} next={next} />

@@ -175,6 +175,14 @@ function watchLine(m: MatchedIngredient, w: WatchItem, skinWord: string | null):
 const AVOIDED = 'tu veux éviter'
 export const saysAvoided = (line: string): boolean => line.includes(AVOIDED)
 
+/** Ce que le parcours garde du calcul, pour les écrans d'après. */
+export const compatSummaryOf = (c: Pick<OnboardingCompat, 'score' | 'label' | 'badPoints'>) => ({
+  score: c.score,
+  label: c.label,
+  watch: c.badPoints.length,
+  avoids: c.badPoints.some(saysAvoided),
+})
+
 function buildBadPoints(ctx: {
   matches: readonly MatchedIngredient[]
   personal: boolean

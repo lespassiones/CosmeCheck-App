@@ -215,6 +215,35 @@ export function groupByDay<A>(
   return sorted
 }
 
+/** À partir de cinq produits scannés le même jour, on propose de dire lesquels lui vont. */
+export const BIG_DAY = 5
+
+export interface BigDay {
+  /** Les produits de la journée (codes-barres), du plus récent au plus ancien. */
+  codes: string[]
+  /** Combien ont moins de 10 sur 20. */
+  below: number
+}
+
+/**
+ * Sa dernière journée, si c'était une grosse journée de courses. Seulement la plus
+ * récente : la carte se pose juste au-dessus d'elle. Les listes collées n'y sont pas
+ * (rien n'a été scanné), et une journée pas entièrement lue ne compte jamais.
+ */
+export function lastBigDay<A>(days: readonly HistoryDay<A>[]): BigDay | null {
+  const last = days[0]
+  if (!last || last.count === null) return null
+  const scores = new Map<string, number | null>()
+  for (const { code, score } of last.entries) {
+    if (code !== null && !scores.has(code)) scores.set(code, score)
+  }
+  if (scores.size < BIG_DAY) return null
+  return {
+    codes: [...scores.keys()],
+    below: [...scores.values()].filter((score) => score !== null && score < 10).length,
+  }
+}
+
 /**
  * Phrase de tête : les produits des journées complètes. `since` dit depuis quand
  * (« Depuis hier ») tant que tout n'est pas lu : le compte reste vrai.

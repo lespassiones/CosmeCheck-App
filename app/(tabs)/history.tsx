@@ -39,19 +39,15 @@ import { spacing, radius } from '@/constants/spacing'
 import { fontFamilies, typography } from '@/constants/typography'
 import { ROUTES } from '@/constants/routes'
 import { db } from '@/lib/supabase/client'
-import { prefetchEanAnalysis } from '@/lib/analysis/eanAnalysisPrefetch'
 import { invalidateAnalysisLists } from '@/lib/analysis/invalidateLists'
-import { phCapture } from '@/lib/analytics/posthog'
-import { fetchProductByEan } from '@/lib/catalog/productByEan'
 import type { HistoryItem } from '@/lib/history/analysisItem'
 import { deviceOffsetAt } from '@/lib/history/days'
 import { historyView, type HistoryScope, type HistorySort } from '@/lib/history/historyView'
 import { loadAnalyses, readAnalysisInci } from '@/lib/history/loadAnalyses'
-import type { ScannedProductInfo } from '@/lib/history/scanPages'
 import { mergeHistory, type HistoryRow, type MergedHistory } from '@/lib/history/timeline'
 import { invalidateCachedAnalysisRow } from '@/lib/storage/session'
 import { useAuth } from '@/hooks/useAuth'
-import { useLaunchAlternative } from '@/hooks/useLaunchAlternative'
+import { useOpenScanned } from '@/hooks/useOpenScanned'
 import { useScanHistory } from '@/hooks/useScanHistory'
 import { useScreenActive } from '@/hooks/useScreenActive'
 import { BackgroundGlow } from '@/components/design/BackgroundGlow'
@@ -70,6 +66,7 @@ import { HistoryRowCard } from '@/components/history/HistoryRowCard'
 import { HistorySortToggle } from '@/components/history/HistorySortToggle'
 import { ScannedRowCard } from '@/components/history/ScannedRowCard'
 import { UnknownCodesRow } from '@/components/history/UnknownCodesRow'
+import { BigDayCard } from '@/components/offer/BigDayCard'
 import { PromesseFlowModal } from '@/components/promesses/PromesseFlowModal'
 import { PromessesList } from '@/components/promesses/PromessesList'
 import { ContributeProductSheet } from '@/components/scan/ContributeProductSheet'
@@ -90,9 +87,6 @@ const NOTHING: MergedHistory<HistoryItem> = { entries: [], unknown: [] }
 
 /** Sous ce nombre de lignes, l'écran n'est pas plein : on lit la suite sans attendre. */
 const FULL_SCREEN_ROWS = 12
-
-/** Composition trop courte pour être analysée (même seuil que `useLaunchAlternative`). */
-const MIN_INCI_LENGTH = 10
 
 const openAnalysis = (item: HistoryItem) => router.push(ROUTES.ANALYSE.DETAIL(item.id))
 const openScanner = () => router.push({ pathname: ROUTES.TABS.SCAN, params: { mode: 'barcode' } })
@@ -346,56 +340,7 @@ const HistoryScreen: FC = () => {
     [navigation],
   )
 
-  const { analyze, isAnalyzing } = useLaunchAlternative()
-  const analyzeRef = useRef(analyze)
-  useEffect(() => {
-    analyzeRef.current = analyze
-  }, [analyze])
-
-  // Produit seulement scanné : sa composition est lue ici, pas dans la liste, puis
-  // la fiche s'ouvre comme depuis une alternative (chemin rapide compris).
-  const [openingEan, setOpeningEan] = useState<string | null>(null)
-  const openingRef = useRef(false)
-  const openScanned = useCallback(
-    async (product: ScannedProductInfo) => {
-      if (openingRef.current) return
-      openingRef.current = true
-      setOpeningEan(product.ean)
-      try {
-        const [row] = await Promise.all([
-          fetchProductByEan(product.ean),
-          prefetchEanAnalysis(queryClient, product.ean),
-        ])
-        // Partie ailleurs pendant la lecture : on n'ouvre rien par-dessus.
-        if (!navigation.isFocused()) return
-        const ingredientsText = row?.ingredients_text?.trim() ?? ''
-        if (ingredientsText.length < MIN_INCI_LENGTH) {
-          showToast("On n'a pas encore la composition de ce produit.")
-          return
-        }
-        phCapture('history_scan_opened')
-        await analyzeRef.current({
-          ean: product.ean,
-          brand: product.brand,
-          name: product.name,
-          imageUrl: product.imageUrl,
-          score: row?.score ?? null,
-          scoreLabel: null,
-          scoreTone: null,
-          countTotal: null,
-          ingredientsText,
-          countOrange: row?.count_orange ?? 0,
-          countRouge: row?.count_rouge ?? 0,
-        })
-      } catch {
-        showToast("Impossible d'ouvrir ce produit. Vérifie ta connexion.", 'error')
-      } finally {
-        openingRef.current = false
-        setOpeningEan(null)
-      }
-    },
-    [navigation, queryClient],
-  )
+  const { openScanned, openingEan, isAnalyzing } = useOpenScanned()
 
   const toggleDay = useCallback((day: number) => {
     setOpenDays((prev) => (prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day]))
@@ -549,6 +494,7 @@ const HistoryScreen: FC = () => {
           {canSort ? <HistorySortToggle value={sort} onChange={setSort} /> : null}
         </View>
       ) : null}
+      {view.bigDay ? <BigDayCard day={view.bigDay} /> : null}
     </View>
   )
 

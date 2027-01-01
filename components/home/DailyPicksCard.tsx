@@ -1,12 +1,12 @@
 /**
- * DailyPicksCard — quizz + idée reçue du jour, twin mobile du web.
+ * DailyPicksCard : quiz et idée reçue du jour.
  *
  * Charge les 10 items du jour depuis Supabase (table `cosme_check.daily_picks`),
  * applique la sélection déterministe `pickTodaysItems`, et persiste le progrès
  * (index courant + score) dans AsyncStorage avec une clé datée UTC.
  *
  * UX :
- *   - Header : "Quizz du jour" (ou "Idée reçue du jour") + compteur "N / 10".
+ *   - Header : "Quiz du jour" (ou "Idée reçue du jour") + compteur "N / 10".
  *   - Barre de progression rose.
  *   - Question + 4 options. Tap → révèle la bonne réponse + texte explicatif.
  *   - "Suivant" passe à l'item suivant. Après le 10ème : écran "Reviens demain".
@@ -20,7 +20,7 @@ import { useQuery } from '@tanstack/react-query'
 import { WhiteCard } from '@/components/design/WhiteCard'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 import { colors } from '@/constants/colors'
-import { fontFamilies } from '@/constants/typography'
+import { fontFamilies, typography } from '@/constants/typography'
 import { radius, spacing } from '@/constants/spacing'
 import { db } from '@/lib/supabase/client'
 import { pickTodaysItems, todayKey, type DailyPickItem } from '@/lib/dailyPicks/select'
@@ -153,10 +153,10 @@ export const DailyPicksCard: FC<Props> = ({ onReveal }) => {
   if (!hydrated || isLoading || !data) {
     return (
       <WhiteCard padding={spacing.lg}>
-        <Text style={styles.kicker}>Quizz & idées reçues du jour</Text>
+        <Text style={styles.title}>Quiz du jour</Text>
         <View style={styles.loadingRow}>
           {error ? (
-            <Text style={styles.errorText}>Impossible de charger le quizz du jour.</Text>
+            <Text style={styles.errorText}>Impossible de charger le quiz du jour.</Text>
           ) : (
             <ActivityIndicator color={colors.accent} />
           )}
@@ -168,7 +168,7 @@ export const DailyPicksCard: FC<Props> = ({ onReveal }) => {
   if (data.length === 0) {
     return (
       <WhiteCard padding={spacing.lg}>
-        <Text style={styles.kicker}>Quizz du jour</Text>
+        <Text style={styles.title}>Quiz du jour</Text>
         <Text style={styles.empty}>
           Pas de contenu disponible aujourd&apos;hui. Reviens bientôt.
         </Text>
@@ -206,7 +206,7 @@ export const DailyPicksCard: FC<Props> = ({ onReveal }) => {
           </View>
           <Text style={styles.endMsg}>{message}</Text>
           <Text style={styles.endHint}>
-            10 nouveaux quizz et idées reçues t&apos;attendent demain.
+            10 nouvelles questions t&apos;attendent demain.
           </Text>
           <Pressable
             onPress={reset}
@@ -231,7 +231,9 @@ export const DailyPicksCard: FC<Props> = ({ onReveal }) => {
     <WhiteCard padding={spacing.lg}>
       {/* Header : kicker + compteur */}
       <View style={styles.headerRow}>
-        <Text style={styles.kicker}>{isQuiz ? 'Quizz du jour' : 'Idée reçue du jour'}</Text>
+        <Text style={styles.title} accessibilityRole="header">
+          {isQuiz ? 'Quiz du jour' : 'Idée reçue du jour'}
+        </Text>
         <Text style={styles.counter}>
           {index + 1} / {total}
         </Text>
@@ -256,25 +258,19 @@ export const DailyPicksCard: FC<Props> = ({ onReveal }) => {
 }
 
 const styles = StyleSheet.create({
-  kicker: {
-    fontFamily: fontFamilies.semiBold,
-    fontSize: 11,
-    letterSpacing: 1.1,
-    textTransform: 'uppercase',
-    color: colors.inkLight,
-  },
+  title: { ...typography.cardTitle, color: colors.ink, flexShrink: 1 },
   loadingRow: {
     marginTop: spacing.md,
     alignItems: 'center',
   },
   errorText: {
     fontFamily: fontFamilies.regular,
-    fontSize: 12,
-    color: colors.rating.rouge.text,
+    fontSize: 15,
+    color: colors.inkMuted,
   },
   empty: {
     fontFamily: fontFamilies.regular,
-    fontSize: 13,
+    fontSize: 15,
     color: colors.inkMuted,
     marginTop: spacing.sm,
   },
@@ -285,9 +281,9 @@ const styles = StyleSheet.create({
     marginBottom: spacing.md,
   },
   counter: {
-    fontFamily: fontFamilies.regular,
-    fontSize: 11,
-    color: colors.inkLight,
+    fontFamily: fontFamilies.medium,
+    fontSize: 13,
+    color: colors.inkMuted,
     fontVariant: ['tabular-nums'],
   },
   progressTrack: {
@@ -315,8 +311,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing.xs,
   },
   endTitle: {
-    fontFamily: fontFamilies.semiBold,
-    fontSize: 15,
+    ...typography.cardTitle,
     color: colors.ink,
     marginBottom: spacing.sm,
   },
@@ -340,21 +335,21 @@ const styles = StyleSheet.create({
   },
   endMsg: {
     fontFamily: fontFamilies.regular,
-    fontSize: 12,
+    fontSize: 15,
     color: colors.inkMuted,
     marginBottom: 4,
   },
   endHint: {
     fontFamily: fontFamilies.regular,
-    fontSize: 12,
+    fontSize: 15,
+    lineHeight: 21,
     color: colors.inkMuted,
     marginBottom: spacing.md,
     textAlign: 'center',
   },
   endReset: {
-    fontFamily: fontFamilies.medium,
-    fontSize: 12,
-    color: colors.rose,
-    textDecorationLine: 'underline',
+    fontFamily: fontFamilies.semiBold,
+    fontSize: 15,
+    color: colors.roseDeep,
   },
 })

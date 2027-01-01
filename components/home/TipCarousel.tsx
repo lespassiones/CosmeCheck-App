@@ -2,12 +2,12 @@
  * TipCarousel — « Astuce du jour » en carrousel paginé horizontalement.
  *
  * Twin RN du web (CosmetWiki components/home/TipCarousel.tsx) :
- *  - en-tête « Astuce du jour » (violet) + compteur « i / total » tabular-nums,
- *  - astuce courante + illustration potion.webp (à droite), pagination dots,
+ *  - en-tête « Astuce du jour » + compteur « i / total » tabular-nums,
+ *  - astuce courante, pagination dots,
  *  - autorotation ~10 s, pause au toucher (reprise après ~2 s),
  *  - dots cliquables (max 8 affichés, « … » au-delà) + flèches préc/suiv.
  *
- * Le tout posé sur une NeuCard (surface neumorphique, comme `.neu` du web).
+ * Couleurs de l'appli depuis le 01/01/2027 : titre en encre, point actif en rose.
  * Respecte reduce-motion : l'autorotation reste (ce n'est pas une animation
  * de mouvement perçue comme gênante), mais on désactive le défilement animé du
  * ScrollView si reduce-motion est actif.
@@ -16,7 +16,6 @@
 import { type FC, useCallback, useEffect, useRef, useState } from 'react'
 import {
   AccessibilityInfo,
-  Image,
   type LayoutChangeEvent,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
@@ -29,7 +28,7 @@ import { Ionicons } from '@expo/vector-icons'
 
 import { colors } from '@/constants/colors'
 import { spacing } from '@/constants/spacing'
-import { fontFamilies } from '@/constants/typography'
+import { fontFamilies, typography } from '@/constants/typography'
 import { WhiteCard } from '@/components/design/WhiteCard'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 import { useScreenActive } from '@/hooks/useScreenActive'
@@ -40,8 +39,6 @@ const ARROW_INK = '#111111'
 const AUTO_ROTATE_MS = 10_000
 const RESUME_DELAY_MS = 2_000
 const MAX_DOTS = 8
-
-const POTION = require('@/assets/images/potion.webp')
 
 interface Props {
   tips: string[]
@@ -124,37 +121,35 @@ export const TipCarousel: FC<Props> = ({ tips }) => {
   const dotsToShow = Math.min(total, MAX_DOTS)
 
   return (
-    <WhiteCard style={styles.card} padding={spacing.base}>
+    <WhiteCard padding={spacing.lg}>
       {/* En-tête */}
       <View style={styles.head}>
-        <Text style={styles.kicker}>Astuce du jour</Text>
+        <Text style={styles.title} accessibilityRole="header">
+          Astuce du jour
+        </Text>
         <Text style={styles.counter}>
           {index + 1} / {total}
         </Text>
       </View>
 
-      {/* Astuce + illustration */}
-      <View style={styles.row}>
-        <View style={styles.viewport} onLayout={onLayout}>
-          {width > 0 && (
-            <ScrollView
-              ref={scrollRef}
-              horizontal
-              pagingEnabled
-              showsHorizontalScrollIndicator={false}
-              onScrollBeginDrag={onScrollBeginDrag}
-              onMomentumScrollEnd={onMomentumEnd}
-              scrollEventThrottle={16}
-            >
-              {tips.map((tip, i) => (
-                <View key={i} style={[styles.slide, { width }]}>
-                  <Text style={styles.tipText}>{tip}</Text>
-                </View>
-              ))}
-            </ScrollView>
-          )}
-        </View>
-        <Image source={POTION} style={styles.potion} resizeMode="contain" />
+      <View style={styles.viewport} onLayout={onLayout}>
+        {width > 0 && (
+          <ScrollView
+            ref={scrollRef}
+            horizontal
+            pagingEnabled
+            showsHorizontalScrollIndicator={false}
+            onScrollBeginDrag={onScrollBeginDrag}
+            onMomentumScrollEnd={onMomentumEnd}
+            scrollEventThrottle={16}
+          >
+            {tips.map((tip, i) => (
+              <View key={i} style={[styles.slide, { width }]}>
+                <Text style={styles.tipText}>{tip}</Text>
+              </View>
+            ))}
+          </ScrollView>
+        )}
       </View>
 
       {/* Pagination + flèches */}
@@ -212,91 +207,22 @@ export const TipCarousel: FC<Props> = ({ tips }) => {
 }
 
 const styles = StyleSheet.create({
-  card: {
-    marginTop: spacing.base,
-  },
-  head: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
-  kicker: {
-    flex: 1,
-    fontFamily: fontFamilies.bold,
-    fontSize: 14,
-    textTransform: 'uppercase',
-    letterSpacing: 0.6,
-    color: '#7C3AED', // violet-600
-  },
+  head: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm },
+  title: { flex: 1, ...typography.cardTitle, color: colors.ink },
   counter: {
-    fontFamily: fontFamilies.regular,
-    fontSize: 10,
-    color: 'rgba(109,40,217,0.7)', // violet-700/70
+    fontFamily: fontFamilies.medium,
+    fontSize: 13,
+    color: colors.inkMuted,
     fontVariant: ['tabular-nums'],
   },
-  row: {
-    marginTop: spacing.sm,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-  },
-  viewport: {
-    flex: 1,
-    minWidth: 0,
-    minHeight: 56,
-    justifyContent: 'center',
-  },
-  slide: {
-    justifyContent: 'center',
-    paddingRight: spacing.xs,
-  },
-  tipText: {
-    fontFamily: fontFamilies.regular,
-    fontSize: 13,
-    lineHeight: 18,
-    color: colors.ink,
-    textAlign: 'justify',
-  },
-  potion: {
-    width: 64,
-    height: 64,
-    flexShrink: 0,
-  },
-  controls: {
-    marginTop: spacing.md,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
+  viewport: { marginTop: spacing.sm, minHeight: 88, justifyContent: 'center' },
+  slide: { justifyContent: 'center', paddingRight: spacing.xs },
+  tipText: { fontFamily: fontFamilies.regular, fontSize: 15.5, lineHeight: 22, color: colors.ink },
+  controls: { marginTop: spacing.sm, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   // Flèches : chevron noir seul, sans cercle (zone de toucher élargie par hitSlop).
-  arrow: {
-    width: 30,
-    height: 30,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  dots: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-  },
-  dot: {
-    width: 4,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: 'rgba(196,181,253,0.7)', // violet-300/70
-  },
-  dotActive: {
-    width: 16,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: '#8B5CF6', // violet-500
-  },
-  dotsMore: {
-    fontSize: 10,
-    color: 'rgba(167,139,250,0.8)',
-    marginLeft: 4,
-  },
+  arrow: { width: 30, height: 30, alignItems: 'center', justifyContent: 'center' },
+  dots: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  dot: { width: 5, height: 5, borderRadius: 2.5, backgroundColor: colors.gray300 },
+  dotActive: { width: 16, height: 5, borderRadius: 2.5, backgroundColor: colors.rose },
+  dotsMore: { fontSize: 11, color: colors.inkLight, marginLeft: 4 },
 })

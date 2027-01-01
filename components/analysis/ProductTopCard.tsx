@@ -54,7 +54,7 @@ export const ProductTopCard: FC<{
     })
 
   return (
-    <WhiteCard padding={spacing.base}>
+    <WhiteCard padding={spacing.lg}>
       <View style={styles.row}>
         <View ref={slot} collapsable={false} style={styles.photo}>
           {imageUrl ? (
@@ -112,7 +112,8 @@ export const ProductTopCard: FC<{
           style={styles.action}
         />
         <QuietButton
-          label={inRoutine ? 'Dans ma routine' : 'Ma routine'}
+          // Le même mot dans les deux cas : la coche dit le reste, et il tient en entier.
+          label="Ma routine"
           accessibilityLabel={inRoutine ? 'Dans ma routine' : 'Ajouter à ma routine'}
           icon={inRoutine ? 'checkmark' : 'add'}
           iconColor={inRoutine ? colors.rating.vert.DEFAULT : colors.ink}

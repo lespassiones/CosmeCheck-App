@@ -28,9 +28,9 @@ import { fontFamilies, typography } from '@/constants/typography'
 import type { Replacements } from '@/hooks/useReplacements'
 import { phCapture } from '@/lib/analytics/posthog'
 import { haptic } from '@/lib/haptics'
-import { topScore } from '@/lib/offer/betterRow'
+import { firstLines, topScore } from '@/lib/offer/betterRow'
 import { openOffer } from '@/lib/offer/openOffer'
-import { BETTER, betterLabel, betterTitle, keepTitle, othersLine, scoreText, type OfferTitle } from '@/lib/offer/words'
+import { BETTER, KEEP_WARNED, betterLabel, betterTitle, keepTitle, othersLine, scoreText, type OfferTitle } from '@/lib/offer/words'
 import { reasonsFor, type BetterProduct } from '@/lib/onboarding/alternative'
 
 /** Lignes ouvertes d'emblée en Premium ; les suivantes d'un toucher. */
@@ -94,12 +94,14 @@ const Line: FC<{ product: BetterProduct; personal: boolean; onOpen: () => void }
 export const ReplacementsCard: FC<{
   replacements: Replacements
   me: { personal: boolean; hair: boolean; avoids: boolean }
+  /** Il contient ce qu'elle évite : même bien noté, on ne dit pas « garde-le ». */
+  warned: boolean
   /** Remplaçants offerts par compte (`OfferRules.replacements`). */
   offered: number
   onOpen: (product: BetterProduct) => void
   /** Tout le rayon, quand il lui est ouvert. */
   onSeeAisle?: () => void
-}> = ({ replacements: r, me, offered, onOpen, onSeeAisle }) => {
+}> = ({ replacements: r, me, warned, offered, onOpen, onSeeAisle }) => {
   const [allShown, setAllShown] = useState(false)
   const { kind, list, access } = r
   const personal = me.personal
@@ -127,7 +129,9 @@ export const ReplacementsCard: FC<{
   if (kind === 'keep' || kind === 'nothing') {
     return (
       <WhiteCard padding={spacing.lg}>
-        {kind === 'keep' ? (
+        {kind === 'keep' && warned ? (
+          <Title title={KEEP_WARNED} />
+        ) : kind === 'keep' ? (
           <View style={styles.keep}>
             <Ionicons name="checkmark-circle" size={26} color={colors.rating.vert.DEFAULT} />
             <Title title={keepTitle(personal, me.hair)} good />
@@ -153,7 +157,7 @@ export const ReplacementsCard: FC<{
   }
 
   if (access === 'all') {
-    const shown = allShown ? list : list.slice(0, FIRST_LINES)
+    const shown = allShown ? list : firstLines(list, FIRST_LINES)
     const more = list.length - shown.length
     return (
       <WhiteCard padding={spacing.lg}>

@@ -94,7 +94,8 @@ export interface OnboardingDraft {
   /** Ce qui a déjà été essayé (12/12/2026, donnée de santé). */
   tried: TriedKey[]
   /** Score de compatibilité calculé à l'écran compat, repris au paywall. */
-  compatSummary?: { score: number; label: string; watch: number }
+  /** `avoids` : il contient ce qu'elle a dit éviter. */
+  compatSummary?: { score: number; label: string; watch: number; avoids?: boolean }
   /** Engagement gardé appuyé en fin de parcours. */
   committed?: boolean
   scanned?: ScannedProduct | null
