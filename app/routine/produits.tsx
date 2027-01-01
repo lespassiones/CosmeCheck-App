@@ -1,355 +1,164 @@
 /**
- * ProduitsScreen — page détail « Ma routine soin ».
+ * « Mes produits » : toute sa routine. Un filtre par partie du corps dès qu'elle en couvre
+ * deux, et un toucher sur un produit pour ses réglages (`/routine/item/[id]`).
  *
- * Liste UNIFIÉE (juil 2026) : tous les produits de la routine (soins visage,
- * hygiène du quotidien…) sont dans une seule liste, sans distinction de bloc et
- * sans axe matin / soir. Parité avec le web (liste simple ordonnée par ajout).
- *
- * En tête (28/09/2026) : « Retour » + pilule rose « Ajouter un produit » sur
- * une ligne, puis des filtres GROSSIERS Tous / Visage / Corps / Cheveux /
- * Autres (zones présentes seulement, via lib/routine/zoneFilter).
- *
- * Cartes ÉPURÉES (photo + nom + marque + donut) : toute l'édition (fréquence,
- * suppression, voir l'analyse) se fait sur la sous-page de l'item
- * (/routine/item/[id]), atteinte au tap.
- *
- * Action unique « Voir par quoi les remplacer » (useAlternativesDeck) : Premium voit
- * les remplaçants, en gratuit l'offre s'ouvre avec le vrai nombre de produits.
+ * En bas, toujours au même endroit : par quoi les remplacer, et ses favoris.
  */
-
-import { type FC, useCallback, useEffect, useMemo, useState } from 'react'
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, View } from 'react-native'
-import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
-import { router } from 'expo-router'
+import { type FC, useMemo, useState } from 'react'
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
-import * as Haptics from 'expo-haptics'
+import { router } from 'expo-router'
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
-import { colors } from '@/constants/colors'
-import { spacing, radius } from '@/constants/spacing'
-import { typography, fontFamilies } from '@/constants/typography'
-import { ROUTES } from '@/constants/routes'
-import { decodeHtml } from '@/lib/decodeHtml'
-import { parseAnalyseResponse, type AnalyseResponse } from '@/lib/analysis/types'
-import { useRoutine, type RoutineItem } from '@/hooks/useRoutine'
-import { useAppConfig } from '@/hooks/useAppConfig'
-import { useAlternativesDeck } from '@/hooks/useAlternativesDeck'
-import { useIsPremium } from '@/hooks/useIsPremium'
-import type { BlobCounts } from '@/components/design/IngredientBlob'
-import { BackgroundGlow } from '@/components/design/BackgroundGlow'
-import { StaggerItem } from '@/components/design/motion'
-import { PrimaryButton } from '@/components/onboarding/flow/ui'
+import { WhiteCard } from '@/components/design/WhiteCard'
+import { HistoryEmptyState } from '@/components/history/HistoryEmptyState'
 import { AddProductModal } from '@/components/routine/AddProductModal'
-import { RoutineProductCard, ROUTINE_CARD_GAP } from '@/components/routine/RoutineProductCard'
-import { SuggestionsDeck } from '@/components/routine/SuggestionsDeck'
-import { SuggestionsLoadingOverlay } from '@/components/routine/SuggestionsLoadingOverlay'
-import { displayTitle } from '@/lib/analysis/displayTitle'
-import { phCapture } from '@/lib/analytics/posthog'
-import { ROUTINE_SWAPS } from '@/lib/offer/words'
-import {
-  presentZones,
-  routineZonesOf,
-  ROUTINE_ZONE_LABEL,
-  type RoutineZone,
-} from '@/lib/routine/zoneFilter'
+import { MyProductLine } from '@/components/routine/MyProductLine'
+import { RoutineSwaps } from '@/components/routine/RoutineSwaps'
+import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
+import { PageTop } from '@/components/shared/PageTop'
+import { colors } from '@/constants/colors'
+import { ROUTES } from '@/constants/routes'
+import { radius, spacing } from '@/constants/spacing'
+import { typography } from '@/constants/typography'
+import { useMyScores } from '@/hooks/useMyScores'
+import { useRoutine } from '@/hooks/useRoutine'
+import { useRoutineFit } from '@/hooks/useRoutineFit'
+import { EVERY } from '@/lib/routine/frequency'
+import { presentZones, routineZonesOf, ROUTINE_ZONE_LABEL, type RoutineZone } from '@/lib/routine/zoneFilter'
 
 type ZoneFilter = RoutineZone | 'tous'
 
-function titleFor(item: RoutineItem): string {
-  return decodeHtml(displayTitle(item.analysis ?? {}, '')) || 'Produit'
-}
-
-function countsOf(item: RoutineItem): BlobCounts | null {
-  const parsed = item.analysis?.result_json
-    ? (parseAnalyseResponse(item.analysis.result_json) as AnalyseResponse | null)
-    : null
-  const c = parsed?.counts
-  return c ? { vert: c.vert, jaune: c.jaune, orange: c.orange, rouge: c.rouge } : null
-}
-
-function fallbackImage(item: RoutineItem): string | null {
-  return item.analysis?.result_json && typeof item.analysis.result_json === 'object'
-    ? ((item.analysis.result_json as { imageUrl?: string }).imageUrl ?? null)
-    : null
-}
-
 const ProduitsScreen: FC = () => {
   const insets = useSafeAreaInsets()
-  const { items, isLoading, addToRoutine, isInRoutine } = useRoutine()
-  const { config: appConfig } = useAppConfig()
+  const { items: all, isLoading } = useRoutine()
+  const items = useMemo(() => all.filter((it) => it.analysis), [all])
+  const fit = useRoutineFit(items)
+  const scores = useMyScores()
+  const [adding, setAdding] = useState(false)
 
-  const [addOpen, setAddOpen] = useState(false)
-
-  // Liste unifiée : tous les produits de la routine (analyse jointe présente).
-  const routineItems = useMemo(() => items.filter((it) => it.analysis), [items])
-
-  const deck = useAlternativesDeck(routineItems)
-  const premium = useIsPremium()
-  const closed = !premium && appConfig.flag_suggestions && routineItems.length > 0
-  useEffect(() => {
-    if (closed) phCapture('lock_viewed', { source: 'routine' })
-  }, [closed])
-
-  // Filtre grossier Visage / Corps / Cheveux / Autres : seules les zones
-  // présentes dans la routine sont proposées. Les alternatives (deck) portent
-  // toujours sur TOUTE la routine.
-  const [zoneFilter, setZoneFilter] = useState<ZoneFilter>('tous')
-  const zonesById = useMemo(
-    () => new Map(routineItems.map((it) => [it.id, routineZonesOf(it.analysis)])),
-    [routineItems],
-  )
+  const [picked, setPicked] = useState<ZoneFilter>('tous')
+  const zonesById = useMemo(() => new Map(items.map((it) => [it.id, routineZonesOf(it.analysis)])), [items])
   const zones = useMemo(() => presentZones([...zonesById.values()]), [zonesById])
-  // Zone disparue (produit retiré) → retour à « Tous ».
-  const activeZone: ZoneFilter =
-    zoneFilter !== 'tous' && zones.includes(zoneFilter) ? zoneFilter : 'tous'
-  const visibleItems = useMemo(
-    () =>
-      activeZone === 'tous'
-        ? routineItems
-        : routineItems.filter((it) => zonesById.get(it.id)?.includes(activeZone)),
-    [routineItems, zonesById, activeZone],
-  )
-  const pickZone = useCallback((z: ZoneFilter) => {
-    Haptics.selectionAsync().catch(() => {})
-    setZoneFilter(z)
-  }, [])
-
-  const handleAddFromHistory = useCallback(
-    async (analysisId: string) => {
-      try {
-        await addToRoutine(analysisId, 'daily')
-        setAddOpen(false)
-      } catch {
-        Alert.alert('Erreur', "Impossible d'ajouter ce produit à la routine.")
-      }
-    },
-    [addToRoutine],
-  )
+  // Zone disparue (produit retiré) : retour à « Tous ».
+  const zone: ZoneFilter = picked !== 'tous' && zones.includes(picked) ? picked : 'tous'
+  const shown = zone === 'tous' ? items : items.filter((it) => zonesById.get(it.id)?.includes(zone))
 
   return (
     <View style={styles.root}>
-      <BackgroundGlow />
-      <SafeAreaView style={styles.safe} edges={['top']}>
-        <View style={styles.topBar}>
-          <Pressable
-            onPress={() => (router.canGoBack() ? router.back() : router.replace(ROUTES.TABS.ROUTINE))}
-            hitSlop={12}
-            style={styles.backPill}
-            accessibilityRole="button"
-            accessibilityLabel="Retour"
-          >
-            <Ionicons name="chevron-back" size={16} color={colors.ink} />
-            <Text style={styles.backPillText}>Retour</Text>
-          </Pressable>
-          {/* Même pilule que « Retour », en rose, sur la même ligne. */}
-          <Pressable
-            style={[styles.backPill, styles.addPill]}
-            haptic="primary"
-            onPress={() => setAddOpen(true)}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="Ajouter un produit"
-          >
-            <Ionicons name="add" size={16} color="#FFFFFF" />
-            <Text style={styles.addPillText}>Ajouter un produit</Text>
-          </Pressable>
-        </View>
+      <SafeAreaView style={styles.root} edges={['top']}>
+        <PageTop
+          title="Mes produits"
+          onBack={() => (router.canGoBack() ? router.back() : router.replace(ROUTES.TABS.ROUTINE))}
+          right={
+            items.length > 0 ? (
+              <Pressable onPress={() => setAdding(true)} style={styles.add} accessibilityRole="button" accessibilityLabel="Ajouter un produit">
+                <Ionicons name="add" size={18} color={colors.roseDeep} />
+                <Text style={styles.addText}>Ajouter</Text>
+              </Pressable>
+            ) : undefined
+          }
+        />
 
-        {/* Filtres par zone, sous les boutons (fixes, hors scroll). Affichés dès
-            que la routine couvre au moins 2 zones, sinon ils ne filtreraient rien. */}
-        {!isLoading && zones.length >= 2 ? (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            style={styles.filtersScroll}
-            contentContainerStyle={styles.filters}
-          >
-            {(['tous', ...zones] as ZoneFilter[]).map((z) => {
-              const active = z === activeZone
-              return (
-                <Pressable
-                  key={z}
-                  haptic="none"
-                  onPress={() => pickZone(z)}
-                  style={[styles.filterChip, active && styles.filterChipActive]}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: active }}
-                >
-                  <Text style={[styles.filterText, active && styles.filterTextActive]}>
-                    {z === 'tous' ? 'Tous' : ROUTINE_ZONE_LABEL[z]}
-                  </Text>
-                </Pressable>
-              )
-            })}
+        {/* Sous deux zones, un filtre ne filtrerait rien. */}
+        {zones.length >= 2 ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.zones} contentContainerStyle={styles.zonesRow}>
+            {(['tous', ...zones] as ZoneFilter[]).map((z) => (
+              <Pressable
+                key={z}
+                haptic="selection"
+                onPress={() => setPicked(z)}
+                style={[styles.zone, z === zone && styles.zoneOn]}
+                accessibilityRole="button"
+                accessibilityState={{ selected: z === zone }}
+              >
+                <Text style={[styles.zoneText, z === zone && styles.zoneTextOn]}>{z === 'tous' ? 'Tous' : ROUTINE_ZONE_LABEL[z]}</Text>
+              </Pressable>
+            ))}
           </ScrollView>
         ) : null}
 
         {isLoading ? (
-          <View style={styles.center}>
-            <ActivityIndicator color={colors.rose} />
-          </View>
+          <ActivityIndicator color={colors.rose} style={styles.waiting} />
+        ) : items.length === 0 ? (
+          <HistoryEmptyState
+            icon="leaf-outline"
+            title="Ta routine est vide"
+            text="Ajoute ce que tu utilises : tu verras la note de ta routine, et les produits qui la font baisser."
+            action="Ajouter mon premier produit"
+            onAction={() => setAdding(true)}
+            primary
+          />
         ) : (
-          <ScrollView
-            style={styles.scroll}
-            contentContainerStyle={[styles.content, { paddingBottom: spacing.xl }]}
-            showsVerticalScrollIndicator={false}
-          >
-            {routineItems.length === 0 ? (
-              <View style={styles.emptyWrap}>
-                <Ionicons name="sparkles-outline" size={40} color={colors.inkLight} />
-                <Text style={styles.emptyText}>
-                  Ta routine est vide. Ajoute des produits pour suivre ton exposition cumulée.
-                </Text>
-              </View>
-            ) : (
-              <View style={styles.list}>
-                {visibleItems.map((item, index) => (
-                  <StaggerItem key={item.id} index={index}>
-                    <RoutineProductCard
-                      itemId={item.id}
-                      analysisId={item.analysis_id}
-                      displayIndex={0}
-                      name={titleFor(item)}
-                      brand={item.analysis?.brand ?? null}
-                      frequency={item.frequency}
-                      ean={item.analysis?.ean ?? null}
-                      fallbackImageUrl={fallbackImage(item)}
-                      counts={countsOf(item)}
-                      onPress={(itemId) =>
-                        router.push({ pathname: '/routine/item/[id]', params: { id: itemId } })
-                      }
+          <>
+            <ScrollView style={styles.scroll} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+              <WhiteCard padding={0}>
+                {shown.map((it, i) =>
+                  it.analysis ? (
+                    <MyProductLine
+                      key={it.id}
+                      product={it.analysis}
+                      scores={scores}
+                      detail={EVERY[it.frequency]}
+                      divided={i > 0}
+                      onPress={() => router.push({ pathname: '/routine/item/[id]', params: { id: it.id } })}
                     />
-                  </StaggerItem>
-                ))}
-              </View>
-            )}
-          </ScrollView>
-        )}
-
-        {/* Barre d'action fixe : toujours visible (hors scroll). Bouton des remplaçants
-            + lien « Voir mes favoris » juste en dessous. */}
-        {!isLoading && routineItems.length > 0 && (
-          <View style={[styles.footer, { paddingBottom: insets.bottom + spacing.sm }]}>
-            {appConfig.flag_suggestions && (
-              <PrimaryButton
-                compact
-                icon={premium ? undefined : 'lock-closed'}
-                label={ROUTINE_SWAPS.button(routineItems.length)}
-                loading={deck.deckLoading}
-                onPress={deck.openSuggestions}
-              />
-            )}
-            <Pressable
-              onPress={() => router.push(ROUTES.ROUTINE.FAVORIS)}
-              hitSlop={8}
-              style={styles.favLinkWrap}
-              accessibilityRole="link"
-              accessibilityLabel="Voir mes favoris"
-            >
-              <Text style={styles.favLink}>Voir mes favoris</Text>
-            </Pressable>
-          </View>
+                  ) : null,
+                )}
+              </WhiteCard>
+            </ScrollView>
+            <View style={[styles.footer, { paddingBottom: insets.bottom + spacing.xs }]}>
+              <RoutineSwaps items={items} fit={fit} />
+              <Pressable onPress={() => router.push(ROUTES.ROUTINE.FAVORIS)} style={styles.favorites} accessibilityRole="link">
+                <Text style={styles.favoritesText}>Voir mes favoris</Text>
+              </Pressable>
+            </View>
+          </>
         )}
       </SafeAreaView>
 
       <AddProductModal
-        visible={addOpen}
-        onClose={() => setAddOpen(false)}
+        visible={adding}
+        onClose={() => setAdding(false)}
         onOpenScanner={() => router.dismissTo(ROUTES.TABS.SCAN)}
-        onSelectFromHistory={handleAddFromHistory}
-        isInRoutine={isInRoutine}
-      />
-
-      <SuggestionsLoadingOverlay visible={deck.deckLoading && !deck.deckOpen} message={ROUTINE_SWAPS.searching} />
-
-      <SuggestionsDeck
-        visible={deck.deckOpen}
-        suggestions={deck.deck}
-        keepingKey={deck.keepingKey}
-        comparingKey={deck.comparingKey}
-        keptKeys={deck.keptKeys}
-        onClose={deck.closeDeck}
-        onKeep={deck.handleKeep}
-        onCompare={deck.handleCompare}
-        onOpenAlternative={deck.handleOpenAlternative}
       />
     </View>
   )
 }
 
-export default ProduitsScreen
-
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
-  safe: { flex: 1 },
-  topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.base,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.sm,
-  },
-  backPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#FFFFFF',
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: radius.full,
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.06,
-    shadowRadius: 10,
-    elevation: 2,
-  },
-  backPillText: { fontFamily: fontFamilies.semiBold, fontSize: 13, color: colors.ink },
-  // Variante rose de la pilule Retour (mêmes dimensions), ombre teintée.
-  addPill: { backgroundColor: colors.rose, shadowColor: colors.rose, shadowOpacity: 0.25 },
-  addPillText: { fontFamily: fontFamilies.semiBold, fontSize: 13, color: '#FFFFFF' },
-  // Filtres par zone : actif = pilule noire texte blanc, inactif = gris clair.
-  filtersScroll: { flexGrow: 0 },
-  filters: { gap: spacing.sm, paddingHorizontal: spacing.base, paddingBottom: spacing.sm },
-  filterChip: {
-    height: 38,
-    paddingHorizontal: 20,
-    borderRadius: radius.full,
-    backgroundColor: colors.gray100,
-    alignItems: 'center',
+  add: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: spacing.sm },
+  addText: { ...typography.smallSemiBold, color: colors.roseDeep },
+  zones: { flexGrow: 0 },
+  zonesRow: { gap: spacing.sm, paddingHorizontal: spacing.base, paddingBottom: spacing.md },
+  zone: {
+    minHeight: 44,
     justifyContent: 'center',
+    paddingHorizontal: 18,
+    borderRadius: radius.full,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
   },
-  filterChipActive: { backgroundColor: colors.gray900 },
-  filterText: { fontFamily: fontFamilies.medium, fontSize: 14, color: colors.inkMuted },
-  filterTextActive: { fontFamily: fontFamilies.semiBold, color: '#FFFFFF' },
+  zoneOn: { backgroundColor: colors.ink, borderColor: colors.ink },
+  zoneText: { ...typography.smallMedium, color: colors.ink },
+  zoneTextOn: { color: colors.surface },
+  waiting: { paddingTop: spacing['3xl'] },
   scroll: { flex: 1 },
-  content: { paddingHorizontal: spacing.sm, paddingTop: spacing.sm },
-  center: { paddingTop: spacing['3xl'], alignItems: 'center', flex: 1 },
-  list: { gap: ROUTINE_CARD_GAP },
-  // Barre d'action fixe collée au bas de l'écran (hors ScrollView).
+  content: { paddingHorizontal: spacing.base, paddingBottom: spacing.xl },
   footer: {
-    paddingHorizontal: spacing.sm,
-    paddingTop: spacing.sm,
+    paddingHorizontal: spacing.base,
+    paddingTop: spacing.md,
     backgroundColor: colors.bg,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: '#c5ccd6',
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
   },
-  favLinkWrap: { alignSelf: 'center', paddingVertical: spacing.sm, marginTop: 2 },
-  favLink: {
-    fontFamily: fontFamilies.semiBold,
-    fontSize: 13,
-    color: colors.roseDeep,
-    textDecorationLine: 'underline',
-  },
-  emptyWrap: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: spacing.xl,
-    paddingTop: spacing['3xl'],
-    gap: spacing.sm,
-  },
-  emptyText: { ...typography.small, color: colors.inkMuted, textAlign: 'center' },
+  favorites: { minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  favoritesText: { ...typography.smallSemiBold, color: colors.roseDeep },
 })
+
+export default ProduitsScreen
 
 // Erreur de rendu : seule cette page est remplacée (pas toute l'app).
 export { RouteErrorBoundary as ErrorBoundary } from '@/components/shared/RouteErrorBoundary'

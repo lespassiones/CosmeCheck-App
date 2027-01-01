@@ -4,19 +4,18 @@
  * Un toucher ouvre la fiche. Rien à montrer : rien du tout.
  */
 import type { FC } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import { router } from 'expo-router'
 import { useQuery } from '@tanstack/react-query'
 
 import { ProductLine } from '@/components/design/ProductLine'
+import { SectionHead } from '@/components/design/SectionHead'
 import { WhiteCard } from '@/components/design/WhiteCard'
-import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 import { ProcessingOverlay } from '@/components/shared/ProcessingOverlay'
-import { colors } from '@/constants/colors'
 import { ROUTES } from '@/constants/routes'
 import { spacing } from '@/constants/spacing'
-import { fontFamilies, typography } from '@/constants/typography'
 import { useAuth } from '@/hooks/useAuth'
+import { useMyScores } from '@/hooks/useMyScores'
 import { useOfferPerson } from '@/hooks/useOfferPerson'
 import { useOpenScanned } from '@/hooks/useOpenScanned'
 import { useScreenActive } from '@/hooks/useScreenActive'
@@ -45,24 +44,20 @@ export function useRecentProducts(): { ready: boolean; list: RecentProduct[]; to
 }
 
 export const RecentProducts: FC<{ list: readonly RecentProduct[]; toCheck: boolean }> = ({ list, toCheck }) => {
-  const { person } = useOfferPerson()
+  const scores = useMyScores()
   const { openScanned, openingEan, isAnalyzing } = useOpenScanned()
   if (list.length === 0) return null
 
-  const scoreOf = (p: RecentProduct): number | null =>
-    person.personal ? (person.bilan.checked.find((c) => c.key === productKey(p))?.score ?? null) : null
+  const scoreOf = (p: RecentProduct): number | null => scores.get(productKey(p)) ?? null
   const unchecked = toCheck && list.every((p) => scoreOf(p) === null)
 
   return (
     <View style={styles.section}>
-      <View style={styles.head}>
-        <Text style={styles.title} accessibilityRole="header">
-          {unchecked ? 'Pas encore vérifiés' : 'Tes derniers produits'}
-        </Text>
-        <Pressable onPress={() => router.push(ROUTES.TABS.HISTORY)} hitSlop={14} accessibilityRole="button">
-          <Text style={styles.all}>Tout voir</Text>
-        </Pressable>
-      </View>
+      <SectionHead
+        title={unchecked ? 'Pas encore vérifiés' : 'Tes derniers produits'}
+        action="Tout voir"
+        onAction={() => router.push(ROUTES.TABS.HISTORY)}
+      />
       <WhiteCard padding={0}>
         {list.map((p, i) => {
           const { brand, imageUrl } = p.kind === 'scan' ? p.product : p.item
@@ -91,15 +86,6 @@ export const RecentProducts: FC<{ list: readonly RecentProduct[]; toCheck: boole
 }
 
 const styles = StyleSheet.create({
-  section: { marginTop: spacing.block },
-  head: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    justifyContent: 'space-between',
-    gap: spacing.md,
-    marginBottom: spacing.md,
-    paddingHorizontal: spacing.xs,
-  },
-  title: { ...typography.cardTitle, color: colors.ink, flexShrink: 1 },
-  all: { fontFamily: fontFamilies.semiBold, fontSize: 15, lineHeight: 20, color: colors.roseDeep },
+  // Le titre porte déjà 12 points d'air au-dessus de lui (sa zone de 44).
+  section: { marginTop: spacing.lg },
 })

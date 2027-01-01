@@ -1,5 +1,5 @@
 /**
- * Évolution de l'« Exposition cumulée » après une modification de la routine.
+ * Évolution de la note de la routine après une modification.
  *
  * Contexte (retour bêta, 28 sept 2026) : « Et la note de l'exposition ne change
  * pas ? ». La note est une MOYENNE des notes des produits, pondérée par leur
@@ -60,14 +60,14 @@ export function exposureChange(history: ExposureHistory): ExposureChange {
   return { kind: delta > 0 ? 'up' : 'down', delta, addedCount }
 }
 
-/** Texte court affiché sous la note (virgule décimale française). */
+/** Une phrase sous la note (virgule décimale française). */
 export function exposureChangeText(change: ExposureChange): string | null {
   if (change.kind === 'none') return null
   if (change.kind === 'same') {
     return change.addedCount > 0
-      ? 'Inchangée : tes ajouts ont une note proche de ta moyenne.'
-      : 'Inchangée depuis ta dernière modification.'
+      ? 'Ta note ne bouge pas : tes nouveaux produits ont à peu près la même.'
+      : 'Ta note ne bouge pas.'
   }
   const abs = Math.abs(change.delta).toFixed(1).replace('.', ',')
-  return `${change.kind === 'up' ? '+' : '-'}${abs} depuis ta dernière modification`
+  return `${change.kind === 'up' ? '+' : '-'}${abs} depuis ton dernier changement`
 }

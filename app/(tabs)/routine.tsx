@@ -1,243 +1,133 @@
 /**
- * RoutineScreen — onglet « Ma routine ».
+ * « Ma routine » : sa note, ses produits, par quoi les remplacer, et ce qu'elle fait pour
+ * ses objectifs. Dans cet ordre, une idée par bloc (01/01/2027).
  *
- * Écran ÉPURÉ : trois cartes résumé qui ouvrent chacune une page détail, plus
- * la chip « Mes restrictions ». Toute la gestion produits (sections matin/soir,
- * drag, conflits, suggestions) vit sur app/routine/produits.tsx.
- *
- * Cartes :
- *   1. Exposition cumulée      -> app/routine/exposition.tsx
- *   2. Ma routine soin         -> app/routine/produits.tsx (liste unifiée)
+ * Ses produits sont là, tout de suite : avant, il fallait ouvrir une page pour les voir. La
+ * liste entière, ses filtres et ses favoris restent sur `app/routine/produits.tsx`, et ce
+ * qui fait la note sur `app/routine/exposition.tsx`.
  */
-
-import { type FC, useMemo } from 'react'
+import { type FC, useMemo, useState } from 'react'
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native'
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { router } from 'expo-router'
-import { Ionicons } from '@expo/vector-icons'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
+import { SectionHead } from '@/components/design/SectionHead'
+import { WhiteCard } from '@/components/design/WhiteCard'
+import { HistoryEmptyState } from '@/components/history/HistoryEmptyState'
+import { TAB_CONTENT_BOTTOM } from '@/components/navigation/BottomTabBar'
+import { AddProductModal } from '@/components/routine/AddProductModal'
+import { GoalsCoverageCard } from '@/components/routine/GoalsCoverageCard'
+import { MyProductLine } from '@/components/routine/MyProductLine'
+import { RoutineNoteCard } from '@/components/routine/RoutineNoteCard'
+import { RoutineSwaps } from '@/components/routine/RoutineSwaps'
+import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
+import { ScreenHeader } from '@/components/shared/ScreenHeader'
 import { colors } from '@/constants/colors'
-import { spacing, radius } from '@/constants/spacing'
-import { fontFamilies } from '@/constants/typography'
 import { ROUTES } from '@/constants/routes'
-import { parseAnalyseResponse } from '@/lib/analysis/types'
-import { computeRoutineMetrics, type RoutineProduct } from '@/lib/routine/engine'
-import { decodeHtml } from '@/lib/decodeHtml'
-import { useRoutine, type RoutineItem } from '@/hooks/useRoutine'
-import { useProfile } from '@/hooks/useProfile'
-import { useAppConfig } from '@/hooks/useAppConfig'
-import { useFavorites } from '@/hooks/useFavorites'
+import { spacing } from '@/constants/spacing'
+import { typography } from '@/constants/typography'
 import { useAuth } from '@/hooks/useAuth'
 import { useExposureChange } from '@/hooks/useExposureChange'
+import { useMyScores } from '@/hooks/useMyScores'
+import { useRoutineNote } from '@/hooks/useRoutineNote'
 import { routineSignature } from '@/lib/routine/exposureDelta'
-import { BackgroundGlow } from '@/components/design/BackgroundGlow'
-import { Reveal } from '@/components/design/Reveal'
-import { type BlobCounts } from '@/components/design/IngredientBlob'
-import { ScreenHeader } from '@/components/shared/ScreenHeader'
-import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
-import { ExposureSummaryCard } from '@/components/routine/ExposureSummaryCard'
-import { RoutineProductsCard } from '@/components/routine/RoutineProductsCard'
-import { GoalsCoverageCard } from '@/components/routine/GoalsCoverageCard'
-import { displayTitle } from '@/lib/analysis/displayTitle'
-import { TAB_CONTENT_BOTTOM } from '@/components/navigation/BottomTabBar'
 
-/** Colonne d'icône commune aux cartes « Routine produit » et « Mes favoris » :
- *  même largeur = titres alignés l'un sous l'autre. */
-const CARD_LEADING_WIDTH = 60
-
-function titleFor(item: RoutineItem): string {
-  return decodeHtml(displayTitle(item.analysis ?? {}, '')) || 'Produit'
-}
+/** Montrés ici. Deux produits en médiane : presque tout le monde voit sa routine entière. */
+const SHOWN = 3
 
 const RoutineScreen: FC = () => {
   const insets = useSafeAreaInsets()
-  const { items, isLoading } = useRoutine()
-  const { restrictions } = useProfile()
-  const { config: appConfig } = useAppConfig()
-  const { count: favoritesCount } = useFavorites()
-  const restrictionsCount = restrictions.families.length + restrictions.ingredients.length
-
-  // Exposition : mêmes métriques que la page détail (dérivées du cache useRoutine).
-  const products: RoutineProduct[] = useMemo(() => {
-    return items
-      .map((it) => {
-        const result = parseAnalyseResponse(it.analysis?.result_json)
-        if (!result || !it.analysis) return null
-        return {
-          id: it.analysis.id,
-          name: titleFor(it),
-          frequency: it.frequency,
-          score: it.analysis.score,
-          result,
-        } satisfies RoutineProduct
-      })
-      .filter((p): p is RoutineProduct => p !== null)
-  }, [items])
-
-  const metrics = useMemo(() => computeRoutineMetrics(products), [products])
-
-  // Évolution de la note depuis la dernière modification de la routine : la
-  // note est une moyenne, un ajout proche de la moyenne ne la fait pas bouger,
-  // on le dit au lieu de laisser croire à un bug (retour bêta 28 sept 2026).
   const { user } = useAuth()
-  const routineSig = useMemo(
+  const { isLoading, items, products, metrics, fit, note } = useRoutineNote()
+  const scores = useMyScores()
+  const [adding, setAdding] = useState(false)
+
+  const signature = useMemo(
     () => routineSignature(products.map((p) => ({ analysisId: p.id, frequency: p.frequency }))),
     [products],
   )
-  const exposureChange = useExposureChange(
-    user?.id,
-    metrics.exposureScore,
-    products.length,
-    routineSig,
-    !isLoading,
-  )
-
-  // Liste unifiée : simple compte de tous les produits de la routine.
-  const total = useMemo(() => items.filter((it) => it.analysis).length, [items])
+  const change = useExposureChange(user?.id, metrics.exposureScore, products.length, signature, !isLoading)
 
   return (
     <View style={styles.root}>
-      <BackgroundGlow />
-      <ScreenHeader
-        title="Ma routine"
-        titleAdornment={<Ionicons name="leaf-outline" size={20} color={colors.rose} />}
-      />
-      <SafeAreaView style={styles.safe} edges={[]}>
-        {isLoading ? (
-          <View style={styles.center}>
-            <ActivityIndicator color={colors.rose} />
-          </View>
-        ) : (
-          <ScrollView
-            contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + TAB_CONTENT_BOTTOM }]}
-            showsVerticalScrollIndicator={false}
-          >
-            <View style={styles.chipRow}>
-              <RestrictionsChip count={restrictionsCount} />
-            </View>
-
-            <Reveal stagger={70}>
-              <ExposureSummaryCard
-                exposureScore={metrics.exposureScore}
-                exposureLabel={metrics.exposureLabel}
-                colorCounts={metrics.colorCounts as BlobCounts}
-                empty={products.length === 0}
-                productCount={products.length}
-                change={exposureChange}
-                onPress={() => router.push(ROUTES.ROUTINE.EXPOSITION)}
-                showChevron
-                style={styles.card}
-              />
-
-              <View style={styles.card}>
-                <RoutineProductsCard
-                  total={total}
-                  morning={0}
-                  evening={0}
-                  showSlots={false}
-                  iconImage={require('@/assets/icons/analyse/soin.png')}
-                  iconImageSize={60}
-                  leadingWidth={CARD_LEADING_WIDTH}
-                  emptyText="Ajoute tes produits pour suivre ton exposition cumulée"
-                  onPress={() => router.push(ROUTES.ROUTINE.PRODUITS)}
-                />
-                <Text style={styles.cardLegend}>
-                  Tous tes produits, reliés à ton exposition cumulée.
-                </Text>
-              </View>
-
-              <View style={styles.card}>
-                <RoutineProductsCard
-                  total={favoritesCount}
-                  morning={0}
-                  evening={0}
-                  showSlots={false}
-                  title="Mes favoris"
-                  icon="bookmark"
-                  iconTint={colors.rose}
-                  iconBg="transparent"
-                  iconSize={31}
-                  leadingWidth={CARD_LEADING_WIDTH}
-                  emptyText="Mets des produits en favori pour les retrouver ici"
-                  onPress={() => router.push(ROUTES.ROUTINE.FAVORIS)}
-                />
-                <Text style={styles.cardLegend}>
-                  Tes produits gardés en favori (historique et alternatives).
-                </Text>
-              </View>
-
-              <View style={styles.card}>
-                <GoalsCoverageCard />
-              </View>
-            </Reveal>
-          </ScrollView>
-        )}
-      </SafeAreaView>
-    </View>
-  )
-}
-
-/** Bouton « Mes restrictions » avec badge de compte → écran restrictions. */
-function RestrictionsChip({ count }: { count: number }) {
-  return (
-    <Pressable
-      style={({ pressed }) => [styles.restrictChip, pressed && styles.restrictChipPressed]}
-      onPress={() => router.push(ROUTES.PROFILE.RESTRICTIONS)}
-      hitSlop={6}
-      accessibilityRole="button"
-      accessibilityLabel="Mes restrictions"
-    >
-      <Ionicons name="shield-checkmark-outline" size={16} color={colors.accent} />
-      <Text style={styles.restrictText}>Mes restrictions</Text>
-      {count > 0 && (
-        <View style={styles.restrictBadge}>
-          <Text style={styles.restrictBadgeText}>{count}</Text>
+      <ScreenHeader title="Ma routine" />
+      {isLoading ? (
+        <View style={styles.center}>
+          <ActivityIndicator color={colors.rose} />
         </View>
+      ) : items.length === 0 ? (
+        <View style={[styles.empty, { paddingBottom: insets.bottom + TAB_CONTENT_BOTTOM }]}>
+          <HistoryEmptyState
+            icon="leaf-outline"
+            title="Ta routine est vide"
+            text="Ajoute ce que tu utilises : tu verras la note de ta routine, et les produits qui la font baisser."
+            action="Ajouter mon premier produit"
+            onAction={() => setAdding(true)}
+            primary
+          />
+        </View>
+      ) : (
+        <ScrollView
+          contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + TAB_CONTENT_BOTTOM }]}
+          showsVerticalScrollIndicator={false}
+        >
+          {note ? (
+            <RoutineNoteCard note={note} change={change} onPress={() => router.push(ROUTES.ROUTINE.EXPOSITION)} />
+          ) : null}
+
+          <View style={styles.block}>
+            <SectionHead title="Mes produits" action="Ajouter" icon="add" onAction={() => setAdding(true)} />
+            <WhiteCard padding={0}>
+              {items.slice(0, SHOWN).map((it, i) =>
+                it.analysis ? (
+                  <MyProductLine
+                    key={it.id}
+                    product={it.analysis}
+                    scores={scores}
+                    divided={i > 0}
+                    onPress={() => router.push({ pathname: '/routine/item/[id]', params: { id: it.id } })}
+                  />
+                ) : null,
+              )}
+              {items.length > SHOWN ? (
+                <Pressable
+                  onPress={() => router.push(ROUTES.ROUTINE.PRODUITS)}
+                  style={styles.all}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.allText}>{`Voir mes ${items.length} produits`}</Text>
+                </Pressable>
+              ) : null}
+            </WhiteCard>
+            <View style={styles.swaps}>
+              <RoutineSwaps items={items} fit={fit} />
+            </View>
+          </View>
+
+          <View style={styles.block}>
+            <GoalsCoverageCard />
+          </View>
+        </ScrollView>
       )}
-      <Ionicons name="chevron-forward" size={14} color={colors.inkLight} />
-    </Pressable>
+
+      <AddProductModal
+        visible={adding}
+        onClose={() => setAdding(false)}
+        onOpenScanner={() => router.push(ROUTES.TABS.SCAN)}
+      />
+    </View>
   )
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
-  safe: { flex: 1 },
-  scrollContent: { paddingHorizontal: spacing.sm, paddingTop: spacing.xs },
-  center: { paddingTop: spacing['3xl'], alignItems: 'center', flex: 1 },
-  chipRow: { alignItems: 'flex-start', marginBottom: spacing.md },
-  card: { marginBottom: spacing.base },
-  cardLegend: {
-    fontFamily: fontFamilies.regular,
-    fontStyle: 'italic',
-    fontSize: 11,
-    lineHeight: 15,
-    color: colors.inkLight,
-    paddingHorizontal: spacing.sm,
-    marginTop: 6,
-  },
-  restrictChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: colors.surface,
-    borderRadius: radius.full,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 9,
-  },
-  restrictChipPressed: { opacity: 0.7 },
-  restrictText: { fontFamily: fontFamilies.semiBold, fontSize: 13, color: colors.ink },
-  restrictBadge: {
-    minWidth: 18,
-    height: 18,
-    borderRadius: 9,
-    backgroundColor: colors.accent,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 4,
-  },
-  restrictBadgeText: { fontFamily: fontFamilies.bold, fontSize: 10, color: '#FFFFFF' },
+  center: { flex: 1, alignItems: 'center', paddingTop: spacing['3xl'] },
+  empty: { flex: 1 },
+  content: { paddingHorizontal: spacing.base, paddingTop: spacing.xs },
+  block: { marginTop: spacing.lg },
+  all: { minHeight: 52, alignItems: 'center', justifyContent: 'center', borderTopWidth: 1, borderTopColor: colors.borderMuted },
+  allText: { ...typography.smallSemiBold, color: colors.roseDeep },
+  swaps: { marginTop: spacing.md },
 })
 
 export default RoutineScreen

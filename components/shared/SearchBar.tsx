@@ -1,10 +1,6 @@
 /**
- * SearchBar — champ de recherche neumorphique réutilisable.
- *
- * Look "inset" (enfoncé) sur fond neu.bg, icône loupe à gauche et bouton ×
- * apparaissant dès qu'il y a du texte. Contrôlé par le parent.
- *
- * Props : { value, onChangeText, placeholder?, onClear? }
+ * Le champ de recherche : une pilule blanche, une loupe, et de quoi tout effacer dès qu'il
+ * y a du texte. Contrôlé par l'écran.
  */
 
 import { type FC, useState } from 'react'
@@ -61,8 +57,14 @@ export const SearchBar: FC<Props> = ({
         onBlur={() => setIsFocused(false)}
       />
       {value.length > 0 && (
-        <Pressable hitSlop={8} onPress={handleClear} style={styles.clearBtn} haptic="selection">
-          <Ionicons name="close-circle" size={18} color={colors.inkMuted} />
+        <Pressable
+          onPress={handleClear}
+          style={styles.clearBtn}
+          haptic="selection"
+          accessibilityRole="button"
+          accessibilityLabel="Effacer"
+        >
+          <Ionicons name="close-circle" size={20} color={colors.inkLight} />
         </Pressable>
       )}
     </View>
@@ -70,19 +72,19 @@ export const SearchBar: FC<Props> = ({
 }
 
 const styles = StyleSheet.create({
-  // Look "carte propre" : fond blanc, fine bordure et drop shadow doux comme WhiteCard.
   container: {
     flexDirection: 'row',
     alignItems: 'center',
     height: 48,
-    paddingHorizontal: 16,
+    paddingLeft: 16,
+    paddingRight: 4,
     borderRadius: radius.full,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: 'rgba(15,23,42,0.06)',
+    borderColor: colors.border,
   },
   focused: {
-    borderColor: colors.accent,
+    borderColor: colors.rose,
   },
   leadingIcon: {
     marginRight: 10,
@@ -93,9 +95,7 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: colors.ink,
     padding: 0,
+    paddingRight: 8,
   },
-  clearBtn: {
-    marginLeft: 6,
-    padding: 2,
-  },
+  clearBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
 })

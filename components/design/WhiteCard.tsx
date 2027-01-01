@@ -17,6 +17,8 @@ interface Props {
   onPress?: () => void
   padding?: number
   borderRadius?: number
+  /** Carte qui se touche : ce que le lecteur d'écran en dit, d'une traite. */
+  accessibilityLabel?: string
 }
 
 export const WhiteCard: FC<Props> = ({
@@ -25,6 +27,7 @@ export const WhiteCard: FC<Props> = ({
   onPress,
   padding = 20,
   borderRadius = radiusTokens.card,
+  accessibilityLabel,
 }) => {
   const base: ViewStyle = {
     width: '100%',
@@ -41,6 +44,8 @@ export const WhiteCard: FC<Props> = ({
   return (
     <Pressable
       onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
       onPressIn={() => {
         Haptics.selectionAsync().catch(() => {})
       }}

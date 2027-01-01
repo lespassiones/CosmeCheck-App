@@ -46,7 +46,7 @@ import { loadAnalyses, readAnalysisInci } from '@/lib/history/loadAnalyses'
 import { mergeHistory, type HistoryEntry, type HistoryRow, type MergedHistory } from '@/lib/history/timeline'
 import { invalidateCachedAnalysisRow } from '@/lib/storage/session'
 import { useAuth } from '@/hooks/useAuth'
-import { useOfferPerson } from '@/hooks/useOfferPerson'
+import { useMyScores } from '@/hooks/useMyScores'
 import { useOpenScanned } from '@/hooks/useOpenScanned'
 import { useScanHistory } from '@/hooks/useScanHistory'
 import { useScreenActive } from '@/hooks/useScreenActive'
@@ -82,6 +82,7 @@ const parseTab = (raw: unknown): HistoryTab =>
   raw === 'favoris' || raw === 'promesses' ? raw : 'analyses'
 
 const NOTHING: MergedHistory<HistoryItem> = { entries: [], unknown: [] }
+const NO_SCORES: ReadonlyMap<string, number> = new Map()
 
 /** Sous ce nombre de lignes, l'écran n'est pas plein : on lit la suite sans attendre. */
 const FULL_SCREEN_ROWS = 12
@@ -212,11 +213,8 @@ const HistoryScreen: FC = () => {
   const hasHistory = merged.entries.length > 0 || merged.unknown.length > 0
   // Le score « pour toi » de chaque produit déjà vérifié. Rangée par note, la liste suit
   // la note de composition : elle montre alors les étoiles, et rien d'autre.
-  const { person } = useOfferPerson()
-  const scores = useMemo(
-    () => new Map(person.personal && sort === 'date' ? person.bilan.checked.map((c) => [c.key, c.score]) : []),
-    [person, sort],
-  )
+  const mine = useMyScores()
+  const scores = sort === 'date' ? mine : NO_SCORES
   const comparableCount = useMemo(
     () => merged.entries.filter((e) => e.kind === 'analysis' && (!favorisOnly || e.favori)).length,
     [merged, favorisOnly],

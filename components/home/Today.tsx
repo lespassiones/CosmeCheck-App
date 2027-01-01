@@ -13,6 +13,7 @@ import { Ionicons } from '@expo/vector-icons'
 
 import { ProductLine } from '@/components/design/ProductLine'
 import { QuietButton } from '@/components/design/QuietButton'
+import { SectionHead } from '@/components/design/SectionHead'
 import { WhiteCard } from '@/components/design/WhiteCard'
 import { PickQuestion } from '@/components/home/PickQuestion'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
@@ -113,9 +114,7 @@ const Nugget: FC = () => {
 /** `nugget` : le réglage du serveur qui allume le produit du jour. */
 export const Today: FC<{ nugget: boolean }> = ({ nugget }) => (
   <View style={styles.section}>
-    <Text style={styles.title} accessibilityRole="header">
-      Aujourd&apos;hui
-    </Text>
+    <SectionHead title="Aujourd'hui" />
     <WhiteCard padding={0}>
       <View style={styles.block}>
         <Question />
@@ -126,8 +125,7 @@ export const Today: FC<{ nugget: boolean }> = ({ nugget }) => (
 )
 
 const styles = StyleSheet.create({
-  section: { marginTop: spacing.block },
-  title: { ...typography.cardTitle, color: colors.ink, marginBottom: spacing.md, paddingHorizontal: spacing.xs },
+  section: { marginTop: spacing.lg },
   block: { padding: spacing.base },
   divided: { borderTopWidth: 1, borderTopColor: colors.borderMuted },
   kicker: { ...typography.xsMedium, color: colors.inkMuted, marginBottom: 4 },

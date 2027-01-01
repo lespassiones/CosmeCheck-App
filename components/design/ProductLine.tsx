@@ -42,6 +42,8 @@ interface Props {
   disabled?: boolean
   /** À la place de la flèche. */
   end?: ReactNode
+  /** Ce que fait le toucher quand il n'ouvre pas la fiche : « Ajouter », pour un lecteur d'écran. */
+  does?: string
   /** Un trait au-dessus : toutes les lignes d'une carte, sauf la première. */
   divided?: boolean
 }
@@ -60,6 +62,7 @@ export const ProductLine = memo(function ProductLine({
   busy = false,
   disabled = false,
   end,
+  does,
   divided = false,
 }: Props) {
   const choosing = selected !== undefined
@@ -73,7 +76,7 @@ export const ProductLine = memo(function ProductLine({
         haptic={choosing ? 'selection' : undefined}
         style={styles.open}
         accessibilityRole={choosing ? 'checkbox' : 'button'}
-        accessibilityLabel={[brand, name, detail, note].filter(Boolean).join(', ')}
+        accessibilityLabel={[does, brand, name, detail, note].filter(Boolean).join(', ')}
         accessibilityState={{ busy, disabled, ...(choosing ? { checked: selected } : {}) }}
       >
         <ProductTile imageUrl={imageUrl} score={score} size={PHOTO} on="white" />
