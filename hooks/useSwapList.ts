@@ -8,6 +8,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQueries, useQuery } from '@tanstack/react-query'
 
+import { useAnswers } from '@/hooks/useAnswers'
 import { useAuth } from '@/hooks/useAuth'
 import { useIsPremium } from '@/hooks/useIsPremium'
 import { useOfferPerson } from '@/hooks/useOfferPerson'
@@ -16,6 +17,7 @@ import { useProfile } from '@/hooks/useProfile'
 import { useTakeReplacement } from '@/hooks/useTakeReplacement'
 import { askAccess } from '@/lib/offer/askAccess'
 import type { CheckedProduct } from '@/lib/offer/bilan'
+import { withChecked } from '@/lib/offer/checkedScores'
 import { GOOD_FOR_YOU } from '@/lib/offer/goodForYou'
 import { avoidedNames, draftFromProfile, skinRead } from '@/lib/offer/profileDraft'
 import { givenReplacement, localAccess, madeBefore, openedReplacements } from '@/lib/offer/replacementAccess'
@@ -23,6 +25,7 @@ import { helpedConcern } from '@/lib/offer/sheetAlternatives'
 import { inOrder, swapRows, toOffer, type SwapAsk, type SwapRow, type SwapSearch } from '@/lib/offer/swapList'
 import { findSwaps, readSwapMine, type SwapMine } from '@/lib/offer/swapSource'
 import { SWAPS } from '@/lib/offer/words'
+import { searchFloor, wantedScore } from '@/lib/onboarding/alternative'
 import type { ScannedProduct } from '@/lib/onboarding/draft'
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -58,6 +61,7 @@ export function useSwapList(): SwapList {
   const take = useTakeReplacement()
   const userId = user?.id ?? null
   const preferences = profile?.preferences
+  const { answers: read, ready } = useAnswers()
 
   const { checked } = person.bilan
   const low = useMemo(() => checked.filter((c) => c.score < GOOD_FOR_YOU).sort((a, b) => a.score - b.score), [checked])
@@ -70,14 +74,14 @@ export function useSwapList(): SwapList {
   const mine = mineQuery.data ?? NO_MINE
 
   // Ses réponses seulement : prendre le remplaçant offert écrit dans le profil, et ne relance rien.
-  const answers = useMemo(() => ({ ...draftFromProfile(preferences, NOBODY), scanned: null }), [preferences])
+  const answers = useMemo(() => ({ ...draftFromProfile(read, NOBODY), scanned: null }), [read])
   const scoreOf = new Map(low.map((c) => [c.key, c.score]))
   const searches = useQueries({
     queries: mine.map((m) => ({
       queryKey: ['swap-found', m.code, scoreOf.get(m.key) ?? 0, answers],
-      enabled: Boolean(profile) && m.product !== null,
+      enabled: ready && m.product !== null,
       staleTime: DAY_MS,
-      queryFn: () => findSwaps(preferences, m.product as ScannedProduct, scoreOf.get(m.key) ?? 0),
+      queryFn: () => findSwaps(read, m.product as ScannedProduct, scoreOf.get(m.key) ?? 0),
     })),
   })
 
@@ -92,10 +96,14 @@ export function useSwapList(): SwapList {
     })),
   })
 
+  // Déjà vérifié : son vrai score, celui de sa fiche.
+  const known = new Map(person.personal ? checked.map((c) => [c.key, c.score]) : [])
   const asks = mine.flatMap((m, i): SwapLine[] => {
     const product = low.find((c) => c.key === m.key)
     if (!product) return []
-    const { data, isError, fetchStatus } = searches[i]
+    const { data: found, isError, fetchStatus } = searches[i]
+    const least = wantedScore('better', searchFloor(product.score))
+    const data = found && { ...found, list: withChecked(found.list, known, least) }
     return [
       {
         product,

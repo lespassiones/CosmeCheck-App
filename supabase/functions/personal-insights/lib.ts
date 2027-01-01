@@ -27,10 +27,7 @@ import {
 import { stripLongDashes } from "../_shared/sanitize.ts";
 import { buildPrompt, PERSONAL_PROMPT_VERSION, type PersonalInput } from "./prompt.ts";
 import {
-  AGAINST_MAX,
   alignWatchWithBreakdown,
-  buildCompatLines,
-  composeCompatScore,
   majorityByIngredient,
   negativeSubtitle,
   plainAgainstName,
@@ -38,6 +35,7 @@ import {
   type CompatBreakdown,
   type CompatTone,
 } from "./compat.ts";
+import { CALCUL, type Score } from "./score.ts";
 import { type ZoneContextLike, zoneKey } from "./productContext.ts";
 import { accorderLiens, direPrecisions, type Lien, lireLiens, precisionsDuProfil } from "./precisions.ts";
 import { againstFitsUsage, needFitsZone } from "./relevance.ts";
@@ -66,13 +64,10 @@ export type Compatibility = {
 };
 export type PersonalResult = { blocks: PersonalBlocks; compatibility: Compatibility | null };
 
-// Sortie IA v21 : des CONTRIBUTEURS (ingrédients verts OU jaunes qui servent le
-// profil, sans distinction de couleur : un jaune bénéfique compte comme un vert)
-// et des contre-indications ; aucun chiffre (le code calcule tout).
-type RawContributor = { ingredient: string; need: string };
+// Ce que l'IA dit de la compatibilité : des mots, jamais un point (`score.ts`). Ses
+// contre-indications servent au bloc « à surveiller ».
 type RawAgainst = { ingredient: string; need: string };
 type RawCompat = {
-  contributors: RawContributor[];
   against: RawAgainst[];
   subtitle: string;
   relevance: "personal" | "product_only";
@@ -80,7 +75,7 @@ type RawCompat = {
 
 /**
  * Clé de cache : ingrédients + profil + restrictions + ZONE/USAGE + catégorie +
- * version de prompt. Sans la zone, un même INCI rangé en shampooing puis en gel
+ * version de prompt + version du calcul. Sans la zone, un même INCI rangé en shampooing puis en gel
  * douche aurait partagé les mêmes blocs (et les mêmes règles de peau).
  */
 export async function makePersonalCacheKey(input: PersonalInput): Promise<string> {
@@ -90,7 +85,7 @@ export async function makePersonalCacheKey(input: PersonalInput): Promise<string
   const profileKey = input.profileBlock ? `|prof=${(await sha256Hex(input.profileBlock)).slice(0, 12)}` : "";
   const resKey = input.restrictionsBlock ? `|res=${(await sha256Hex(input.restrictionsBlock)).slice(0, 12)}` : "";
   const zone = `|zone=${zoneKey(input.productContext)}|cat=${(input.category ?? "").trim().toLowerCase()}|po=${input.productOnly ? 1 : 0}`;
-  const hash = (await sha256Hex(`${list}${profileKey}${resKey}${zone}|v=${PERSONAL_PROMPT_VERSION}`)).slice(0, 32);
+  const hash = (await sha256Hex(`${list}${profileKey}${resKey}${zone}|v=${PERSONAL_PROMPT_VERSION}|calcul=${CALCUL}`)).slice(0, 32);
   return `personal-insights:${hash}`;
 }
 
@@ -211,7 +206,7 @@ function enforceInvariants(
   return blocks;
 }
 
-/** Valide/normalise l'objet compatibility renvoyé par le LLM (contributeurs v16). */
+/** Valide/normalise l'objet compatibility renvoyé par le LLM. */
 function coerceCompatibility(raw: unknown): RawCompat | null {
   if (!raw || typeof raw !== "object") return null;
   const o = raw as Record<string, unknown>;
@@ -221,19 +216,6 @@ function coerceCompatibility(raw: unknown): RawCompat | null {
     : "";
   const cleanShort = (s: unknown, max: number): string =>
     typeof s === "string" ? plainifyIngredientNames(stripLongDashes(s)).trim().slice(0, max) : "";
-  const contributors: RawContributor[] = Array.isArray(o.contributors)
-    ? (o.contributors as unknown[])
-      .map((m): RawContributor | null => {
-        if (!m || typeof m !== "object") return null;
-        const mm = m as Record<string, unknown>;
-        const ingredient = cleanShort(mm.ingredient, 40);
-        const need = cleanShort(mm.need, 60);
-        if (!ingredient || !need) return null;
-        return { ingredient, need };
-      })
-      .filter((m): m is RawContributor => m !== null)
-      .slice(0, 10)
-    : [];
   const against: RawAgainst[] = Array.isArray(o.against)
     ? (o.against as unknown[])
       .map((m): RawAgainst | null => {
@@ -245,161 +227,63 @@ function coerceCompatibility(raw: unknown): RawCompat | null {
         return { ingredient, need };
       })
       .filter((m): m is RawAgainst => m !== null)
-      .slice(0, 15) // borne large : le cap final (AGAINST_MAX) est appliqué dans enforce
+      .slice(0, 15)
     : [];
-  return { contributors, against, subtitle, relevance };
+  return { against, subtitle, relevance };
 }
 
 /**
- * Applique les garde-fous DÉTERMINISTES (compat.ts) au score IA puis compose la
- * sortie. Le LLM propose ; finalizeCompatScore borne (restrictions + couleurs)
- * et fige les 10 mots ; ici on ajoute le sous-titre (avec repli).
+ * Le score du code (`score.ts`), et la phrase écrite dessous : celle de l'IA, ou la nôtre
+ * quand elle dirait du bien d'un produit qui ne va pas.
  */
-export function enforceCompatibility(
-  compat: RawCompat | null,
-  ctx: {
-    orange: number;
-    red: number;
-    restrictionMatches: PersonalInput["restrictionMatches"];
-    /** Familles DÉDUITES du profil détectées dans le produit (mêmes -8 que les
-     *  restrictions cochées, dédoublonnées par slug contre les cochées). */
-    inferredMatches?: PersonalInput["restrictionMatches"];
-    productOnly?: boolean;
-    scoreOver20?: number;
-    forcedAgainst?: { name: string; need: string }[];
-    /** Zone + usage du produit : filtre les lignes IA hors zone (v32). */
-    productContext?: ZoneContextLike | null;
-  },
-): Compatibility | null {
-  if (!compat) return null;
-  // FILET ZONE (v32, bêta « crème cheveux analysée comme un soin visage ») :
-  // même si le LLM ignore la consigne, un « à éviter pour ta peau grasse » ne
-  // peut plus pénaliser un soin capillaire, ni un « bon pour tes boutons » le
-  // bonifier ; sur un produit rincé, comédogènes et alcool ne comptent pas.
-  const zoneCtx = ctx.productContext ?? null;
-  const fitsZone = (need: string) => !zoneCtx || needFitsZone(need, zoneCtx);
-  const fitsUsage = (ingredient: string) => !zoneCtx || againstFitsUsage(ingredient, zoneCtx);
-  // ANTI-DOUBLE-COMPTAGE : un ingrédient déjà pénalisé comme RESTRICTION (-8)
-  // ne peut pas être re-pénalisé en contre-indication (-5). Match par nom
-  // (inclusion bidirectionnelle, insensible à la casse).
-  // INSENSIBLE AUX ACCENTS : le match restriction porte l'INCI brut
-  // (« Dimethicone »), l'IA écrit le nom en français (« Diméthicone ») → sans
-  // dé-accentuation l'inclusion échouait et le silicone était compté 2×
-  // (-5 contre-indication ET -8 restriction famille). Fix calcul juil 2026.
-  const norm = (s: string | null | undefined) =>
-    (s ?? "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").trim();
-  const restrictedNames = [...ctx.restrictionMatches, ...(ctx.inferredMatches ?? [])]
-    .flatMap((m) => [m.inciName, m.label])
-    .map(norm)
-    .filter(Boolean);
-  const sameThing = (a: string, b: string) => a.length > 0 && b.length > 0 && (a.includes(b) || b.includes(a));
-  const isRestricted = (n: string) => {
-    const nn = norm(n);
-    return nn.length > 0 && restrictedNames.some((r) => r.includes(nn) || nn.includes(r));
-  };
-  // Contre-indications GARANTIES (filets code) : PRIORITAIRES et fiables. On
-  // écarte celles déjà couvertes par une restriction (pénalisée -8 séparément).
-  const forced = (ctx.forcedAgainst ?? [])
-    .map((f) => ({ name: f.name, need: f.need }))
-    .filter((f) => !isRestricted(f.name.toLowerCase().trim()));
-  // Contre-indications IA : on retire une éventuelle RESTRICTION (double-comptage
-  // -5/-8, trahie par le mot « restriction » dans le besoin) et les doublons d'un forced.
-  const aiAgainst = compat.against
-    .filter((a) => !/restriction/i.test(a.need))
-    .filter((a) => fitsZone(a.need) && fitsUsage(a.ingredient))
-    .map((a) => ({ name: a.ingredient, need: a.need }))
-    .filter((a) => {
-      const n = a.name.toLowerCase().trim();
-      // Le même ingrédient sous un autre nom (« agent lavant sulfaté » pour un
-      // sulfate déjà compté par le code ou par ta restriction) : une seule ligne.
-      if (isRestricted(n) || restrictedNames.some((r) => sameAgainst(r, n))) return false;
-      return !forced.some((f) => sameAgainst(f.name, n));
-    });
-  const againstInputs = [
-    ...forced.map((f) => ({ name: plainAgainstName(f.name), need: f.need })),
-    ...aiAgainst,
-  ].slice(0, AGAINST_MAX);
-  // ANTI-CONTRADICTION : un ingrédient « à éviter » ne peut PAS être aussi un
-  // « actif utile » (vu E2E : huile de coco comptée en bonus ET comédogène acné).
-  const contributors = compat.contributors
-    .filter((c) => fitsZone(c.need))
-    .map((c) => ({ name: c.ingredient }))
-    .filter((c) => {
-      const n = c.name.toLowerCase().trim();
-      // Ce qu'elle évite n'est jamais un « actif utile » pour elle.
-      if (ctx.restrictionMatches.some((m) => [m.label, m.inciName].some((x) => sameThing(norm(x), norm(n)) || sameAgainst(norm(x), n)))) return false;
-      return !againstInputs.some((a) => { const an = a.name.toLowerCase().trim(); return an.includes(n) || n.includes(an); });
-    });
-  const iaLines = buildCompatLines({ contributors, against: againstInputs });
-  // Restrictions COCHÉES distinctes présentes → libellés (une ligne -8 chacune).
-  // On retient les slugs de famille cochés pour ne PAS re-pénaliser une famille
-  // déjà cochée via l'inférence.
-  const seen = new Set<string>();
-  const checkedFamilySlugs = new Set<string>();
-  const restrictionLabels: string[] = [];
-  for (const m of ctx.restrictionMatches) {
-    const key = `${m.kind}:${m.slug}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    if (m.kind === "family" && m.slug) checkedFamilySlugs.add(m.slug);
-    restrictionLabels.push(m.label);
-  }
-  // Sensibilités DÉDUITES du profil détectées dans le produit → MÊME -8, MAIS
-  // uniquement pour les familles NON déjà cochées (sinon double -8). Dédup par slug.
-  const inferredSeen = new Set<string>();
-  const inferredRestrictionLabels: string[] = [];
-  for (const m of ctx.inferredMatches ?? []) {
-    if (!m.slug || checkedFamilySlugs.has(m.slug) || inferredSeen.has(m.slug)) continue;
-    inferredSeen.add(m.slug);
-    inferredRestrictionLabels.push(m.label);
-  }
-  const { score, label, tone, breakdown } = composeCompatScore({
-    scoreOver20: ctx.scoreOver20 ?? 0,
-    orange: ctx.orange,
-    red: ctx.red,
-    iaLines,
-    inferredRestrictionLabels,
-    restrictionLabels,
-    productOnly: ctx.productOnly,
-  });
-  // La relevance AFFICHÉE suit le verdict DÉTERMINISTE (productOnly), pas le
-  // champ IA : le header (« Pour toi » / « Qualité ») reste cohérent avec la
-  // base réelle du score.
-  const relevance = typeof ctx.productOnly === "boolean"
-    ? (ctx.productOnly ? "product_only" : "personal")
-    : compat.relevance;
+export function habiller(calcul: Score, phrase: string, ctx: {
+  productOnly: boolean;
+  orange: number;
+  red: number;
+  /** Avant le tri avec ce qu'elle évite : une allergie se dit toujours. */
+  forcedAgainst?: { name: string; need: string }[];
+}): Compatibility {
+  const { score, label, tone, breakdown, contre } = calcul;
+  const relevance = ctx.productOnly ? "product_only" : "personal";
   // Score < 60 → sous-titre NÉGATIF déterministe (jamais un bénéfice sous un
   // score faible). Sinon : sous-titre IA (avec repli neutre).
   const negative = negativeSubtitle({
     score,
-    restrictionLabels,
-    inferredCount: inferredRestrictionLabels.length,
-    against: againstInputs,
+    restrictionLabels: calcul.restrictionLabels,
+    inferredCount: calcul.inferredLabels.length,
+    against: contre,
     orange: ctx.orange,
     red: ctx.red,
     productOnly: ctx.productOnly,
   });
-  let subtitle = negative
-    ?? (compat.subtitle && compat.subtitle.trim()
-      ? compat.subtitle
-      : relevance === "personal"
-        ? "d'après ton profil"
-        : "d'après la qualité de la composition");
+  const qualite = "d'après la qualité de la composition";
+  let subtitle = negative ?? (phrase.trim() ? phrase : ctx.productOnly ? qualite : "d'après ton profil");
   // FILET product_only : l'IA n'a pas le droit d'attribuer un besoin personnel
   // à un produit hors profil (« ton besoin d'hydratation buccale » sur profil
   // vide, vu en campagne E2E). Le sous-titre négatif (<60), lui, est légitime.
-  if (!negative && relevance === "product_only" && /\b(ton|ta|tes)\b/i.test(subtitle)) {
-    subtitle = "d'après la qualité de la composition";
-  }
+  if (!negative && ctx.productOnly && /\b(ton|ta|tes)\b/i.test(subtitle)) subtitle = qualite;
   // FILET allergie : si une contre-indication forcée vient d'une allergie
   // déclarée, elle PRIME sur un sous-titre IA positif (même à score ≥ 60). Aussi
   // quand l'ingrédient est déjà compté parmi ce qu'elle évite.
-  const allergyHit = againstInputs.find((a) => a.need.startsWith("ton allergie"))
-    ?? (ctx.forcedAgainst ?? []).map((f) => ({ name: plainAgainstName(f.name), need: f.need })).find((f) => f.need.startsWith("ton allergie"));
+  const allergyHit = (ctx.forcedAgainst ?? []).find((f) => f.need.startsWith("ton allergie"));
   if (!negative && allergyHit) {
-    subtitle = `${allergyHit.name.toLowerCase()} présent malgré ${allergyHit.need}`;
+    subtitle = `${plainAgainstName(allergyHit.name).toLowerCase()} présent malgré ${allergyHit.need}`;
   }
   return { score, label, tone, subtitle, relevance, breakdown };
+}
+
+/**
+ * Ce que l'IA déconseille en plus du calcul (« rétinol, pour ta grossesse ») : dit dans le
+ * bloc « à surveiller », sans retirer de points. Ni hors de la zone, ni ce qui est déjà
+ * compté, ni le contraire d'un bon point écrit dans le détail.
+ */
+export function aussiASurveiller(against: readonly RawAgainst[], calcul: Score, zone: ZoneContextLike | null): RawAgainst[] {
+  const dits = [...calcul.contre.map((c) => c.name), ...calcul.restrictionLabels, ...calcul.inferredLabels];
+  const bons = calcul.breakdown.lines.filter((l) => l.points > 0).map((l) => l.label.toLowerCase());
+  return against
+    .filter((a) => !/restriction/i.test(a.need))
+    .filter((a) => !zone || (needFitsZone(a.need, zone) && againstFitsUsage(a.ingredient, zone)))
+    .filter((a) => !dits.some((d) => sameAgainst(d, a.ingredient)) && !bons.some((b) => b.includes(a.ingredient.toLowerCase())));
 }
 
 type Lecture = { blocks: PersonalBlocks; compat: RawCompat | null; liens: Lien[] };
@@ -445,7 +329,7 @@ export async function generatePersonalBlocks(input: PersonalInput): Promise<Pers
         if (!hasOpenAI()) throw new Error("openai disabled");
         // SELF-CONSISTENCY (assurance user) : 3 appels EN PARALLÈLE (seeds
         // distincts, température basse mais non nulle pour que le vote serve),
-        // puis consensus MAJORITAIRE 2/3 sur contributors / against. Les blocs
+        // puis consensus MAJORITAIRE 2/3 sur against. Les blocs
         // texte viennent du premier run valide. Coût ×3 à
         // la PREMIÈRE génération uniquement (le cache fige le consensus).
         const callOnce = (seed: number) =>
@@ -482,7 +366,6 @@ export async function generatePersonalBlocks(input: PersonalInput): Promise<Pers
         const compats = runs.map((r) => r.compat).filter((c): c is RawCompat => c !== null);
         const compat: RawCompat | null = compats.length
           ? {
-            contributors: majorityByIngredient(compats.map((c) => c.contributors)).slice(0, 10),
             against: majorityByIngredient(compats.map((c) => c.against)).slice(0, 15),
             subtitle: compats[0].subtitle,
             relevance: compats[0].relevance,
@@ -524,18 +407,19 @@ export async function generatePersonalBlocks(input: PersonalInput): Promise<Pers
         ),
       ],
     });
-    const compatibility = enforceCompatibility(parsed.compat, {
+    const { calcul } = input;
+    const compatibility = habiller(calcul, parsed.compat?.subtitle ?? "", {
+      productOnly: input.productOnly === true,
       orange,
       red,
-      restrictionMatches: input.restrictionMatches,
-      inferredMatches: input.inferredRestrictionMatches,
-      productOnly: input.productOnly,
-      scoreOver20: input.score,
       forcedAgainst: input.forcedAgainst,
-      productContext: input.productContext ?? null,
     });
-    // Des points retirés pour un ingrédient = jamais « Rien à surveiller ».
-    blocks.watch = alignWatchWithBreakdown(blocks.watch, compatibility?.breakdown);
+    // Des points retirés pour un ingrédient, ou une mise en garde = jamais « Rien à surveiller ».
+    const garde = input.productOnly ? [] : aussiASurveiller(parsed.compat?.against ?? [], calcul, input.productContext ?? null);
+    blocks.watch = alignWatchWithBreakdown(blocks.watch, {
+      base: 0,
+      lines: [...calcul.breakdown.lines, ...garde.map((g) => ({ label: `${g.ingredient} : à éviter pour ${g.need}`, points: -1 }))],
+    });
     // « peau mature » : reprise dans l'avis, avec son lien ou en disant qu'il n'y en a pas.
     blocks.goals.description = direPrecisions(
       blocks.goals.description,

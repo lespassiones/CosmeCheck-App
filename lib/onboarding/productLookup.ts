@@ -14,10 +14,15 @@
 
 import { db, supabase } from '@/lib/supabase/client'
 import { shownName } from '@/lib/inci/displayName'
+import { readEanAnalysis, type CachedAnalysisJson } from '@/lib/analysis/eanAnalysis'
+import type { AnalyseItem } from '@/lib/analysis/types'
 import { readInciList } from '@/lib/inci/list'
-import type { ScannedProduct } from '@/lib/onboarding/draft'
+import { parseInciList } from '@/lib/inci/parser'
+import type { ScannedProduct, Sheet } from '@/lib/onboarding/draft'
 import type { Ing } from '@/lib/onboarding/promise'
 import { namedOf, type MatchedIngredient } from '@/lib/onboarding/verdict'
+
+import type { ScoreItem } from '../../supabase/functions/personal-insights/score'
 
 interface CatalogRow {
   ean: string | null
@@ -179,7 +184,21 @@ export async function fetchPopularProducts(max = 6): Promise<ScannedProduct[]> {
  * `list` : TOUTE la liste, dans l'ordre de l'emballage, ingrédients non reconnus
  * compris. C'est elle qui donne les places (« 2e sur la liste »).
  */
-export type IngredientRead = { matches: MatchedIngredient[]; count: number; ok: boolean; list: ReadIngredient[] }
+export type IngredientRead = {
+  matches: MatchedIngredient[]
+  count: number
+  ok: boolean
+  list: ReadIngredient[]
+  /** La même liste, telle que sa fiche la gardera : c'est elle que le score lit. */
+  items: ScoreItem[]
+  /** Noms mal écrits, tels que l'analyse les corrigera peut-être (« 2-Hexanediol »). */
+  doubts: ScoreItem[]
+  /** Faux : on n'a pas pu savoir s'il est déjà analysé. */
+  firm: boolean
+  /** Déjà analysé : ce que sa fiche garde. */
+  sheet?: Sheet
+}
+const UNREAD: IngredientRead = { matches: [], count: 0, ok: false, list: [], items: [], doubts: [], firm: false }
 
 /** Un ingrédient à sa place, avec sa couleur dans notre base (`null` : pas reconnu). */
 export interface ReadIngredient extends Ing {
@@ -221,39 +240,129 @@ const isRecognized = (r: MatchedIngredient): boolean =>
 const reads = new Map<string, IngredientRead>()
 const READS_MAX = 24
 
+const readKey = (ean: string | null, text: string): string => `${ean ?? ''}|${text}`
+function keep(key: string, read: IngredientRead): IngredientRead {
+  if (!read.ok) return read
+  if (reads.size >= READS_MAX) reads.delete(reads.keys().next().value as string)
+  reads.set(key, read)
+  return read
+}
+
+type Readable = Pick<ScannedProduct, 'ean' | 'ingredientsText'>
+
 /** La lecture déjà faite, sans attendre : un écran préparé d'avance s'ouvre complet. */
-export const peekIngredients = (ingredientsText: string): IngredientRead | null => reads.get(ingredientsText) ?? null
+export const peekProduct = (p: Readable): IngredientRead | null => reads.get(readKey(p.ean, p.ingredientsText)) ?? null
+
+/**
+ * La composition d'un produit, celle que sa fiche montrera : son analyse si elle existe,
+ * sinon la liste de l'emballage. Le score annoncé se calcule sur elle.
+ */
+export async function readProduct(p: Readable): Promise<IngredientRead> {
+  const key = readKey(p.ean, p.ingredientsText)
+  const known = reads.get(key)
+  if (known) return known
+  let analysis: CachedAnalysisJson | null = null
+  let failed = false
+  try {
+    analysis = p.ean ? await readEanAnalysis(p.ean) : null
+  } catch {
+    failed = true
+  }
+  const items = (Array.isArray(analysis?.items) ? analysis.items : []) as AnalyseItem[]
+  if (analysis && items.length > 0) {
+    const { score, category, catalogCategory, productType } = analysis
+    const sheet: Sheet = { note: typeof score === 'number' ? score : null, categories: [category], catalogCategory, productType }
+    return keep(key, { ...readFromItems(items), sheet })
+  }
+  const read = await matchIngredients(p.ingredientsText)
+  // Son analyse existe peut-être : on lit, sans rien affirmer de ce qu'elle dira.
+  return failed ? { ...read, firm: false } : keep(key, read)
+}
 
 /** Découpe l'INCI puis récupère couleur et familles de chaque ingrédient. */
 export async function matchIngredients(ingredientsText: string): Promise<IngredientRead> {
-  const known = reads.get(ingredientsText)
-  if (known) return known
-  const result = await fetchMatches(ingredientsText)
-  if (result.ok) {
-    if (reads.size >= READS_MAX) reads.delete(reads.keys().next().value as string)
-    reads.set(ingredientsText, result)
-  }
-  return result
+  const key = readKey(null, ingredientsText)
+  return reads.get(key) ?? keep(key, await fetchMatches(ingredientsText))
 }
 
 async function fetchMatches(ingredientsText: string): Promise<IngredientRead> {
-  const tokens = readInciList(ingredientsText)
-  if (tokens.length === 0) return { matches: [], count: 0, ok: false, list: [] }
+  // Le score compte chaque ligne, comme le serveur ; l'écran, l'eau une seule fois.
+  const all = parseInciList(ingredientsText)
+  const shown = readInciList(ingredientsText)
+  if (all.length === 0) return UNREAD
   try {
     const { data, error } = await supabase.rpc(
       'cosme_check_match_inci_batch' as never,
-      { p_tokens: tokens.map((t) => t.normalized) } as never,
+      { p_tokens: all.map((t) => t.normalized) } as never,
     )
-    if (error || !Array.isArray(data)) return { matches: [], count: tokens.length, ok: false, list: [] }
-    const rows = data as MatchedIngredient[]
-    return {
-      matches: rows.filter((r) => r && r.match_kind !== 'none' && r.match_kind !== 'suggestion'),
-      count: tokens.length,
-      ok: true,
-      list: toIngredientList(tokens, rows),
-    }
+    if (error || !Array.isArray(data)) return { ...UNREAD, count: shown.length }
+    return readFromMatches(all, shown, data as MatchedIngredient[])
   } catch {
-    return { matches: [], count: tokens.length, ok: false, list: [] }
+    return { ...UNREAD, count: shown.length }
+  }
+}
+
+type Token = { raw: string; normalized: string }
+
+const toItem = (t: Token, i: number, row: MatchedIngredient | null): ScoreItem => ({
+  position: i + 1,
+  input: t.raw,
+  slug: row?.slug ?? null,
+  name: row?.name ?? null,
+  colorRating: (row?.color_rating ?? null) as ScoreItem['colorRating'],
+  tags: row?.tags ?? null,
+})
+
+/** Pur. `all` : chaque ligne de l'emballage ; `shown` : les mêmes, l'eau comptée une fois. */
+export function readFromMatches(all: readonly Token[], shown: readonly Token[], data: readonly MatchedIngredient[]): IngredientRead {
+  const found = data.filter(Boolean)
+  const byIndex = new Map(found.map((r) => [r.position_idx, r]))
+  // À quelle ligne de l'emballage correspond chaque ligne montrée.
+  let at = -1
+  const rows = shown.flatMap((t, i) => {
+    at = all.findIndex((a, j) => j > at && a.normalized === t.normalized)
+    const row = byIndex.get(at)
+    return row ? [{ ...row, position_idx: i }] : []
+  })
+  return {
+    matches: rows.filter((r) => r.match_kind !== 'none' && r.match_kind !== 'suggestion'),
+    count: shown.length,
+    ok: true,
+    list: toIngredientList(shown, rows),
+    items: all.map((t, i) => {
+      const row = byIndex.get(i)
+      return toItem(t, i, row && isRecognized(row) ? row : null)
+    }),
+    doubts: found.flatMap((r) => (r.match_kind === 'suggestion' && all[r.position_idx] ? [toItem(all[r.position_idx], r.position_idx, r)] : [])),
+    firm: true,
+  }
+}
+
+const toMatch = (item: AnalyseItem, index: number): MatchedIngredient => ({
+  input_token: item.input,
+  position_idx: index,
+  slug: item.slug,
+  name: item.slug ? item.name : null,
+  translation_fr: item.translationFr,
+  color_rating: item.colorRating,
+  tags: item.tags ?? [],
+  all_functions: item.allFunctions ?? (item.primaryFunction ? [item.primaryFunction] : []),
+  match_kind: item.matchKind ?? (item.slug ? 'exact' : 'none'),
+})
+
+/** La composition d'une analyse, comme si on venait de la lire dans le catalogue. */
+export function readFromItems(items: readonly AnalyseItem[]): IngredientRead {
+  const ordered = [...items].sort((a, b) => a.position - b.position)
+  const rows = ordered.map(toMatch)
+  return {
+    matches: rows.filter((r) => r.name !== null && r.match_kind !== 'none' && r.match_kind !== 'suggestion'),
+    count: ordered.length,
+    ok: ordered.length > 0,
+    list: toIngredientList(ordered.map((i) => ({ raw: i.input })), rows),
+    // Tels que gardés : c'est ce que le serveur relit.
+    items: items.map((i) => ({ position: i.position, input: i.input, slug: i.slug, name: i.name, colorRating: i.colorRating, tags: i.tags ?? null })),
+    doubts: [],
+    firm: true,
   }
 }
 

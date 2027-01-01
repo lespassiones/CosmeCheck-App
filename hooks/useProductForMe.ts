@@ -4,14 +4,15 @@
  */
 import { useMemo } from 'react'
 
-import { useProfile } from '@/hooks/useProfile'
+import { useAnswers } from '@/hooks/useAnswers'
 import type { AnalyseItem } from '@/lib/analysis/types'
 import { knowsHer } from '@/lib/offer/person'
-import { avoidedNames, draftFromProfile, pointsToWatch, readFromItems, skinRead } from '@/lib/offer/profileDraft'
+import { avoidedNames, draftFromProfile, pointsToWatch, skinRead } from '@/lib/offer/profileDraft'
 import { compatFor } from '@/lib/onboarding/alternative'
 import { SKIN_TYPE_SHORT } from '@/lib/onboarding/content'
 import type { OnboardingDraft, ScannedProduct } from '@/lib/onboarding/draft'
 import { isOtherSkin, productPart, skinNamed } from '@/lib/onboarding/product'
+import { readFromItems } from '@/lib/onboarding/productLookup'
 import { concernsBeside } from '@/lib/onboarding/promiseVerdict'
 
 export interface ProductForMe {
@@ -44,17 +45,17 @@ function mySkin(draft: OnboardingDraft, part: 'visage' | 'corps' | 'cheveux'): s
 }
 
 export function useProductForMe(product: ScannedProduct, items: readonly AnalyseItem[]): ProductForMe {
-  const { profile } = useProfile()
+  const { answers } = useAnswers()
   const read = useMemo(() => readFromItems(items), [items])
   return useMemo(() => {
-    const draft = draftFromProfile(profile?.preferences, product)
+    const draft = draftFromProfile(answers, product)
     const compat = compatFor(draft, product, read)
     const part = productPart(product)
     const mine = mySkin(draft, part)
     const avoided = avoidedNames(draft)
     return {
       draft,
-      personal: knowsHer(profile?.preferences),
+      personal: knowsHer(answers),
       hair: part === 'cheveux',
       otherSkin: isOtherSkin(draft, part),
       mine,
@@ -66,5 +67,5 @@ export function useProductForMe(product: ScannedProduct, items: readonly Analyse
       score: compat?.score ?? null,
       points: pointsToWatch(compat),
     }
-  }, [profile?.preferences, product, read])
+  }, [answers, product, read])
 }

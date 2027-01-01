@@ -17,6 +17,7 @@
  */
 import type { ColorRating } from "../synthesis/prompt.ts";
 import type { RestrictionMatch } from "../synthesis/lib.ts";
+import type { Score } from "./score.ts";
 import { consignePrecisions, precisionsDuProfil } from "./precisions.ts";
 import {
   BODY_GROUP,
@@ -111,16 +112,16 @@ export type PersonalInput = {
   restrictionsBlock?: string | null;
   restrictionMatches: RestrictionMatch[];
   /** Familles DÉDUITES du profil (worker d'inférence) détectées dans le produit.
-   *  N'entrent PAS dans le prompt : servent au SCORING (-8, comme une restriction
-   *  cochée, dédoublonnées par slug). Cf. enforceCompatibility. */
+   *  Comptées dans le score (-8, comme une restriction cochée, dédoublonnées par slug). */
   inferredRestrictionMatches?: RestrictionMatch[];
   /** Produit HORS PROFIL (axe "none" : dentifrice, déo…) OU profil vide :
-   *  déterminé serveur. Score = qualité de la formule ; les contributors/
-   *  against restent listés par l'IA mais valent 0 point (informatif, v29). */
+   *  déterminé serveur. Score = qualité de la formule. */
   productOnly?: boolean;
   /** Contre-indications GARANTIES par le code (alcool asséchant, allergie
-   *  texte libre…) : fusionnées avec celles de l'IA, mêmes -5. */
+   *  texte libre…), avant le tri avec ce qu'elle évite. */
   forcedAgainst?: { name: string; need: string }[];
+  /** Le score et son détail, calculés sans l'IA (`score.ts`) : ses phrases s'y accordent. */
+  calcul: Score;
 };
 
 /** Libellé de la note globale d'après le ton STOCKÉ (green/amber/orange/rose). */
@@ -368,6 +369,7 @@ export function buildPrompt(input: PersonalInput): { system: string; user: strin
   const restrictionHints = [...new Set(matched.map((m) => m.label).filter(Boolean))];
   const toSignal = [...restrictionHints, ...watchHints];
   const toneLabel = scoreToneLabel(input.scoreTone);
+  const compte = input.calcul.breakdown.lines.map((l) => l.label).join(" ; ");
 
   const user = [
     `Produit : ${input.productLabel ?? "(liste collée, sans nom)"}`,
@@ -393,6 +395,7 @@ export function buildPrompt(input: PersonalInput): { system: string; user: strin
     "ROUGES :",
     reds.length ? reds.slice(0, 8).map(fmt).join("\n") : "(aucun)",
     "",
+    compte ? `DÉJÀ COMPTÉ PAR LE SYSTÈME (tes phrases ne doivent jamais dire le contraire, et n'écris aucun chiffre de score) : ${compte}.` : "",
     "Génère maintenant le tout en JSON strict (compatibility, goals, skin, watch).",
   ].join("\n");
 

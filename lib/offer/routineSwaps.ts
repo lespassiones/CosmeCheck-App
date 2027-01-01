@@ -11,10 +11,13 @@ import { catalogTitle } from '@/lib/analysis/displayTitle'
 import { applyColorCap } from '@/lib/analysis/scoreCap'
 import { parseAnalyseResponse } from '@/lib/analysis/types'
 import { decodeHtml } from '@/lib/decodeHtml'
+import { withChecked } from '@/lib/offer/checkedScores'
 import { GOOD_FOR_YOU } from '@/lib/offer/goodForYou'
-import { draftFromProfile, readFromItems } from '@/lib/offer/profileDraft'
-import { compatFor, findBetter, type BetterProduct } from '@/lib/onboarding/alternative'
+import { draftFromProfile } from '@/lib/offer/profileDraft'
+import { compatFor, findBetter, searchFloor, wantedScore, type BetterProduct } from '@/lib/onboarding/alternative'
 import type { ScannedProduct } from '@/lib/onboarding/draft'
+import { readFromItems } from '@/lib/onboarding/productLookup'
+import { sheetOf } from '@/lib/onboarding/sheet'
 
 export interface RoutineAnalysis {
   id: string
@@ -59,13 +62,19 @@ export function routineProduct(preferences: unknown, a: RoutineAnalysis) {
     score: applyColorCap(a.score ?? parsed.score, parsed.counts.orange, parsed.counts.rouge),
     scoreLabel: null,
     category: a.category_precise,
+    sheet: sheetOf(a.result_json, a.score ?? parsed.score, a.category_precise),
   }
   const draft = draftFromProfile(preferences, product)
   const score = readSavedCheck(a.result_json)?.compatibility?.score ?? compatFor(draft, product, read)?.score
   return score === undefined ? null : { product, draft, score }
 }
 
-export async function findRoutineSwaps(preferences: unknown, analyses: readonly RoutineAnalysis[]): Promise<RoutineSwaps> {
+export async function findRoutineSwaps(
+  preferences: unknown,
+  analyses: readonly RoutineAnalysis[],
+  /** Ses scores déjà vérifiés, par code-barres. */
+  checked: ReadonlyMap<string, number> = new Map(),
+): Promise<RoutineSwaps> {
   const out: RoutineSwaps = { swaps: [], low: 0, unread: 0 }
   // L'un après l'autre : une dizaine de lectures du catalogue par produit.
   for (const analysis of analyses) {
@@ -74,8 +83,9 @@ export async function findRoutineSwaps(preferences: unknown, analyses: readonly 
     out.low++
     const found = await findBetter(mine.draft, mine.score)
     if (found.looked === 0) out.unread++
-    if (found.list.length > 0) {
-      out.swaps.push({ analysis, title: mine.product.name || 'Produit', score: mine.score, best: found.list[0] })
+    const list = withChecked(found.list, checked, wantedScore('better', searchFloor(mine.score)))
+    if (list.length > 0) {
+      out.swaps.push({ analysis, title: mine.product.name || 'Produit', score: mine.score, best: list[0] })
     }
   }
   return out

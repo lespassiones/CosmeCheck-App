@@ -14,8 +14,10 @@ import { useCallback, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 
 import { useAlternativeTitle } from '@/hooks/useAlternativeTitle'
+import { useAnswers } from '@/hooks/useAnswers'
 import { useAuth } from '@/hooks/useAuth'
 import { useIsPremium } from '@/hooks/useIsPremium'
+import { useMyScores } from '@/hooks/useMyScores'
 import { useOfferRules } from '@/hooks/useOfferRules'
 import type { CheckState } from '@/hooks/usePersonalCheck'
 import type { ProductForMe } from '@/hooks/useProductForMe'
@@ -31,9 +33,10 @@ import {
   openedReplacements,
   type ReplacementAccess,
 } from '@/lib/offer/replacementAccess'
+import { withChecked } from '@/lib/offer/checkedScores'
 import { alternativesPlan, type AlternativesPlan } from '@/lib/offer/sheetAlternatives'
 import type { TitleNo } from '@/lib/offer/titleTurn'
-import { findBetter, searchFloor, sortedForHer, type BetterProduct } from '@/lib/onboarding/alternative'
+import { findBetter, searchFloor, sortedForHer, wantedScore, type BetterProduct } from '@/lib/onboarding/alternative'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const NONE: BetterProduct[] = []
@@ -73,6 +76,8 @@ export function useReplacements(p: {
   const { me, check, createdAt } = p
   const { user } = useAuth()
   const { profile } = useProfile()
+  const { ready } = useAnswers()
+  const checked = useMyScores()
   const rules = useOfferRules()
   const premium = useIsPremium()
   const take = useTakeReplacement()
@@ -97,9 +102,9 @@ export function useReplacements(p: {
   const code = accessCode(me.draft.scanned?.ean, p.analysisId ?? '')
   // Ses réponses seulement : la photo et le rayon arrivent après, ils ne relancent rien.
   const answers = { ...me.draft, scanned: null }
-  const { data, fetchStatus, refetch } = useQuery({
+  const { data: read, fetchStatus, refetch } = useQuery({
     queryKey: ['better', code, aim, floor, answers],
-    enabled: Boolean(profile) && sought !== null,
+    enabled: ready && sought !== null,
     staleTime: DAY_MS,
     queryFn: async () => {
       const found = await findBetter(me.draft, floor, aim)
@@ -108,6 +113,11 @@ export function useReplacements(p: {
       return found
     },
   })
+  // Rien n'est vérifié pour elle (`rated`) : les notes des produits, pas ses scores.
+  const data = useMemo(
+    () => (read && aim !== 'rated' ? { ...read, list: withChecked(read.list, checked, wantedScore(aim, floor)) } : read),
+    [read, checked, aim, floor],
+  )
   const some = plan !== null && (data?.list.length ?? 0) > 0
 
   const local = localAccess({
@@ -149,7 +159,7 @@ export function useReplacements(p: {
           ? 'found'
           : 'loading'
       : // Ni réponse, ni recherche en cours : elle a échoué, ou attend le réseau.
-        profile && fetchStatus !== 'fetching'
+        ready && fetchStatus !== 'fetching'
         ? 'unread'
         : 'loading'
 

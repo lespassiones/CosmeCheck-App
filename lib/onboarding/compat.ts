@@ -1,15 +1,9 @@
 /**
  * Score de compatibilité de l'onboarding, calculé SANS compte et sans IA.
  *
- * Dans l'app, le score vient de l'Edge Function `personal-insights` (session et
- * crédit exigés). Avant l'inscription, on applique le MÊME moteur additif
- * (`composeCompatScore`, partagé avec l'edge) à des lignes déterministes :
- *   - base : la note du catalogue (/20 → 0-100) ;
- *   - +2 par actif apprécié réellement présent (liste du verdict) ;
- *   - -5 par ingrédient à surveiller pour son type de peau, présent ;
- *   - plafond couleurs (oranges / rouges) ;
- *   - -8 par ingrédient qu'elle a dit vouloir éviter, présent.
- * Sans consentement, le score est celui de la formule seule (`productOnly`).
+ * Le score arrive tout fait (`lib/onboarding/exactScore.ts`) : c'est celui du serveur,
+ * calculé par la même fonction. Ici, on ne fait que le raconter.
+ * Sans consentement, c'est celui de la formule seule.
  *
  * Ce que l'écran raconte (décision du 12/12/2026, qui remplace « bons points
  * seulement » du 24/10/2026) : avec le paywall ferme qui suit, la personne doit
@@ -24,16 +18,13 @@
  * en français d'abord, le nom de l'emballage entre parenthèses (01/01/2027).
  *
  * Ce que le verdict vient de dire ne s'oublie pas (01/01/2027) : « Il lave avec un
- * sulfate » revient en tête pour une peau sèche ou sensible, sans toucher au score.
+ * sulfate » revient en tête pour une peau sèche ou sensible.
  *
  * Fonction PURE, testée (`lib/__tests__/onboardingCompat.test.ts`).
  */
 
-import {
-  buildCompatLines,
-  composeCompatScore,
-  type CompatTone,
-} from '../../supabase/functions/personal-insights/compat'
+import type { CompatTone } from '../../supabase/functions/personal-insights/compat'
+import type { Score } from '../../supabase/functions/personal-insights/score'
 import { chosenName, inciLabel, nameLine, shownName } from '@/lib/inci/displayName'
 import { capital } from '@/lib/utils/capital'
 import {
@@ -70,7 +61,9 @@ export interface OnboardingCompat {
   goodPoints: string[]
 }
 
-export interface CompatInput extends VerdictInput {
+export interface CompatInput extends Omit<VerdictInput, 'score' | 'scoreLabel'> {
+  /** Le score, et ce qui lui a retiré des points. */
+  calcul: Score
   goals?: readonly ProfileGoal[]
   /** Ce qui lave fort, quand le verdict vient de le dire. */
   wash?: HarshWash | null
@@ -197,6 +190,8 @@ function buildBadPoints(ctx: {
   avoidWords: readonly MotEvite[]
   watch: readonly WatchItem[]
   skinWord: string | null
+  /** Ce qui a retiré des points pour sa peau ou ses cheveux. */
+  contre: Score['contre']
   /** Ligne déjà écrite sur ce qui lave fort, et l'ingrédient dont elle parle. */
   wash: { line: string; slug: string } | null
 }): string[] {
@@ -261,9 +256,17 @@ function buildBadPoints(ctx: {
       lines.push(watchLine(first, w, ctx.skinWord))
       cite(hits)
     }
+
+    // 4. Ce qui a retiré des points et n'est pas encore dit.
+    for (const c of ctx.contre) {
+      const hit = ordered.find((m) => fold(m.name ?? '') === fold(c.inci))
+      if (!hit || !fresh(hit)) continue
+      lines.push(`${capital(nameLine(shownName(namedOf(hit))))} : à éviter pour ${c.need}`)
+      cite([hit])
+    }
   }
 
-  // 4. Ce que la base note rouge, puis orange : des faits sur le produit, avec
+  // 5. Ce que la base note rouge, puis orange : des faits sur le produit, avec
   // ou sans profil. Le compte est complet ; les noms pas encore cités d'abord.
   for (const tone of ['rouge', 'orange'] as const) {
     const hits = ordered.filter((m) => colorKey(m.color_rating) === tone)
@@ -296,10 +299,8 @@ function washLine(input: CompatInput): { line: string; slug: string } | null {
 
 // ── Score ────────────────────────────────────────────────────────────────
 
-export function buildOnboardingCompat(input: CompatInput): OnboardingCompat | null {
-  const raw = typeof input.score === 'number' && Number.isFinite(input.score) ? input.score : null
-  if (raw === null) return null
-
+export function buildOnboardingCompat(input: CompatInput): OnboardingCompat {
+  const { calcul } = input
   let orange = 0
   let red = 0
   let green = 0
@@ -313,16 +314,11 @@ export function buildOnboardingCompat(input: CompatInput): OnboardingCompat | nu
   const personal = input.personalized
   const skinWord = input.skin && input.skin !== 'inconnu' ? SKIN_TYPE_SHORT[input.skin] : null
 
-  // Ingrédients à surveiller pour sa peau (malus).
+  // Ingrédients à surveiller pour sa peau.
   const watch = personal && input.skin ? skinRevealFor(input.skin, input.sensitive).watch : []
   const watchHits = watch.filter((w) => input.matches.some((m) => w.match.test(matchedName(m))))
-  const against = watchHits.map((w) => ({
-    name: w.inci,
-    need: skinWord ? `ta peau ${skinWord}` : 'ta peau',
-  }))
 
   // Ce qu'elle a dit vouloir éviter : familles cochées et ingrédients précis.
-  const restrictionLabels: string[] = []
   const respected: string[] = []
   const avoided = new Set<MatchedIngredient>()
   const foundWords: MotEvite[] = []
@@ -332,15 +328,13 @@ export function buildOnboardingCompat(input: CompatInput): OnboardingCompat | nu
       if (!opt) continue
       const hits = input.matches.filter((m) => (m.tags ?? []).some((t) => opt.families.includes(t)))
       hits.forEach((m) => avoided.add(m))
-      if (hits.length > 0) restrictionLabels.push(opt.label)
-      else respected.push(opt.short)
+      if (hits.length === 0) respected.push(opt.short)
     }
     for (const avoid of input.avoidIngredients ?? []) {
       const { main } = chosenName(avoid)
       const hits = input.matches.filter((m) => m.slug === avoid.slug)
       hits.forEach((m) => avoided.add(m))
-      if (hits.length > 0) restrictionLabels.push(main)
-      else respected.push(main)
+      if (hits.length === 0) respected.push(main)
     }
     // Ses mots, sans compter deux fois ce qu'une case a déjà trouvé.
     for (const word of input.avoidWords ?? []) {
@@ -348,24 +342,13 @@ export function buildOnboardingCompat(input: CompatInput): OnboardingCompat | nu
       if (hits.some((m) => avoided.has(m))) continue
       hits.forEach((m) => avoided.add(m))
       const said = word.nom.charAt(0).toLowerCase() + word.nom.slice(1)
-      if (hits.length > 0) {
-        restrictionLabels.push(word.nom)
-        foundWords.push(word)
-      } else if (!respected.includes(said)) respected.push(said)
+      if (hits.length > 0) foundWords.push(word)
+      else if (!respected.includes(said)) respected.push(said)
     }
   }
 
   // Actifs appréciés (bonus). Ce qu'elle évite n'est jamais un bon point pour elle.
   const positives = findPositives(input.matches.filter((m) => !avoided.has(m)), 10)
-
-  const result = composeCompatScore({
-    scoreOver20: raw,
-    orange,
-    red,
-    iaLines: buildCompatLines({ contributors: positives.map((p) => ({ name: p.fr })), against }),
-    restrictionLabels,
-    productOnly: !personal,
-  })
 
   const badPoints = buildBadPoints({
     matches: input.matches,
@@ -375,6 +358,7 @@ export function buildOnboardingCompat(input: CompatInput): OnboardingCompat | nu
     avoidWords: foundWords,
     watch,
     skinWord,
+    contre: calcul.contre,
     wash: washLine(input),
   })
 
@@ -393,7 +377,7 @@ export function buildOnboardingCompat(input: CompatInput): OnboardingCompat | nu
   const without = withoutLabel(respected)
   if (without) points.push(`${without}, comme tu l'as demandé`)
   // « Rien à surveiller » ne se dit pas d'un produit dont on vient de dire qu'il lave fort.
-  if (watch.length > 0 && watchHits.length === 0 && skinWord && !input.wash) {
+  if (watch.length > 0 && watchHits.length === 0 && calcul.contre.length === 0 && calcul.inferredLabels.length === 0 && skinWord && !input.wash) {
     points.push(`Rien de ce que je surveille pour ta peau ${skinWord}`)
   }
   if (red === 0 && orange === 0 && input.matches.length > 0) points.push('Aucun ingrédient noté orange ou rouge')
@@ -401,9 +385,9 @@ export function buildOnboardingCompat(input: CompatInput): OnboardingCompat | nu
   if (total > 0 && green / total >= 0.5) points.push(`${green} ingrédients sur ${total} notés vert`)
 
   return {
-    score: result.score,
-    label: result.label,
-    tone: result.tone,
+    score: calcul.score,
+    label: calcul.label,
+    tone: calcul.tone,
     personal,
     badPoints,
     goodPoints: points.slice(0, Math.min(MAX_GOOD, MAX_LINES - badPoints.length)),

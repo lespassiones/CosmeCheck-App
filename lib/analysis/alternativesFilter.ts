@@ -34,6 +34,8 @@ export interface AlternativeProduct {
   /** Nb d'ingrédients orange/rouge (pour le plancher de sécurité couleur). */
   countOrange: number
   countRouge: number
+  /** Son rayon au catalogue, quand on le connaît. */
+  category?: string | null
 }
 
 /** Ensemble normalisé des éléments à exclure. */

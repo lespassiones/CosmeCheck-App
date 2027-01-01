@@ -1,6 +1,7 @@
 /** Le calcul du parcours, refait pour un compte : mêmes réponses, même produit, même score. */
 import type { AnalyseItem } from '@/lib/analysis/types'
-import { avoidedNames, draftFromProfile, pointsToWatch, readFromItems, skinRead } from '@/lib/offer/profileDraft'
+import { avoidedNames, draftFromProfile, pointsToWatch, skinRead } from '@/lib/offer/profileDraft'
+import { readFromItems } from '@/lib/onboarding/productLookup'
 import { buildOnboardingPreferences } from '@/lib/onboarding/buildPreferences'
 import { compatFor, searchFloor } from '@/lib/onboarding/alternative'
 import { emptyDraft, type OnboardingDraft, type ScannedProduct } from '@/lib/onboarding/draft'

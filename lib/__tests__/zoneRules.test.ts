@@ -330,7 +330,7 @@ describe('SIMULATION : crème capillaire karité + coco, profil peau grasse sens
     expect(s.score).toBe(75)
     expect(s.label).toBe('Compatible')
     // Et si le LLM répond malgré tout « huile de coco : ta peau grasse », le
-    // garde-fou de zone retire la ligne (enforceCompatibility).
+    // garde-fou de zone retire la ligne (`aussiASurveiller`).
     expect(needFitsZone('ta peau grasse et tes imperfections', ctx)).toBe(false)
   })
 })
