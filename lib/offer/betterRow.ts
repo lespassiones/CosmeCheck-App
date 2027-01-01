@@ -1,0 +1,30 @@
+/**
+ * Les vignettes des remplaçants encore fermés (01/01/2027). Pur, testé dans
+ * `lib/__tests__/betterRow.test.ts`.
+ *
+ * Quatre vrais produits et « +6 », ou les cinq : le nombre est toujours le vrai. Une
+ * photo nette passe avant une photo prise à la main, puis les scores se lisent du
+ * plus haut au plus bas.
+ */
+import { hasCleanPhoto } from '@/lib/catalog/photo'
+
+export interface RowProduct {
+  ean: string
+  imageUrl: string | null
+  score: number
+}
+
+/** Ce qui tient sur la ligne d'un petit écran sans se lire à la loupe. */
+export const ROW_MAX = 5
+
+export function rowTiles(products: readonly RowProduct[], max = ROW_MAX): { shown: RowProduct[]; more: number } {
+  const room = products.length <= max ? max : max - 1
+  const quality = (p: RowProduct) => (hasCleanPhoto(p.imageUrl) ? 2 : p.imageUrl ? 1 : 0)
+  const shown = products
+    .map((p, i) => ({ p, i }))
+    .sort((a, b) => quality(b.p) - quality(a.p) || a.i - b.i)
+    .slice(0, room)
+    .sort((a, b) => b.p.score - a.p.score || a.i - b.i)
+    .map(({ p }) => p)
+  return { shown, more: products.length - shown.length }
+}

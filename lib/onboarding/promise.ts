@@ -280,15 +280,30 @@ const MILD = /glucoside$|^cocamidopropyl-betaine$|^coco-betaine$|isethionate$|gl
 /** Un vrai savon : corps gras transformés par la soude. */
 const SOAP = /^(sodium|potassium)-(palmate|palm-kernelate|cocoate|tallowate|olivate|stearate|oleate|laurate)$/
 
+export interface HarshWash {
+  kind: 'sulfate' | 'savon'
+  slug: string
+  position: number
+}
+
+/** Ce qui lave fort dans cette liste : un sulfate en tête, ou un vrai savon. */
+export function harshWash(list: readonly Ing[]): HarshWash | null {
+  const found = (kind: HarshWash['kind'], before: number, re: RegExp): HarshWash | null => {
+    const hit = list.find((i) => i.position <= before && re.test(i.slug ?? ''))
+    return hit?.slug ? { kind, slug: hit.slug, position: hit.position } : null
+  }
+  return found('sulfate', 6, HARSH) ?? found('savon', 4, SOAP)
+}
+
 export function answerPromise(key: PromiseKey, family: Exclude<Family, 'autre'>, list: readonly Ing[]): PromiseAnswer | null {
   const total = list.length
   if (key === 'autre' || total < 3 || bannedIn(list)) return null
   if (key === 'doux') {
-    const harsh = list.find((i) => i.position <= 6 && HARSH.test(i.slug ?? ''))
-    if (harsh) {
+    const harsh = harshWash(list)
+    if (harsh?.kind === 'sulfate') {
       return { key, level: 'moyen', title: 'Il lave avec un sulfate.', detail: `${rank(harsh.position)} sur ${total}. Il mousse et il nettoie beaucoup. Des lavants plus doux existent.` }
     }
-    if (list.some((i) => i.position <= 4 && SOAP.test(i.slug ?? ''))) {
+    if (harsh) {
       return { key, level: 'moyen', title: "C'est un vrai savon.", detail: 'Il lave bien. Un pain ou un gel sans savon respecte mieux la peau.' }
     }
     const mild = list.find((i) => MILD.test(i.slug ?? ''))

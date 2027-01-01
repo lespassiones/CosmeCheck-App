@@ -4,8 +4,8 @@
  *
  * Deux cas :
  *   - son produit est sous 70 : un vrai produit du catalogue, mieux noté pour elle
- *     par le même calcul, montré en entier (c'est le remplaçant offert), et le
- *     vrai nombre des autres ;
+ *     par le même calcul, montré en entier (c'est le remplaçant offert), puis les
+ *     autres, leur vraie photo et leur vrai score, sans leur nom (`BetterRow`) ;
  *   - il est à 70 ou plus : « Celui-là te va. Garde-le. » On ne lui vend pas mieux
  *     que ce qui lui va déjà.
  *
@@ -22,6 +22,8 @@ import { toneForScore } from '../../../../supabase/functions/personal-insights/c
 import { colors } from '@/constants/colors'
 import { fontFamilies } from '@/constants/typography'
 import { AnimatedGaugeFill, useCountUp } from '@/components/design/motion'
+import { BetterRow } from '@/components/offer/BetterRow'
+import { InciLine } from '@/components/shared/InciLine'
 import { phCapture } from '@/lib/analytics/posthog'
 import { haptic } from '@/lib/haptics'
 import { GOOD_FOR_YOU, type BetterProduct } from '@/lib/onboarding/alternative'
@@ -100,7 +102,7 @@ const Why: FC<{ text: string; at: number }> = ({ text, at }) => {
   return (
     <Animated.View entering={fadeUp(at, 10, 380)} style={[styles.why, { paddingVertical: fitSize(4, fit) }]}>
       <Ionicons name="checkmark" size={Math.round(size * 1.3)} color={colors.rating.vert.DEFAULT} />
-      <Text style={[styles.whyText, { fontSize: size, lineHeight: Math.round(size * 1.36) }]}>{text}</Text>
+      <InciLine text={text} size={size} style={styles.whyText} />
     </Animated.View>
   )
 }
@@ -123,12 +125,13 @@ const Found: FC<{
 }> = ({ mine, mineScore, better, personal, who, next }) => {
   const fit = useFit()
   const best = better[0]
-  const others = better.length - 1
+  const closed = better.slice(1)
   const why = reasons(best)
   const moreAt = WHY_AT + why.length * WHY_STEP + 200
 
   useEffect(() => {
     phCapture('alternative_shown', { count: better.length, free: true, where: 'onboarding' })
+    if (closed.length > 0) phCapture('lock_viewed', { source: 'replacement' })
     const t = setTimeout(haptic.success, BEST_AT + COUNT_MS)
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -160,11 +163,22 @@ const Found: FC<{
       {why.map((t, i) => (
         <Why key={t} text={t} at={WHY_AT + i * WHY_STEP} />
       ))}
-      {others > 0 ? (
+      {closed.length > 0 ? (
         <>
-          <Gap h={12} />
+          <Gap h={14} />
           <Animated.View entering={fade(moreAt, 420)}>
-            <More others={others} personal={personal} />
+            <More others={closed.length} personal={personal} />
+          </Animated.View>
+          <Gap h={10} />
+          <Animated.View entering={fadeUp(moreAt + 120, 10, 420)}>
+            <BetterRow
+              products={closed}
+              label={`${closed.length} de plus`}
+              onPress={() => {
+                phCapture('lock_tapped', { source: 'replacement' })
+                next()
+              }}
+            />
           </Animated.View>
         </>
       ) : null}
@@ -257,10 +271,10 @@ export const AlternativeStep: FC<StepProps> = ({ draft, next, firstName }) => {
   const personal = draft.consent?.granted === true
   const who = firstName ? `, ${firstName}` : ''
   const better = draft.better ?? []
-  if (mine.score < GOOD_FOR_YOU && better.length > 0) {
-    return <Found mine={p} mineScore={mine.score} better={better} personal={personal} who={who} next={next} />
-  }
-  return <Keep product={p} score={mine.score} personal={personal} who={who} next={next} />
+  if (mine.score >= GOOD_FOR_YOU) return <Keep product={p} score={mine.score} personal={personal} who={who} next={next} />
+  // Rien de mieux trouvé : on ne dit pas « garde-le » d'un produit qui ne lui va pas.
+  if (better.length === 0) return null
+  return <Found mine={p} mineScore={mine.score} better={better} personal={personal} who={who} next={next} />
 }
 
 const styles = StyleSheet.create({

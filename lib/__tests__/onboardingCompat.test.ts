@@ -3,7 +3,7 @@
  * même moteur additif que l'app, ce qui ne va pas POUR la personne
  * (12/12/2026) et les bons points, tous vérifiés dans la liste du produit.
  */
-import { buildOnboardingCompat } from '@/lib/onboarding/compat'
+import { buildOnboardingCompat, type CompatInput } from '@/lib/onboarding/compat'
 import type { MatchedIngredient } from '@/lib/onboarding/verdict'
 
 const m = (name: string, color: string, tags: string[] = [], slug?: string): MatchedIngredient => ({
@@ -53,7 +53,7 @@ describe('buildOnboardingCompat', () => {
     expect(c.score).toBe(71)
     expect(c.badPoints).toEqual([
       'Contient du parfum, que tu veux éviter',
-      'Alcohol denat. : peut relancer la brillance de ta peau grasse',
+      'Alcool dénaturé (Alcohol denat.) : peut relancer la brillance de ta peau grasse',
     ])
     expect(c.goodPoints.join(' ')).not.toMatch(/parfum|surveille/i)
     expect(c.goodPoints[0]).toBe('Glycérine, pour hydrater ta peau grasse')
@@ -62,7 +62,7 @@ describe('buildOnboardingCompat', () => {
   it('plafond couleurs : un ingrédient rouge limite le score à 59, et il est nommé', () => {
     const c = buildOnboardingCompat({ ...base, score: 19, matches: [...clean, m('METHYLPARABEN', 'Rouge', ['paraben'])] })!
     expect(c.score).toBe(59)
-    expect(c.badPoints).toEqual(['1 ingrédient noté rouge : Methylparaben'])
+    expect(c.badPoints).toEqual(['1 ingrédient noté rouge : parabène (Methylparaben)'])
     expect(c.goodPoints).not.toContain('Aucun ingrédient noté rouge')
     expect(c.goodPoints.join(' ')).not.toMatch(/orange ou rouge/)
   })
@@ -118,8 +118,8 @@ describe('buildOnboardingCompat : ce qui ne va pas pour elle (12/12/2026)', () =
     })!
     expect(c.badPoints).toEqual([
       'Contient du parfum, que tu veux éviter',
-      'Alcohol denat. : peut assécher encore plus ta peau sèche',
-      '2 ingrédients notés rouge : Methylisothiazolinone, BHT',
+      'Alcool dénaturé (Alcohol denat.) : peut assécher encore plus ta peau sèche',
+      '2 ingrédients notés rouge : Methylisothiazolinone, antioxydant de synthèse (BHT)',
     ])
     // 60 + 2 (glycérine) - 5 (alcool, peau sèche) - 8 (parfum évité) ; plafond rouge 59 sans effet.
     expect(c.score).toBe(49)
@@ -148,7 +148,7 @@ describe('buildOnboardingCompat : ce qui ne va pas pour elle (12/12/2026)', () =
     // Parfum et Methylisothiazolinone sont aussi surveillés pour une peau
     // sensible, et notés rouge / orange : déjà cités, ils ne reviennent pas.
     expect(c.badPoints).toEqual([
-      'Contient Methylisothiazolinone, que tu veux éviter',
+      'Contient ce que tu veux éviter : Methylisothiazolinone',
       'Contient du parfum, que tu veux éviter',
     ])
   })
@@ -188,7 +188,7 @@ describe('buildOnboardingCompat : ce qui ne va pas pour elle (12/12/2026)', () =
     })!
     expect(c.badPoints).toEqual([
       'Contient des silicones (Dimethicone), que tu veux éviter',
-      'Isopropyl Myristate : peut boucher les pores de ta peau grasse',
+      'Corps gras (Isopropyl Myristate) : peut boucher les pores de ta peau grasse',
     ])
   })
 
@@ -217,8 +217,8 @@ describe('buildOnboardingCompat : ce qui ne va pas pour elle (12/12/2026)', () =
     const c = buildOnboardingCompat({ ...base, score: 13, matches: cream, ingredientCount: 7, personalized: false })!
     expect(c.personal).toBe(false)
     expect(c.badPoints).toEqual([
-      '1 ingrédient noté rouge : BHT',
-      '3 ingrédients notés orange : Cyclopentasiloxane, PEG-40 Hydrogenated Castor Oil…',
+      '1 ingrédient noté rouge : antioxydant de synthèse (BHT)',
+      '3 ingrédients notés orange : silicone (Cyclopentasiloxane), PEG-40 Hydrogenated Castor Oil…',
     ])
     expect(c.badPoints.join(' ')).not.toMatch(/tu veux|ta peau|tes joues/)
   })
@@ -238,5 +238,113 @@ describe('buildOnboardingCompat : ce qui ne va pas pour elle (12/12/2026)', () =
         for (const line of [...c.badPoints, ...c.goodPoints]) expect(line).not.toMatch(/[\u2013\u2014]/)
       }
     }
+  })
+})
+
+describe('buildOnboardingCompat : le nom français d’abord, celui de l’emballage après (01/01/2027)', () => {
+  const named = (name: string, color: string, fr: string, more: Partial<MatchedIngredient> = {}): MatchedIngredient => ({
+    ...m(name, color),
+    translation_fr: fr,
+    ...more,
+  })
+
+  it('« PEG-40 Hydrogenated Castor Oil » se comprend', () => {
+    const c = buildOnboardingCompat({
+      ...base,
+      score: 15,
+      skin: 'normale',
+      restrictions: [],
+      matches: list(m('AQUA', 'Vert'), named('PEG-40 HYDROGENATED CASTOR OIL', 'Orange', 'Huile de ricin hydrogénée et éthoxylée')),
+    })!
+    expect(c.badPoints).toEqual([
+      '1 ingrédient noté orange : huile de ricin hydrogénée et éthoxylée (PEG-40 Hydrogenated Castor Oil)',
+    ])
+  })
+
+  it('trois parabènes : un seul nom, avec deux d’entre eux', () => {
+    const c = buildOnboardingCompat({
+      ...base,
+      score: 12,
+      skin: 'normale',
+      restrictions: [],
+      matches: list(
+        m('AQUA', 'Vert'),
+        m('METHYLPARABEN', 'Rouge', ['paraben']),
+        m('PROPYLPARABEN', 'Rouge', ['paraben']),
+        m('BUTYLPARABEN', 'Rouge', ['paraben']),
+      ),
+    })!
+    expect(c.badPoints).toEqual(['3 ingrédients notés rouge : parabène (Methylparaben, Propylparaben)…'])
+  })
+
+  it('un conservateur très allergisant ne se dit pas deux fois « conservateur »', () => {
+    const c = buildOnboardingCompat({
+      ...base,
+      score: 12,
+      skin: 'sensible',
+      restrictions: [],
+      matches: list(
+        m('AQUA', 'Vert'),
+        named('METHYLISOTHIAZOLINONE', 'Jaune', 'Methylisothiazolinone', { tags: ['conservateur'] }),
+      ),
+    })!
+    expect(c.badPoints).toEqual(['Conservateur très allergisant (Methylisothiazolinone), et ta peau réagit vite'])
+  })
+})
+
+describe('buildOnboardingCompat : le verdict ne s’oublie pas (01/01/2027)', () => {
+  // La douche huile précieuse de Cottage, 19 ingrédients, sulfate en 2e place.
+  const shower = list(
+    m('AQUA', 'Vert'),
+    m('SODIUM LAURETH SULFATE', 'Jaune', ['sulfate'], 'sodium-laureth-sulfate'),
+    m('GLYCERIN', 'Vert'),
+    m('PARFUM', 'Jaune', ['parfum-synthese']),
+    m('PEG-40 HYDROGENATED CASTOR OIL', 'Orange'),
+  )
+  const wash = { kind: 'sulfate' as const, slug: 'sodium-laureth-sulfate', position: 2, total: 19 }
+  const input: CompatInput = { ...base, score: 11, skin: 'seche', sensitive: true, matches: shower, ingredientCount: 19 }
+
+  it('il lave avec un sulfate : dit en premier pour une peau sèche, sans changer la note', () => {
+    const said = buildOnboardingCompat({ ...input, wash })!
+    const silent = buildOnboardingCompat(input)!
+    expect(said.badPoints[0]).toBe('Un sulfate, 2e sur 19 : il lave fort pour ta peau sèche')
+    expect(said.badPoints[1]).toBe('Contient du parfum, que tu veux éviter')
+    expect(said.score).toBe(silent.score)
+    expect(said.badPoints.length).toBeLessThanOrEqual(3)
+  })
+
+  it('un vrai savon, et une peau sensible', () => {
+    const c = buildOnboardingCompat({
+      ...input,
+      skin: 'normale',
+      wash: { kind: 'savon', slug: 'sodium-palmate', position: 1, total: 12 },
+    })!
+    expect(c.badPoints[0]).toBe('Un vrai savon, 1er sur 12 : il lave fort pour ta peau sensible')
+  })
+
+  it('rien de plus si sa peau n’a pas de raison d’en souffrir, ou sans son accord', () => {
+    for (const k of [{ skin: 'grasse' as const, sensitive: false }, { skin: 'normale' as const, sensitive: false }, { personalized: false }]) {
+      const c = buildOnboardingCompat({ ...input, ...k, wash })!
+      expect(c.badPoints.join(' ')).not.toContain('il lave fort')
+    }
+  })
+
+  it('elle évite déjà les sulfates : une seule ligne en parle', () => {
+    const c = buildOnboardingCompat({ ...input, restrictions: ['sulfates'], wash })!
+    expect(c.badPoints.filter((l) => /sulfate/i.test(l))).toEqual([
+      'Contient des sulfates (Sodium Laureth Sulfate), que tu veux éviter',
+    ])
+  })
+
+  it('« Rien de ce que je surveille » ne suit jamais « il lave avec un sulfate »', () => {
+    const c = buildOnboardingCompat({
+      ...input,
+      skin: 'grasse',
+      sensitive: false,
+      restrictions: [],
+      matches: list(m('AQUA', 'Vert'), m('SODIUM LAURETH SULFATE', 'Jaune', ['sulfate'], 'sodium-laureth-sulfate')),
+      wash,
+    })!
+    expect(c.goodPoints.join(' ')).not.toContain('Rien de ce que je surveille')
   })
 })

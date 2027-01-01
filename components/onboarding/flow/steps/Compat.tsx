@@ -30,6 +30,7 @@ import Svg, { Circle } from 'react-native-svg'
 import { colors } from '@/constants/colors'
 import { fontFamilies } from '@/constants/typography'
 import { useCountUp } from '@/components/design/motion'
+import { InciLine } from '@/components/shared/InciLine'
 import { haptic } from '@/lib/haptics'
 import { compatFor } from '@/lib/onboarding/alternative'
 import type { OnboardingCompat } from '@/lib/onboarding/compat'
@@ -222,7 +223,7 @@ const PointRow: FC<{ text: string; kind: PointKind; delay: number; onShown?: () 
       >
         <Ionicons name={k.icon} size={Math.round(dot * 0.64)} color={k.fg} />
       </View>
-      <Text style={[styles.pointText, { fontSize: size, lineHeight: line }]}>{text}</Text>
+      <InciLine text={text} size={size} lineHeight={line} style={styles.pointText} />
     </Animated.View>
   )
 }

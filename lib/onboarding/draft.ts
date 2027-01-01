@@ -79,8 +79,8 @@ export interface OnboardingDraft {
   goalsTouched?: boolean
   otherGoals?: string
   restrictions: RestrictionKey[]
-  /** Ingrédients précis choisis dans les suggestions de « + Autre ». */
-  restrictionIngredients: { slug: string; name: string }[]
+  /** Ingrédients précis choisis dans les suggestions de « + Autre ». `fr` : pour les lui redire en français. */
+  restrictionIngredients: { slug: string; name: string; fr?: string | null }[]
   restrictionsNone?: boolean
   allergiesFreeform?: string
   productsPerDay?: number

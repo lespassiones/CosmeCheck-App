@@ -46,6 +46,7 @@ import { useCountUp } from '@/components/design/motion'
 import { colors } from '@/constants/colors'
 import { fontFamilies } from '@/constants/typography'
 import { haptic } from '@/lib/haptics'
+import { capital, chosenName } from '@/lib/inci/displayName'
 import {
   ABANDONED_OPTIONS,
   BODY_EXCLUSIVE,
@@ -94,7 +95,6 @@ import {
   type TriedKey,
   type WasteReceipt,
 } from '@/lib/onboarding/qualify'
-import { prettyInci } from '@/lib/onboarding/verdict'
 import type { HairConcern, ProfileGoal, SkinConcern } from '@/lib/skin/profile'
 import { ConcernIcon } from '@/components/onboarding/flow/icons'
 import { HapticPressable } from '@/components/shared/HapticPressable'
@@ -730,7 +730,7 @@ export const GoalsStep: FC<StepProps> = ({ draft, update, next, firstName }) => 
 const IngredientPicker: FC<{
   text: string
   onText: (t: string) => void
-  chosen: readonly { slug: string; name: string }[]
+  chosen: readonly { slug: string; name: string; fr?: string | null }[]
   onAdd: (i: IngredientSuggestion) => void
   onRemove: (slug: string) => void
 }> = ({ text, onText, chosen, onAdd, onRemove }) => {
@@ -780,10 +780,10 @@ const IngredientPicker: FC<{
                   onRemove(c.slug)
                 }}
                 accessibilityRole="button"
-                accessibilityLabel={`Retirer ${prettyInci(c.name)}`}
+                accessibilityLabel={`Retirer ${chosenName(c).main}`}
                 style={styles.chosenChip}
               >
-                <Text style={styles.chosenText}>{prettyInci(c.name)}</Text>
+                <Text style={styles.chosenText}>{capital(chosenName(c).main)}</Text>
                 <Ionicons name="close" size={15} color={colors.roseDeep} />
               </Pressable>
             </Animated.View>
@@ -809,33 +809,36 @@ const IngredientPicker: FC<{
       </Animated.View>
       {visible.length > 0 ? (
         <Cascade key={text.trim().toLowerCase()} from="down" step={35} style={styles.suggestions}>
-          {visible.map((r) => (
-            <Pressable
-              key={r.slug}
-              onPress={() => {
-                haptic.select()
-                onAdd(r)
-                inputRef.current?.focus()
-              }}
-              accessibilityRole="button"
-              accessibilityLabel={`Éviter ${prettyInci(r.name)}${r.fr ? `, ${r.fr}` : ''}`}
-              style={({ pressed }) => [styles.suggestion, pressed && { backgroundColor: colors.roseSoft }]}
-            >
-              <View style={styles.flex}>
-                <Text style={styles.suggestionName} numberOfLines={1}>
-                  {prettyInci(r.name)}
-                </Text>
-                {r.fr ? (
-                  <Text style={styles.suggestionFr} numberOfLines={1}>
-                    {r.fr}
+          {visible.map((r) => {
+            const { main, inci } = chosenName(r)
+            return (
+              <Pressable
+                key={r.slug}
+                onPress={() => {
+                  haptic.select()
+                  onAdd(r)
+                  inputRef.current?.focus()
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={`Éviter ${[main, inci].filter(Boolean).join(', ')}`}
+                style={({ pressed }) => [styles.suggestion, pressed && { backgroundColor: colors.roseSoft }]}
+              >
+                <View style={styles.flex}>
+                  <Text style={styles.suggestionName} numberOfLines={1}>
+                    {capital(main)}
                   </Text>
-                ) : null}
-              </View>
-              <View style={styles.addDot}>
-                <Ionicons name="add" size={18} color={colors.surface} />
-              </View>
-            </Pressable>
-          ))}
+                  {inci ? (
+                    <Text style={styles.suggestionInci} numberOfLines={1}>
+                      {inci}
+                    </Text>
+                  ) : null}
+                </View>
+                <View style={styles.addDot}>
+                  <Ionicons name="add" size={18} color={colors.surface} />
+                </View>
+              </Pressable>
+            )
+          })}
         </Cascade>
       ) : text.trim().length >= 2 && !loading ? (
         <Text style={styles.noMatch}>Pas d'ingrédient à ce nom : je le garde comme précision.</Text>
@@ -920,7 +923,7 @@ export const RestrictionsStep: FC<StepProps> = ({ draft, update, next }) => {
             chosen={draft.restrictionIngredients}
             onAdd={(i) =>
               update({
-                restrictionIngredients: [...draft.restrictionIngredients, { slug: i.slug, name: i.name }],
+                restrictionIngredients: [...draft.restrictionIngredients, { slug: i.slug, name: i.name, fr: i.fr }],
                 restrictionsNone: false,
                 allergiesFreeform: '',
               })
@@ -1825,7 +1828,7 @@ const styles = StyleSheet.create({
   },
   suggestion: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 11 },
   suggestionName: { fontFamily: fontFamilies.semiBold, fontSize: 15, color: colors.ink },
-  suggestionFr: { fontFamily: fontFamilies.regular, fontSize: 13, color: colors.inkMuted, marginTop: 1 },
+  suggestionInci: { fontFamily: fontFamilies.regular, fontSize: 13, color: colors.inkMuted, marginTop: 1 },
   addDot: {
     width: 28,
     height: 28,

@@ -13,10 +13,11 @@
  */
 
 import { db, supabase } from '@/lib/supabase/client'
+import { shownName } from '@/lib/inci/displayName'
 import { readInciList } from '@/lib/inci/list'
 import type { ScannedProduct } from '@/lib/onboarding/draft'
 import type { Ing } from '@/lib/onboarding/promise'
-import type { MatchedIngredient } from '@/lib/onboarding/verdict'
+import { namedOf, type MatchedIngredient } from '@/lib/onboarding/verdict'
 
 interface CatalogRow {
   ean: string | null
@@ -201,7 +202,8 @@ export function toIngredientList(
       position: i + 1,
       slug: row?.slug ?? null,
       name: row?.name ?? token.raw,
-      fr: row?.translation_fr ?? null,
+      // Le nom qu'on dit, pas celui du laboratoire (« sulfate lavant »).
+      fr: row ? shownName(namedOf(row)).main : null,
       tags: row?.tags ?? [],
       rating: row?.color_rating ?? null,
     }

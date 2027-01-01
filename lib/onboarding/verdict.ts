@@ -15,6 +15,7 @@
 
 import { applyColorCap, scoreLabelFromScore } from '@/lib/analysis/scoreCap'
 import { verdictToneFromScore, type VerdictTone as StarTone } from '@/lib/essentiel/engine'
+import type { NamedIngredient } from '@/lib/inci/displayName'
 import {
   RESTRICTION_OPTIONS,
   skinRevealFor,
@@ -32,8 +33,19 @@ export interface MatchedIngredient {
   translation_fr?: string | null
   color_rating: string | null
   tags: string[] | null
+  /** À quoi il sert, en français, le rôle principal d'abord. */
+  all_functions?: string[] | null
   match_kind: string | null
 }
+
+/** La même ligne, prête à être nommée en français (`lib/inci/displayName.ts`). */
+export const namedOf = (m: MatchedIngredient): NamedIngredient => ({
+  name: m.name ?? m.input_token,
+  slug: m.slug,
+  fr: m.translation_fr,
+  tags: m.tags,
+  functions: m.all_functions,
+})
 
 export type VerdictTone = 'vert' | 'jaune' | 'orange' | 'rouge'
 
@@ -69,7 +81,7 @@ export interface VerdictInput {
   skin: SkinTestAnswer | null
   restrictions: readonly RestrictionKey[]
   /** Ingrédients précis que la personne veut éviter (suggestions de « + Autre »). */
-  avoidIngredients?: readonly { slug: string; name: string }[]
+  avoidIngredients?: readonly { slug: string; name: string; fr?: string | null }[]
   /** Peau du visage qui réagit vite, en plus de son type principal. */
   sensitive?: boolean
   /** Consentement refusé : pas de personnalisation, alertes génériques. */
