@@ -62,6 +62,7 @@ import { buildOnboardingCompat, type OnboardingCompat } from '@/lib/onboarding/c
 import { emptyDraft, type OnboardingDraft, type ScannedProduct } from '@/lib/onboarding/draft'
 import { productFamily, productPart, skinFor } from '@/lib/onboarding/product'
 import { fetchCategory, matchIngredients, type IngredientRead } from '@/lib/onboarding/productLookup'
+import { avoidText } from '@/lib/analysis/refusedWords'
 import { harshWash } from '@/lib/onboarding/promise'
 import { concernLine, concernsHelped, promiseKept } from '@/lib/onboarding/promiseVerdict'
 import type { MatchedIngredient } from '@/lib/onboarding/verdict'
@@ -582,6 +583,21 @@ async function shelfOf(p: ScannedProduct): Promise<string | null> {
   return (await fetchCategory(p.ean)) ?? known
 }
 
+/** Ce qu'elle évite, refus écrits dans un « Autre » compris. */
+const draftAvoids = (d: OnboardingDraft): string =>
+  avoidText(
+    {
+      allergiesFreeform: d.allergiesFreeform,
+      otherSkinTypeFace: d.skinOther,
+      otherSkinTypeBody: d.bodyOther,
+      otherConcerns: d.otherConcerns,
+      otherHair: d.hairOther,
+      otherGoals: d.otherGoals,
+    },
+    d.consent?.granted === true,
+    [d.otherPains],
+  )
+
 async function search(
   asked: OnboardingDraft,
   scanned: ScannedProduct,
@@ -597,7 +613,7 @@ async function search(
   const exclusion = buildExclusionSet({
     restrictions: { families, ingredients: asked.restrictionIngredients },
     familyIngredientNames: familyNames,
-    allergiesFreeform: asked.allergiesFreeform,
+    allergiesFreeform: draftAvoids(asked),
   })
   const inShelf = (shelf: string | null) => searchShelf({ ...asked, scanned: { ...scanned, category: shelf } }, exclusion, mine, aim)
   const found = await inShelf(category)
@@ -690,7 +706,8 @@ export function findBetter(draft: OnboardingDraft, score: number, aim: BetterAim
     draft.restrictions,
     draft.families ?? [],
     draft.restrictionIngredients.map((i) => i.slug),
-    draft.allergiesFreeform ?? '',
+    draftAvoids(draft),
+    draft.skinOther ?? '',
     draft.concerns,
     draft.promise ?? '',
     draft.goalsTouched ? draft.goals : [],

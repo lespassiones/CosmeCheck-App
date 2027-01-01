@@ -5,6 +5,7 @@
  * Sert à poser les bonnes questions (`lib/onboarding/steps.ts`) et à dire « tes
  * cheveux » plutôt que « ta peau » pour un shampooing.
  */
+import { saysReactive } from '@/lib/analysis/refusedWords'
 import { readInciList } from '@/lib/inci/list'
 import type { SkinTestAnswer } from '@/lib/onboarding/content'
 import type { OnboardingDraft, ScannedProduct } from '@/lib/onboarding/draft'
@@ -49,12 +50,12 @@ export function asksPromise(p: Pick<ScannedProduct, 'name' | 'category' | 'ingre
  * visage pour une crème de jour, aucune pour un shampooing.
  */
 export function skinFor(
-  draft: Pick<OnboardingDraft, 'skinTest' | 'skinSensitive' | 'bodySkin'>,
+  draft: Pick<OnboardingDraft, 'skinTest' | 'skinSensitive' | 'skinOther' | 'bodySkin'>,
   part: SkinPart,
 ): { skin: SkinTestAnswer | null; sensitive: boolean } {
   if (part === 'cheveux') return { skin: null, sensitive: false }
   if (part === 'visage' || !draft.bodySkin) {
-    return { skin: draft.skinTest ?? null, sensitive: Boolean(draft.skinSensitive) }
+    return { skin: draft.skinTest ?? null, sensitive: Boolean(draft.skinSensitive) || saysReactive(draft.skinOther) }
   }
   return { skin: draft.bodySkin === 'tres_seche' ? 'seche' : draft.bodySkin, sensitive: false }
 }

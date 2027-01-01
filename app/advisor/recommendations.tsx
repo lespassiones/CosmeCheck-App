@@ -23,6 +23,7 @@ import { ProductMiniCard } from '@/components/shared/ProductMiniCard'
 import { useProfile } from '@/hooks/useProfile'
 import { useLaunchAlternative } from '@/hooks/useLaunchAlternative'
 import { fetchAdvisorRecommendations } from '@/lib/advisor/recommendations'
+import { avoidFor } from '@/lib/analysis/refusedWords'
 import { prefetchProductsAnalyses } from '@/lib/analysis/eanAnalysisPrefetch'
 import type { AlternativeProduct } from '@/lib/analysis/alternativesFilter'
 
@@ -32,7 +33,8 @@ const AdvisorRecommendationsScreen: FC = () => {
   const params = useLocalSearchParams<{ ingredients?: string; form?: string; exclude?: string }>()
   const router = useRouter()
   const qc = useQueryClient()
-  const { restrictions, skin } = useProfile()
+  const { restrictions, profile } = useProfile()
+  const avoided = avoidFor(profile?.preferences)
   const { analyze, isAnalyzing } = useLaunchAlternative()
 
   const ingredients = useMemo(
@@ -58,7 +60,7 @@ const AdvisorRecommendationsScreen: FC = () => {
       form,
       exclude,
       restrictions,
-      allergiesFreeform: skin.allergiesFreeform,
+      allergiesFreeform: avoided,
       limit: 50,
       fetchLimit: 50,
     })

@@ -9,6 +9,7 @@
  * Pur, essayé dans `lib/__tests__/profileDraft.test.ts`.
  */
 import type { AnalyseItem } from '@/lib/analysis/types'
+import { avoidFor, saysReactive } from '@/lib/analysis/refusedWords'
 import { RESTRICTION_OPTIONS, SKIN_TYPE_SHORT, type RestrictionKey } from '@/lib/onboarding/content'
 import { emptyDraft, type OnboardingDraft, type ScannedProduct } from '@/lib/onboarding/draft'
 import { saysAvoided, type OnboardingCompat } from '@/lib/onboarding/compat'
@@ -17,9 +18,6 @@ import { toIngredientList, type IngredientRead } from '@/lib/onboarding/productL
 import type { MatchedIngredient } from '@/lib/onboarding/verdict'
 import { readSkinProfile } from '@/lib/skin/profile'
 import { readRestrictions } from '@/lib/supabase/types'
-
-/** « chauffe ou rougit pour un rien » : écrit par le parcours à côté de son type de peau. */
-const REACTS = /sensible|r[ée]acti|rougi|chauffe/i
 
 /**
  * Ses familles à éviter, côté parcours : une case quand TOUTE la case est évitée, le
@@ -45,11 +43,11 @@ export function draftFromProfile(preferences: unknown, product: ScannedProduct):
     ...splitFamilies(avoided.families),
     consent: { granted: true, at: '', version: 0 },
     skinTest: skin.skinTypeFace,
-    skinSensitive: skin.concerns?.includes('sensibilite') || REACTS.test(skin.otherSkinTypeFace ?? ''),
+    skinSensitive: skin.concerns?.includes('sensibilite') || saysReactive(skin.otherSkinTypeFace),
     bodySkin: skin.skinTypeBody,
     concerns: skin.concerns ?? [],
     restrictionIngredients: avoided.ingredients,
-    allergiesFreeform: skin.allergiesFreeform,
+    allergiesFreeform: avoidFor(prefs) || undefined,
   }
 }
 
