@@ -15,7 +15,8 @@ set local lock_timeout = '3s';
 alter table cosme_check.app_config
   add column if not exists free_replacements integer not null default 1,
   add column if not exists paywall_return_days integer not null default 7,
-  add column if not exists free_welcome_credits integer not null default 2;
+  -- 0 jusqu'à la bascule : l'appli annonce ce nombre, et rien n'est versé avant elle.
+  add column if not exists free_welcome_credits integer not null default 0;
 
 alter table cosme_check.app_config
   drop constraint if exists app_config_free_replacements_chk,
@@ -32,7 +33,7 @@ comment on column cosme_check.app_config.free_replacements is
 comment on column cosme_check.app_config.paywall_return_days is
   'Jours au moins entre deux offres qui s''ouvrent toutes seules au retour dans l''appli.';
 comment on column cosme_check.app_config.free_welcome_credits is
-  'Crédits versés une seule fois à la création du compte (offre_2_bascule.sql).';
+  'Crédits versés une seule fois à la création du compte. 0 tant que la bascule n''est pas passée (offre_2_bascule.sql).';
 
 -- Mêmes clés qu'avant, trois de plus à la fin. Les anciennes versions et le site
 -- lisent les leurs et ignorent le reste.

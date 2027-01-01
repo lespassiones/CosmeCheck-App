@@ -9,6 +9,7 @@ import {
   nextMonday,
   readOfferRules,
 } from '@/lib/offer/rules'
+import { freeLine } from '@/lib/offer/words'
 
 const NONE = { free_replacements: null, paywall_return_days: null, free_welcome_credits: null }
 const weekly = { free: { amount: 1, period: 'weekly' }, premium: { amount: 50, period: 'daily' } }
@@ -30,6 +31,13 @@ describe('lire les règles', () => {
     const rules = readOfferRules({ free: { amount: 5, period: 'weekly' }, premium: weekly.premium }, NONE)
     expect(rules.welcome).toBe(0)
     expect(firstAnswers(rules)).toBe(5)
+  })
+
+  it('serveur prêt, offre pas encore basculée : 5 par semaine, aucun cadeau annoncé', () => {
+    const ready = { free_replacements: 1, paywall_return_days: 7, free_welcome_credits: 0 }
+    const rules = readOfferRules({ free: { amount: 5, period: 'weekly' }, premium: weekly.premium }, ready)
+    expect(firstAnswers(rules)).toBe(5)
+    expect(freeLine(rules, { answered: true, replaced: true })).toBe('5 réponses de Perle par semaine, et ce remplaçant offert')
   })
 
   it('Premium pas au jour : aucun nombre annoncé', () => {

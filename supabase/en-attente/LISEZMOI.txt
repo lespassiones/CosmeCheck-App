@@ -3,6 +3,7 @@ Rien ici n'est en production tant que Brian n'a pas dit oui. Une fois appliqué,
 
 Offre « gratuit serré » (31/12/2026), dans l'ordre :
   1. offre_1_socle.sql           à appliquer AVANT d'envoyer la version aux magasins. N'enlève rien, ne change rien pour personne.
+                                 Jusqu'à la bascule, la nouvelle version dit « 5 réponses par semaine », ce que le serveur donne.
   2. offre_2_bascule.sql         à appliquer LE JOUR où la version est en ligne. Change le gratuit : 3 produits la première
                                  semaine, puis 1 par semaine.
   offre_2_retour_arriere.sql     annule la bascule (retour à 5 par semaine).

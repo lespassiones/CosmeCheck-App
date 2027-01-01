@@ -32,6 +32,10 @@ update cosme_check.credit_tiers
  where tier = 'free';
 
 -- ── 2. Le versement de bienvenue, une seule fois par compte ────────────────
+-- Le nombre que l'appli annonce (« 3 réponses la première semaine ») arrive avec le
+-- versement, jamais avant. Réglé à la main entre-temps : on le garde.
+update cosme_check.app_config set free_welcome_credits = 2 where id = 1 and free_welcome_credits = 0;
+
 -- La base elle-même refuse un deuxième versement, quoi qu'on relance.
 create unique index if not exists credit_grants_bienvenue_unique
   on cosme_check.credit_grants (user_id) where grant_type = 'welcome';

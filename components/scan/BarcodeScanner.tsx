@@ -503,7 +503,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
   },
   contributeBtnText: { ...typography.buttonSmall, color: '#FFFFFF' },
-  permWrap: { alignItems: 'center', justifyContent: 'center', paddingVertical: spacing['2xl'], gap: spacing.md },
+  permWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: spacing['2xl'], gap: spacing.md },
   permTitle: { ...typography.h4, color: '#FFFFFF' },
   permText: { ...typography.small, color: colors.gray300, textAlign: 'center', paddingHorizontal: spacing.lg },
   permCta: {

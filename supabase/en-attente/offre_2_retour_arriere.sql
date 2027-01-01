@@ -11,6 +11,8 @@ update cosme_check.credit_tiers
 -- Plus de versement pour les nouveaux comptes. Les crédits déjà versés restent aux personnes.
 drop trigger if exists trg_credits_bienvenue on cosme_check.user_profiles;
 drop function if exists cosme_check.verse_credits_bienvenue();
+-- L'appli ne les annonce plus non plus.
+update cosme_check.app_config set free_welcome_credits = 0 where id = 1;
 
 -- Les textes des notifications tels qu'ils étaient le 31/12/2026.
 update cosme_check.notification_scenarios s
