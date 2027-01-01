@@ -151,6 +151,9 @@ function notesPrevues(avant) {
     )
     // La regle 5.1.2 veut que la personne sache quelles IA recoivent ses reponses, avant.
     .replace('no identifying data sent, Open Beauty Facts', 'no identifying data sent and a consent screen names all three first, Open Beauty Facts')
+    // Depuis la 1.0.12 : leurs noms s'ouvrent dans la phrase posee juste au-dessus de la case (lib/legal/consent.ts).
+    .replace('no identifying data sent and a consent screen names all three first', 'no identifying data sent (all three are named before consent: tap "En savoir plus" above the checkbox)')
+    .replace('French-speaking general public, adults interested in skincare', 'French-speaking adults')
     .replace('None. The app behaves identically in every region, same features and same content, interface in French. Nothing is geo-gated.', 'None. Same features and content in every region, interface in French.')
     // Aucun iPhone n'essaie cette version avant l'envoi : ne pas le laisser croire.
     .replace('iOS 26.6.1, via TestFlight on a physical device.', 'iOS 26.6.1, physical device (earlier versions).')

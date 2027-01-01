@@ -11,10 +11,10 @@
  * recueilli AVANT la première question sur la peau. Trois règles qui restent non
  * négociables :
  *   - la case n'est jamais pré-cochée, le bouton reste inerte sans elle ;
- *   - les destinataires (OpenAI, Anthropic, Mistral : l'ordre réel du relais,
- *     `_shared/aiClient.ts`) sont nommés dans le PIED de l'écran, juste au-dessus de
- *     la case : toujours visibles sans défiler, même sur un petit téléphone (règle
- *     Apple 5.1.2 sur le partage avec une IA tierce) ;
+ *   - la phrase sur les IA est dans le PIED de l'écran, juste au-dessus de la case :
+ *     toujours visible sans défiler, même sur un petit téléphone. La toucher ouvre sur
+ *     place leurs noms (`_shared/aiClient.ts`) et le mot « santé », AVANT d'accepter
+ *     (règle Apple 5.1.2 sur le partage avec une IA tierce) ;
  *   - le texte intégral reste lisible avant de cocher (« Tout lire en détail »).
  *
  * « Passer » vaut refus : le parcours continue sans aucune question de santé.
@@ -26,7 +26,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import Animated, { FadeIn, SlideInDown } from 'react-native-reanimated'
 import { PaperGrain } from '@/components/design/PaperGrain'
-import { EASE_OUT, fadeUp, softScaleIn } from '@/components/onboarding/flow/motion'
+import { EASE_OUT, fadeUp } from '@/components/onboarding/flow/motion'
 
 import { colors } from '@/constants/colors'
 import { fontFamilies } from '@/constants/typography'
@@ -76,6 +76,7 @@ export const ConsentForm: FC<{
   const [checked, setChecked] = useState(false)
   const [legalDoc, setLegalDoc] = useState<LegalDoc | null>(null)
   const [detailsOpen, setDetailsOpen] = useState(false)
+  const [moreOpen, setMoreOpen] = useState(false)
 
   const decide = (granted: boolean) => {
     phCapture('consent_answered', { granted, where })
@@ -118,7 +119,7 @@ export const ConsentForm: FC<{
         </Pressable>
         <Text style={styles.links}>
           <Text style={styles.link} onPress={() => setLegalDoc('privacy')} accessibilityRole="link">
-            Politique de confidentialité
+            {CONSENT.privacy}
           </Text>
           {'  ·  '}
           <Text style={styles.link} onPress={() => setLegalDoc('cgu')} accessibilityRole="link">
@@ -128,7 +129,29 @@ export const ConsentForm: FC<{
       </ScrollView>
 
       <View style={[styles.sheetFooter, { paddingBottom: Math.max(insets.bottom, 12) + 4 }]}>
-        <Text style={styles.ai}>{CONSENT.ai}</Text>
+        <Pressable
+          onPress={() => {
+            haptic.selection()
+            setMoreOpen((v) => !v)
+          }}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: moreOpen }}
+          accessibilityLabel={`${CONSENT.ai} ${CONSENT.more}`}
+        >
+          <Text style={styles.ai}>
+            {CONSENT.ai} <Text style={styles.more}>{CONSENT.more}</Text>
+          </Text>
+        </Pressable>
+        {moreOpen ? (
+          <ScrollView style={styles.moreScroll} contentContainerStyle={styles.moreBox}>
+            <Text style={styles.moreText}>{CONSENT.names}</Text>
+            <Text style={styles.moreText}>{CONSENT.health}</Text>
+            <Text style={[styles.moreText, styles.link]} onPress={() => setLegalDoc('privacy')} accessibilityRole="link">
+              {CONSENT.privacy}
+            </Text>
+          </ScrollView>
+        ) : null}
         <Pressable
           onPress={toggle}
           accessibilityRole="checkbox"
@@ -137,16 +160,20 @@ export const ConsentForm: FC<{
           style={styles.checkRow}
         >
           <View style={[styles.checkbox, checked && styles.checkboxOn]}>
-            {checked ? (
-              <Animated.View entering={softScaleIn(0, 0.6, 200)}>
-                <Ionicons name="checkmark" size={16} color={colors.surface} />
-              </Animated.View>
-            ) : null}
+            {/* Toujours là, sans animation d'entrée : elle se perdait, la case restait un carré rose. */}
+            <Ionicons name="checkmark" size={19} color={colors.surface} style={checked ? undefined : styles.off} />
           </View>
           <Text style={styles.checkText}>{CONSENT.box}</Text>
         </Pressable>
         <PrimaryButton label="Continuer" iconRight="arrow-forward" onPress={() => decide(true)} disabled={!checked} />
-        {!checked ? <Text style={styles.hint}>{CONSENT.hint}</Text> : null}
+        {/* Sa place est gardée : rien ne bouge sous le doigt quand la case se coche. */}
+        <Text
+          style={[styles.hint, checked && styles.off]}
+          accessibilityElementsHidden={checked}
+          importantForAccessibility={checked ? 'no-hide-descendants' : 'auto'}
+        >
+          {CONSENT.hint}
+        </Text>
       </View>
 
       <LegalModal doc={legalDoc} onClose={() => setLegalDoc(null)} />
@@ -236,7 +263,12 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   ai: { fontFamily: fontFamilies.regular, fontSize: 14.5, lineHeight: 20, color: colors.ink },
-  checkRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingVertical: 4 },
+  more: { fontFamily: fontFamilies.semiBold, color: colors.roseDeep, textDecorationLine: 'underline' },
+  // En très gros caractères, c'est elle qui défile : la case et le bouton restent à l'écran.
+  moreScroll: { flexGrow: 0, maxHeight: 180, borderRadius: 12, backgroundColor: colors.roseSoft },
+  moreBox: { gap: 4, paddingHorizontal: 12, paddingVertical: 10 },
+  moreText: { fontFamily: fontFamilies.regular, fontSize: 13.5, lineHeight: 19, color: colors.ink },
+  checkRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6 },
   checkbox: {
     width: 26,
     height: 26,
@@ -245,8 +277,8 @@ const styles = StyleSheet.create({
     borderColor: colors.gray300,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 1,
   },
+  off: { opacity: 0 },
   checkboxOn: { backgroundColor: colors.rose, borderColor: colors.rose },
   checkText: { flex: 1, fontFamily: fontFamilies.regular, fontSize: 14.5, lineHeight: 20, color: colors.ink },
   hint: { fontFamily: fontFamilies.regular, fontSize: 13.5, color: colors.inkMuted, textAlign: 'center' },

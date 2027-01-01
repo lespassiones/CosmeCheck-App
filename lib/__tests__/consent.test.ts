@@ -18,6 +18,8 @@ const WORDS = [
   CONSENT.never,
   CONSENT.free,
   CONSENT.ai,
+  CONSENT.names,
+  CONSENT.health,
   CONSENT.box,
 ]
 
@@ -27,16 +29,23 @@ describe('les mots de l accord', () => {
     expect(before).not.toMatch(/santé|loi|RGPD|intelligence artificielle|\bIA\b/i)
   })
 
-  it('nomment les trois IA, et disent ce qui ne part pas', () => {
-    expect(CONSENT.ai).toMatch(/\bIA\b/)
-    for (const name of ['OpenAI', 'Anthropic', 'Mistral']) expect(CONSENT.ai).toContain(name)
-    expect(CONSENT.ai).toMatch(/sans ton nom ni ton e-mail/)
+  it('disent que des IA analysent ses réponses, lesquelles, et ce qui ne part pas', () => {
+    expect(CONSENT.ai).toMatch(/\bIA analysent tes réponses/)
+    for (const subject of ['ta peau', 'tes cheveux', 'ce que tu évites']) expect(CONSENT.ai).toContain(subject)
+    expect(CONSENT.ai).toMatch(/sans ton nom ni ton e\u2011mail/)
   })
 
-  it('la case dit « santé », et que ses réponses sont analysées', () => {
-    expect(CONSENT.box).toMatch(/^J'accepte/)
-    expect(CONSENT.box).toMatch(/santé/)
-    expect(CONSENT.box).toMatch(/analysées/)
+  it('« En savoir plus » nomme les trois IA et dit « santé », avant la case', () => {
+    for (const name of ['OpenAI (ChatGPT)', 'Anthropic (Claude)', 'Mistral']) expect(CONSENT.names).toContain(name)
+    expect(CONSENT.health).toMatch(/santé/)
+    expect(CONSENT.health).toMatch(/allergies/)
+    // Le parcours demande aussi ce qu'elle a déjà essayé : ses mots partent avec le reste.
+    expect(CONSENT.health).toMatch(/déjà essayé/)
+  })
+
+  it('la case dit à quoi elle dit oui, et pour quoi', () => {
+    expect(CONSENT.box).toMatch(/^J'accepte cette analyse/)
+    expect(CONSENT.box).toMatch(/personnaliser mes résultats/)
   })
 
   it('restent courts, sans tiret long', () => {

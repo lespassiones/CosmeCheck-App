@@ -168,14 +168,28 @@ describe("le consentement annonce l'IA avant de la detailler", () => {
     expect(encart).toMatch(/calcul.{0,10}sans IA/)
   })
 
-  it("l'ecran du parcours nomme les destinataires juste AVANT la case, hors du defilement", () => {
+  it("la phrase sur les IA, leurs noms et le mot sante sont juste AVANT la case, hors du defilement", () => {
     // Depuis le 01/01/2027, l'ecran est court et rassure d'abord. La phrase sur les IA
-    // vit dans le pied, colle a la case : elle ne doit JAMAIS passer sous le pli.
+    // vit dans le pied, colle a la case : elle ne doit JAMAIS passer sous le pli. La
+    // toucher ouvre le reste sur place, sans cocher la case.
     const case_ = ecran.indexOf('accessibilityRole="checkbox"')
-    const ligne = ecran.indexOf('{CONSENT.ai}')
-    expect(ligne).toBeGreaterThan(ecran.indexOf('</ScrollView>'))
-    expect(ligne).toBeLessThan(case_)
+    const debut = ecran.indexOf('</ScrollView>')
+    for (const mots of ['{CONSENT.ai} <Text', '{CONSENT.more}</Text>', '{CONSENT.names}', '{CONSENT.health}']) {
+      expect(ecran.indexOf(mots)).toBeGreaterThan(debut)
+      expect(ecran.indexOf(mots)).toBeLessThan(case_)
+    }
+    const ouvrir = ecran.slice(ecran.indexOf('setMoreOpen((v)'), case_)
+    expect(ouvrir).not.toMatch(/setChecked|decide\(/)
     expect(ecran).toMatch(/<ConsentDetails \/>/)
+  })
+
+  it('le bouton ne bouge pas quand la case se coche, et la coche se voit', () => {
+    // La ligne « Coche la case » garde sa place, et la coche est toujours dans la case :
+    // son animation d'entree se perdait, il restait un carre rose (capture de Brian).
+    expect(ecran).not.toMatch(/!checked \? </)
+    expect(ecran).toMatch(/style=\{\[styles\.hint, checked && styles\.off\]\}/)
+    expect(ecran).toMatch(/name="checkmark"[^>]*style=\{checked \? undefined : styles\.off\}/)
+    expect(ecran).toMatch(/disabled=\{!checked\}/)
   })
 
   it("la case n'est jamais pre-cochee", () => {
