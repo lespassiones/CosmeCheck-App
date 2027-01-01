@@ -1,5 +1,5 @@
 /** La note de la routine : un nombre, un mot, un trait par produit, une phrase. */
-import { noteText, routineNote } from '@/lib/routine/note'
+import { NOTE_FULL, noteColor, noteSize, noteText, routineNote } from '@/lib/routine/note'
 
 describe('la note de sa routine', () => {
   it('parle comme une fiche : même mot et même couleur pour la même note', () => {
@@ -44,5 +44,22 @@ describe('la note de sa routine', () => {
   it('une virgule, comme on l écrit', () => {
     expect(noteText(10.44)).toBe('10,4')
     expect(noteText(20)).toBe('20,0')
+  })
+})
+
+describe('la note court vers le 20', () => {
+  it('grandit avec la note et rejoint le 20', () => {
+    const sizes = Array.from({ length: 21 }, (_, n) => noteSize(n))
+    expect(sizes).toEqual([...sizes].sort((a, b) => a - b))
+    expect(noteSize(20)).toBe(NOTE_FULL)
+    expect(noteSize(19)).toBeLessThan(NOTE_FULL)
+    expect(noteSize(-1)).toBe(noteSize(0))
+  })
+
+  it('va du rouge au vert, sans saut ni couleur cassée', () => {
+    expect(noteColor(0)).toBe('#B91C1C')
+    expect(noteColor(20)).toBe('#15803D')
+    expect(noteColor(25)).toBe(noteColor(20))
+    for (let n = 0; n <= 20; n += 0.5) expect(noteColor(n)).toMatch(/^#[0-9A-F]{6}$/)
   })
 })

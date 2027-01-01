@@ -6,6 +6,7 @@
  * plus), avec le mot et la couleur d'une fiche : un 13 veut dire la même chose partout. Les
  * traits et la phrase comptent comme le bilan et l'offre : à 70 ou plus, on garde.
  */
+import { colors } from '@/constants/colors'
 import { scoreLabelFromScore } from '@/lib/analysis/scoreCap'
 import { getColorRatingFromScore, type ColorRating } from '@/lib/analysis/types'
 import { GOOD_FOR_YOU } from '@/lib/offer/goodForYou'
@@ -46,3 +47,32 @@ export function routineNote(average: number, scores: readonly number[], personal
 
 /** « 10,4 » : une virgule, comme on l'écrit. */
 export const noteText = (score: number): string => score.toFixed(1).replace('.', ',')
+
+// La note court vers le « 20 », grand et vert (Brian, 01/01/2027) : plus elle s'en approche,
+// plus elle est grande et verte ; plus elle descend, plus elle est petite et rouge.
+export const NOTE_FULL = 40
+const SMALLEST = 18
+const within = (score: number): number => Math.min(20, Math.max(0, score))
+
+/** À 20 sur 20, la même taille que le « 20 ». */
+export const noteSize = (score: number): number =>
+  Math.round(SMALLEST + ((NOTE_FULL - SMALLEST) * within(score)) / 20)
+
+/** Les teintes de texte des notes, lisibles sur blanc, et le mélange entre deux. */
+const STOPS: readonly [number, string][] = [
+  [0, colors.rating.rouge.text],
+  [6, colors.rating.orange.text],
+  [10, colors.rating.jaune.text],
+  [20, colors.rating.vert.text],
+]
+const channels = (hex: string): number[] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
+
+export function noteColor(score: number): string {
+  const at = within(score)
+  const next = Math.max(1, STOPS.findIndex(([stop]) => at <= stop))
+  const [low, from] = STOPS[next - 1]
+  const [high, to] = STOPS[next]
+  const end = channels(to)
+  const mix = channels(from).map((v, i) => Math.round(v + ((end[i] - v) * (at - low)) / (high - low)))
+  return `#${mix.map((v) => v.toString(16).padStart(2, '0')).join('')}`.toUpperCase()
+}

@@ -12,7 +12,7 @@ import { colors } from '@/constants/colors'
 import { spacing } from '@/constants/spacing'
 import { fontFamilies, typography } from '@/constants/typography'
 import { exposureChangeText, type ExposureChange } from '@/lib/routine/exposureDelta'
-import { noteText, type RoutineNote } from '@/lib/routine/note'
+import { NOTE_FULL, noteColor, noteSize, noteText, type RoutineNote } from '@/lib/routine/note'
 
 interface Props {
   note: RoutineNote
@@ -23,14 +23,8 @@ interface Props {
   onPress?: () => void
 }
 
-/** La taille du « 20 ». La note grandit vers elle, et la rejoint à 20 sur 20 (Brian, 01/01/2027). */
-const FULL = 40
-const SMALLEST = 18
-const scoreSize = (score: number): number =>
-  Math.round(SMALLEST + (FULL - SMALLEST) * (Math.min(20, Math.max(0, score)) / 20))
-
 export const RoutineNoteCard: FC<Props> = ({ note, change, how, onPress }) => {
-  const color = colors.rating[note.tone].text
+  const color = noteColor(note.score)
   const moved = change ? exposureChangeText(change) : null
   const better = change?.kind === 'up'
   return (
@@ -43,7 +37,7 @@ export const RoutineNoteCard: FC<Props> = ({ note, change, how, onPress }) => {
         {onPress ? <Ionicons name="chevron-forward" size={18} color={colors.inkLight} /> : null}
       </View>
       <View style={styles.scoreLine}>
-        <Text style={[styles.score, { color, fontSize: scoreSize(note.score) }]}>{noteText(note.score)}</Text>
+        <Text style={[styles.score, { color, fontSize: noteSize(note.score) }]}>{noteText(note.score)}</Text>
         <Text style={styles.outOf}>/20</Text>
         <Text style={[styles.word, { color }]}>{note.word}</Text>
       </View>
@@ -70,8 +64,9 @@ const styles = StyleSheet.create({
   scoreLine: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', gap: 6, marginTop: 2 },
   score: { fontFamily: fontFamilies.bold, lineHeight: 48, letterSpacing: -1 },
   // Collé à la note : « 11,1/20 » (Brian, 01/01/2027).
-  outOf: { fontFamily: fontFamilies.bold, fontSize: FULL, lineHeight: 48, letterSpacing: -1, color: colors.inkLight, marginLeft: -4 },
-  word: { fontFamily: fontFamilies.bold, fontSize: 20, lineHeight: 26, marginLeft: spacing.sm },
+  outOf: { fontFamily: fontFamilies.bold, fontSize: NOTE_FULL, lineHeight: 48, letterSpacing: -1, color: noteColor(20), marginLeft: -4 },
+  // Le mot va au bout de la ligne, à droite (Brian, 01/01/2027).
+  word: { fontFamily: fontFamilies.bold, fontSize: 20, lineHeight: 26, marginLeft: 'auto' },
   // Un vide fixe entre deux traits : deux produits ou vingt, chacun garde le sien.
   strokes: { flexDirection: 'row', gap: 4, marginTop: spacing.md },
   stroke: { flex: 1, height: 10 },
