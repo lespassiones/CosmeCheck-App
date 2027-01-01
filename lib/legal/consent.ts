@@ -3,11 +3,12 @@
  *
  * Écran raccourci le 01/01/2027 à la demande de Brian : il faisait peur. Ce qui rassure
  * d'abord, l'IA ensuite. Trois choses ne bougent pas :
- *   - la ligne sur les IA est collée à la case, toujours visible sans défiler (règle
- *     Apple 5.1.2 : dire à qui vont les données, avant l'accord) ;
- *   - la case dit le mot « santé » (RGPD, article 9 : un accord explicite) ;
+ *   - la phrase sur les IA est collée à la case, toujours visible sans défiler ;
+ *   - « En savoir plus » est dans cette phrase : un toucher, avant la case, et on lit sur
+ *     place le nom des IA (règle Apple 5.1.2) et le mot « santé » (RGPD, article 9) ;
  *   - chaque phrase est vraie dans le code. « Sans ton nom » : aucune fonction qui parle
- *     à une IA ne lit le prénom. « Quand tu veux » : `withoutConsent`, plus bas.
+ *     à une IA ne lit le prénom. « Quand tu veux » : `withoutConsent`, plus bas. « Déjà
+ *     essayé » : ses mots à cette question partent aussi (`_shared/textesLibres.ts`).
  */
 import { CONSENT_VERSION } from '@/lib/legal/consentVersion'
 
@@ -19,8 +20,12 @@ export const CONSENT = {
     `Quelques questions sur ${about}, pour ${product ? 'savoir si ce produit te va' : 'te dire ce qui te va'}.`,
   never: 'Tes réponses ne sont jamais vendues, ni utilisées pour de la publicité.',
   free: "Tu changes d'avis quand tu veux, dans ton profil.",
-  ai: 'Tes réponses sont analysées par des IA (OpenAI, Anthropic, Mistral), sans ton nom ni ton e-mail.',
-  box: "J'accepte que mes réponses, y compris sur ma santé (peau, allergies), soient analysées pour personnaliser mes résultats.",
+  ai: 'Des IA analysent tes réponses sur ta peau, tes cheveux et ce que tu évites, sans ton nom ni ton e\u2011mail.',
+  more: 'En\u00a0savoir\u00a0plus',
+  names: 'Les IA : OpenAI (ChatGPT), Anthropic (Claude) et Mistral.',
+  health: 'Certaines réponses touchent à ta santé, par exemple tes allergies ou ce que tu as déjà essayé.',
+  privacy: 'Politique de confidentialité',
+  box: "J'accepte cette analyse pour personnaliser mes résultats.",
   hint: 'Coche la case pour continuer.',
   details: 'Tout lire en détail',
 } as const
