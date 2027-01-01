@@ -23,10 +23,26 @@ const AUDIENCES: readonly RegExp[] = [
   /\b(hommes?|men|man)\b/,
 ]
 
+/** Protéger du soleil. « Après-solaire » n'en est pas : ça répare, ça ne protège pas. */
+const SUN = /\b(solaires?|(spf|fps|ip|lsf) ?\d*|sunscreen|sun (cream|milk|lotion)|anthelios|photoderm)\b/
+const AFTER_SUN = /\b(apres|after)[ -]?(soleil|solaires?|sun)\b/
+/** « Eau solaire rafraîchissante sans SPF », « huile de bronzage sans facteur de protection ». */
+const NO_FILTER = /\b(sans|without|no) (spf|fps|filtres?|facteur|indice|protection)\b/
+/** Un rayon de protection : les autobronzants et les après-soleil sont rangés à côté. */
+const SUN_SHELF = /^produit-solaire\/(?!apres-soleil|autobronzant|preparateur|huile-de-bronzage|graisse)/
+
+const protectsFromSun = (name: string): boolean => !NO_FILTER.test(name) && SUN.test(name.replace(AFTER_SUN, ' '))
+/** L'indice écrit dans le nom : « SPF 50 », ou « 50+ » seul. Zéro : il ne le dit pas. */
+const sunIndex = (name: string): number => {
+  const [, said, alone] = /\b(?:spf|fps|ip|lsf) ?(\d+)|\b(\d{2}) ?\+/.exec(name) ?? []
+  return Number(said ?? alone ?? 0)
+}
+/** Le sien ne dit pas son indice : on ne propose jamais moins de 30, la protection conseillée. */
+const SAFE_INDEX = 30
+
 /**
  * Un geste précis. Écarté si le sien ne le sert pas ; et si le sien en sert un, son
- * remplaçant aussi : une crème SPF 50 ne se remplace pas par une crème sans filtre,
- * ni un gommage par un gel douche.
+ * remplaçant aussi : un gommage ne se remplace pas par un gel douche.
  */
 const GESTURES: readonly RegExp[] = [
   /\b(yeux|eyes?|cils|sourcils|regard)\b/,
@@ -35,12 +51,15 @@ const GESTURES: readonly RegExp[] = [
   /\b(pieds?|foot|feet|jambes?|legs?)\b/,
   /\b(vergetures?|cellulite|minceur|seins?|buste)\b/,
   /\b(bain moussant|sels? de bain|bombes? de bain|bubble bath|bath (salts?|bombs?|soak))\b/,
-  /\b(solaires?|spf ?\d*|sunscreen|sun (cream|milk|lotion))\b/,
+  SUN,
+  AFTER_SUN,
   /\b(autobronzant\w*|bronz\w*|self-?tan\w*)\b/,
   /\b(barbe|beard|rasage|shave|shaving)\b/,
   /\b(intim[eo]s?|intimate)\b/,
   /\b(tattoo|tatouages?)\b/,
   /\bcroutes? de lait\b/,
+  /\b(change|fessier|diaper|nappy|wundschutz\w*)\b/,
+  /\b(dent\w*|gencives?|toothpaste|mouthwash|anti-?plaque)\b/,
   /\b(arnica|coups|bleus|ecchymoses?)\b/,
   /\b(teintee?s?|tinted|bb|cc)\b/,
   /\b(peelings?|exfoliant\w*|exfoliat\w*|gommages?|gommant\w*|scrubs?|aha|bha|retinol|retinal|acide (citrique|glycolique|salicylique|lactique|mandelique|azelaique))\b/,
@@ -72,6 +91,9 @@ export function isForSomethingElse(name: string | null, mine: string, category: 
   if (AUDIENCES.some((re) => re.test(his) && !re.test(own) && !re.test(shelf))) return true
   if (HAIR.test(his) && !HAIR.test(own) && !/^coiffure/.test(shelf)) return true
   if (isSkinAmongHair(his, shelf)) return true
+  // Le sien protège du soleil : le nom du remplaçant doit le dire aussi, avec un indice au
+  // moins égal. Le rayon ne suffit pas : une crème de change et un dentifrice y sont rangés.
+  if ((protectsFromSun(own) || SUN_SHELF.test(category ?? '')) && (!protectsFromSun(his) || sunIndex(his) < (sunIndex(own) || SAFE_INDEX))) return true
   // Un geste à lui, que ni le sien ni le rayon ne disent.
   if (GESTURES.some((re) => re.test(his) && !re.test(own) && !re.test(shelf))) return true
   // Un geste à elle, que le rayon ne dit pas : il faut que le remplaçant en partage un.
@@ -138,13 +160,23 @@ export function isForOtherSkin(name: string | null, skin: 'seche' | 'grasse' | n
   return (skin === 'seche' ? FOR_OILY_SKIN : FOR_DRY_SKIN).test(normalizeToken(name ?? ''))
 }
 
+/** Un produit pour un enfant : son rayon ou son nom le dit. */
+export const isForChild = (p: Pick<Described, 'name' | 'category'>): boolean =>
+  /^soin-et-hygiene-bebe/.test(p.category ?? '') || CHILD.test(normalizeToken(p.name ?? ''))
+
+/** Un solaire, et rien d'autre : ni un stick à lèvres, ni une crème teintée. */
+export function isSunscreen(name: string | null): boolean {
+  const n = normalizeToken(name ?? '')
+  return protectsFromSun(n) && GESTURES.every((re) => re === SUN || !re.test(n))
+}
+
 /**
  * Vrai si son nom dit qu'il sert à la même chose (ou si le sien ne dit rien). Demandé
  * au produit montré en entier. Pour un enfant, son nom doit le dire aussi.
  */
 export function saysSameUse(name: string | null, mine: Pick<Described, 'name' | 'category'>): boolean {
-  const forChild = /^soin-et-hygiene-bebe/.test(mine.category ?? '') || CHILD.test(normalizeToken(mine.name ?? ''))
-  if (forChild && !CHILD.test(normalizeToken(name ?? ''))) return false
+  if (isForChild(mine) && !CHILD.test(normalizeToken(name ?? ''))) return false
+  if (isSunscreen(mine.name)) return isSunscreen(name)
   const own = kindRow(mine.name)
   return !own || kindRow(name)?.[1] === own[1]
 }
@@ -156,6 +188,8 @@ export const isMisfiled = (p: Pick<Described, 'name' | 'category'>): boolean =>
 /** Le même geste que le sien. Un nom qui ne dit rien ne prouve pas le contraire : le rayon décide. */
 export function isSameUse(p: Described, mine: Described): boolean {
   if (isForSomethingElse(p.name, mine.name ?? '', mine.category)) return false
+  // Un solaire se choisit pour sa protection (vérifiée juste au-dessus), pas pour sa texture.
+  if (isSunscreen(mine.name) && isSunscreen(p.name)) return true
   if (isBar(p) !== isBar(mine)) return false
   if (isTrueSoap(p.ingredientsText) && !isTrueSoap(mine.ingredientsText)) return false
   const a = kindRow(p.name)
