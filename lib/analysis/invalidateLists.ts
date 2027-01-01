@@ -37,8 +37,10 @@ export function invalidateAnalysisLists(
   if (opts.routine) void queryClient.invalidateQueries({ queryKey: ['routine'] })
 }
 
-/** Un produit vient d'être vérifié pour elle : ses réponses restantes et son bilan changent. */
+/** Un produit vient d'être vérifié pour elle : ses réponses restantes, son bilan et sa routine changent. */
 export function invalidateAfterCheck(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: ['credits'] })
+  // La routine garde le résultat de chaque produit : sans ça, il y restait « à vérifier ».
+  void queryClient.invalidateQueries({ queryKey: ['routine'] })
   void queryClient.invalidateQueries({ queryKey: [CHECKED_PRODUCTS_KEY] })
 }

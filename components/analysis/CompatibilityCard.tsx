@@ -130,6 +130,8 @@ export interface ForMe {
 interface Props {
   /** Les alternatives sont juste en dessous : tout tient en une rangée. */
   compact?: boolean
+  /** En une rangée, le lien dit « Pourquoi 39 % ? » au lieu de « Ce qu'il faut retenir ». */
+  asksWhy?: boolean
   state: CheckState
   /** Les raisons du score. `null` : pas de score, ou sans son calcul. */
   why: WhyScore | null
@@ -383,6 +385,7 @@ const Closed: FC<Pick<Props, 'me' | 'premium' | 'rules'> & { warned: boolean; co
 
 export const CompatibilityCard: FC<Props> = ({
   compact = false,
+  asksWhy = false,
   state,
   why,
   onCheck,
@@ -402,6 +405,7 @@ export const CompatibilityCard: FC<Props> = ({
   // ── Ce qu'elle évite (toujours affiché, avec les noms) ─────────────────────
   const warned = avoided !== null
 
+  const moreLabel = (asksWhy && why?.title) || "Ce qu'il faut retenir"
   /** La réponse est là, en une rangée : le titre y est déjà. */
   const inOneRow = compact && state.status === 'ready' && state.compatibility !== null
   const alert = avoided ? (
@@ -496,7 +500,7 @@ export const CompatibilityCard: FC<Props> = ({
             onLayout={onRingLayout}
             pressScale={false}
             accessibilityRole="button"
-            accessibilityLabel={`${checkTitle(me.hair)} ${state.compatibility.score} sur 100, ${state.compatibility.label}. Ce qu'il faut retenir`}
+            accessibilityLabel={`${checkTitle(me.hair)} ${state.compatibility.score} sur 100, ${state.compatibility.label}. ${moreLabel}`}
             style={styles.row}
           >
             <FillRing score={state.compatibility.score} tone={state.compatibility.tone} size={RING_COMPACT} />
@@ -506,7 +510,7 @@ export const CompatibilityCard: FC<Props> = ({
                 {state.compatibility.label}
               </Text>
               <View style={styles.more}>
-                <Text style={styles.moreText}>Ce qu'il faut retenir</Text>
+                <Text style={styles.moreText}>{moreLabel}</Text>
                 <Ionicons name="chevron-forward" size={15} color={colors.roseDeep} />
               </View>
             </Animated.View>

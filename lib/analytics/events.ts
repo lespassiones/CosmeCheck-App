@@ -63,8 +63,8 @@ const SCREENS = [
 const NOTIFICATIONS = ['home', 'routine', 'history', 'scan', 'advisor', 'offer', 'product', 'ingredient', 'quiz', 'other'] as const
 const OUTCOMES = ['cancelled', 'pending', 'already_owned', 'network', 'store', 'not_allowed', 'no_product', 'identity', 'unknown'] as const
 const WHERE = ['onboarding', 'app'] as const
-/** Où sont les alternatives : haut de fiche (il ne lui va pas), bas de fiche (il est bon), parcours, ou l'écran « Tes remplacements » (`swaps`). */
-const PLACES = ['top', 'bottom', 'onboarding', 'swaps'] as const
+/** Où sont les alternatives : haut de fiche (il ne lui va pas), bas de fiche (il est bon), parcours, l'écran « Tes remplacements » (`swaps`), ou la page d'un produit de sa routine (`routine`). */
+const PLACES = ['top', 'bottom', 'onboarding', 'swaps', 'routine'] as const
 /** Pourquoi elles sont là : sous 70, à 70 ou plus, ou rien de vérifié. Jamais le score. */
 const CASES = ['below', 'above', 'unchecked'] as const
 const PLANS = ['monthly', 'yearly'] as const
@@ -114,7 +114,7 @@ export const EVENTS = {
    * de la fiche. La question : enlever un toucher en fait-il lancer plus ? Celles qui partent
    * toutes seules (Premium, produit du parcours) n'y sont pas, ni « Réessayer ».
    */
-  check_started: { from: ['home', 'sheet'] },
+  check_started: { from: ['home', 'sheet', 'routine'] },
 
   // L'offre et l'achat
   paywall_viewed: { source: PAYWALL_SOURCES, trial: 'bool' },
@@ -154,6 +154,11 @@ export const EVENTS = {
   swaps_opened: { from: ['home', 'sheet', 'purchase', 'routine', 'other'] },
   /** Le remplaçant prend la place de l'ancien dans la routine. `undone` : elle a annulé. */
   routine_item_replaced: { undone: 'bool' },
+  /**
+   * La page d'un produit de sa routine, ce qu'elle y touche. Le remplacement, lui, est
+   * `routine_item_replaced`. La question : cette page donne-t-elle une raison d'avoir une routine ?
+   */
+  routine_product_tapped: { action: ['promise', 'promise_again', 'sheet', 'alternative'] },
   notification_permission: { granted: 'bool', where: ['onboarding', 'credits', 'app'] },
   /** `kind` : `notificationKind(url)`, jamais l'adresse (elle porte un identifiant). */
   notification_opened: { kind: NOTIFICATIONS },

@@ -516,6 +516,34 @@ export const SWAPS = {
   closed: (score: string): string => `Remplaçant fermé, ${score}. Ouvrir Premium`,
 }
 
+/** La page d'un produit de sa routine. */
+export const ROUTINE_ITEM = {
+  promise: (done: boolean): string => (done ? 'Revoir sa promesse' : 'Vérifier sa promesse'),
+  sheet: 'Voir sa fiche',
+  /** Ce que coche l'alternative : trois faits au plus, tous lus dans sa liste. */
+  ticks: (f: { avoided: readonly string[] | null; helps: string | null; skin: string | null; personal: boolean }): string[] =>
+    [
+      f.avoided && `Sans ${f.avoided.join(' ni ') || 'ce que tu évites'}`,
+      f.helps && `Un bon ingrédient pour ${f.helps}`,
+      f.personal && f.skin && `Vérifié pour ${f.skin}`,
+      'Même usage que le tien',
+    ]
+      .filter((t): t is string => Boolean(t))
+      .slice(0, 3),
+  /** Ce que le remplacement change dans la note de sa routine, calculé par le vrai moteur. */
+  gain: (from: string, to: string): { before: string; strong: string } => ({
+    before: `Avec lui, ta routine passe de ${from} à `,
+    strong: `${to}/20.`,
+  }),
+  put: 'Le mettre à la place',
+  done: "C'est fait. Il est dans ta routine.",
+  /** Le seul trouvé est déjà à elle. */
+  already: "Le mieux que j'ai trouvé est déjà dans ta routine.",
+  unreadable: "Je n'ai pas la liste d'ingrédients de ce produit.",
+  /** Le nom n'y est pas : un lecteur d'écran ne doit pas le dire. */
+  closed: (facts: string): string => `Alternative fermée, ${facts}. Ouvrir Premium`,
+}
+
 /** Ce que sa routine fait pour ses objectifs : avec Premium. */
 export const GOALS_CLOSED = {
   text: (goals: number): string =>

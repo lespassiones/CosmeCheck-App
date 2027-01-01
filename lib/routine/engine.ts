@@ -135,6 +135,17 @@ function penaltyPerUse(score: number | null): number {
   return Math.max(0, 20 - score);
 }
 
+/** La note d'une routine, sans arrondi. `lib/routine/swapGain.ts` s'en sert pour dire ce que change un remplacement. */
+export function scoreOf(list: readonly Pick<RoutineProduct, "frequency" | "score">[]): number {
+  if (list.length === 0) return 20;
+  const total = list.reduce((s, p) => s + FREQ_WEIGHT[p.frequency], 0);
+  const weighted = list.reduce(
+    (s, p) => s + penaltyPerUse(p.score) * FREQ_WEIGHT[p.frequency],
+    0,
+  );
+  return Math.max(0, Math.min(20, 20 - weighted / Math.max(total, 0.0001)));
+}
+
 /** Un allergène parfumant UE présent dans 2+ produits, avec les ids concernés. */
 export type AllergenOverlapEntry = {
   inciName: string;
@@ -199,16 +210,6 @@ export function computeRoutineMetrics(products: RoutineProduct[]): RoutineMetric
   }
 
   const totalUseUnits = products.reduce((sum, p) => sum + FREQ_WEIGHT[p.frequency], 0);
-
-  function scoreOf(list: RoutineProduct[]): number {
-    if (list.length === 0) return 20;
-    const total = list.reduce((s, p) => s + FREQ_WEIGHT[p.frequency], 0);
-    const weighted = list.reduce(
-      (s, p) => s + penaltyPerUse(p.score) * FREQ_WEIGHT[p.frequency],
-      0,
-    );
-    return Math.max(0, Math.min(20, 20 - weighted / Math.max(total, 0.0001)));
-  }
   const exposureScore = scoreOf(products);
 
   // Tag exposure - weighted by frequency, sum across all products.
