@@ -300,6 +300,37 @@ export function bilanTitle(b: Bilan): { text: string; strong: string } | null {
   return { text: `${start}${b.keep} à garder, ${strong}`, strong }
 }
 
+/** La feuille qui s'ouvre quand il n'y a plus de réponse gratuite. `when` : « lundi ». */
+export function bilanSheet(f: { bilan: Bilan; when: string | null }): {
+  title: { text: string; strong: string }
+  sub: string
+  buy: string
+  later: string
+} {
+  const title = bilanTitle(f.bilan)
+  const left = title ? (f.bilan.left ?? 0) : 0
+  const rest = left > 0 ? `Il t'en reste ${f.bilan.atLeast ? 'au moins ' : ''}${left} à vérifier. ` : ''
+  return {
+    title: title ?? { text: 'Tu as utilisé tes réponses gratuites', strong: 'réponses gratuites' },
+    sub: rest || title || f.when ? `${rest}${nextAnswerLine(f.when)}` : 'Avec Premium, tu continues tout de suite.',
+    buy: left > 0 || f.bilan.replace > 0 ? "Finir aujourd'hui" : 'Continuer avec Premium',
+    later: f.when ? `Continuer ${f.when}` : 'Plus tard',
+  }
+}
+
+/** Elle choisit d'attendre : on lui propose de la prévenir, une fois. */
+export const REMIND = {
+  title: (when: string): string => `Je te préviens ${when} ?`,
+  text: 'Une seule notification, quand ta réponse gratuite revient.',
+  yes: 'Oui, préviens-moi',
+  no: 'Non merci',
+  done: (when: string): string => `C'est noté. Je te préviens ${when}.`,
+  push: {
+    title: 'Ta réponse gratuite est revenue',
+    body: (left: number): string => (left > 0 ? `Il te reste ${products(left)} à vérifier. On continue ?` : 'Quel produit on regarde ?'),
+  },
+}
+
 // ── Le corps de l'offre ──────────────────────────────────────────────────
 
 export const OFFER_PARTS = {

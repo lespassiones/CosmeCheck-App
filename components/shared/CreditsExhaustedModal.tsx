@@ -1,20 +1,12 @@
 /**
- * CreditsExhaustedModal : feuille « Plus de crédits aujourd'hui », qui monte
- * du bas de l'écran quand une fonction IA est refusée faute de crédits.
+ * CreditsExhaustedModal : la feuille qui monte du bas quand une fonction est refusée
+ * faute de réponse de Perle. Depuis le 01/01/2027, elle montre « Ton bilan »
+ * (`components/offer/BilanSheet.tsx`) ; ici, la fenêtre et ses gestes.
  *
- * Refonte du 28/09/2026 (maquette validée) : poignée, éclair barré, titre,
- * deux lignes (« Tes 5 crédits reviennent à 2 h. » / « Premium en donne 50 par
- * jour. »), bouton noir « Voir Premium », « Plus tard ». Remplace l'ancienne
- * carte centrée, qui promettait des « analyses illimitées » (faux).
- *
- *   - Chiffres LUS, jamais écrits : quota de la personne (payload du 429, sinon
- *     `useCredits`), quota Premium dans `credit_tiers` (`useCreditTiers`).
- *   - Heure de retour réelle : minuit UTC converti en heure locale
- *     (`lib/credits/resetLabel.ts`).
- *   - Membre Premium : pas d'upsell, un simple « Compris ».
- *   - Fermeture : « Plus tard », tap sur le fond, retour Android, ou glisser la
+ *   - Fermeture : « Continuer lundi », tap sur le fond, retour Android, ou glisser la
  *     feuille vers le bas. On reste sur l'écran en cours.
  *   - Motion : timings seulement (pas de ressort), ReduceMotion.System.
+ *   - Mesure : vue, et ce qu'elle a choisi (jamais pour une abonnée).
  *
  * Pilotée par `useExhaustedStore` (lib/credits/exhaustedStore.ts), qui écoute
  * l'évènement 'cosmecheck:credits-exhausted'. Montée une fois à la racine
@@ -22,9 +14,8 @@
  */
 
 import { useCallback, useEffect, useRef, useState, type FC } from 'react'
-import { Modal, Platform, StyleSheet, Text, View } from 'react-native'
+import { Modal, Platform, StyleSheet, View } from 'react-native'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
-import { Feather } from '@expo/vector-icons'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useQueryClient } from '@tanstack/react-query'
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler'
@@ -37,15 +28,13 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated'
 
-import { colors } from '@/constants/colors'
-import { radius, spacing } from '@/constants/spacing'
-import { fontFamilies } from '@/constants/typography'
+import { BilanSheet, type BilanChoice } from '@/components/offer/BilanSheet'
+import { NIGHT_LINE, PAYWALL_NIGHT } from '@/components/offer/theme'
+import { spacing } from '@/constants/spacing'
+import { useIsPremium } from '@/hooks/useIsPremium'
+import { phCapture } from '@/lib/analytics/posthog'
 import { openOffer } from '@/lib/offer/openOffer'
-import { useCredits } from '@/hooks/useCredits'
-import { periodLabel, useCreditTiers } from '@/hooks/useCreditTiers'
-import { useProfile } from '@/hooks/useProfile'
 import { haptic } from '@/lib/haptics'
-import { creditsResetLabel } from '@/lib/credits/resetLabel'
 import { useExhaustedStore } from '@/lib/credits/exhaustedStore'
 import { runAfterModalClose } from '@/lib/navigation/afterModalClose'
 
@@ -62,12 +51,8 @@ export const CreditsExhaustedModal: FC = () => {
   const insets = useSafeAreaInsets()
   const queryClient = useQueryClient()
   const open = useExhaustedStore((s) => s.open)
-  const payload = useExhaustedStore((s) => s.payload)
   const hide = useExhaustedStore((s) => s.hide)
-  const { limit: myLimit } = useCredits()
-  const { data: tiers } = useCreditTiers()
-  const { profile } = useProfile()
-  const isPremium = profile?.tier === 'premium'
+  const premium = useIsPremium()
 
   // Gardée montée le temps de l'animation de fermeture.
   const [mounted, setMounted] = useState(false)
@@ -93,6 +78,7 @@ export const CreditsExhaustedModal: FC = () => {
     if (open) {
       setMounted(true)
       haptic.warning()
+      if (!premium) phCapture('credits_exhausted_viewed')
       // La pastille crédits doit afficher 0 dès maintenant.
       void queryClient.invalidateQueries({ queryKey: ['credits'] })
       translateY.value = HIDDEN_Y
@@ -123,33 +109,18 @@ export const CreditsExhaustedModal: FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
 
-  const myTier = isPremium ? tiers?.premium : tiers?.free
-  const quota = payload.limit ?? (myLimit > 0 ? myLimit : myTier?.amount ?? null)
-  const period = myTier?.period ?? 'daily'
-  const resetsAt = creditsResetLabel(period)
-  const premium = tiers?.premium
-
-  const title = period === 'daily' ? "Plus de crédits aujourd'hui" : 'Plus de crédits pour le moment'
-  const backLine =
-    quota && resetsAt
-      ? `Tes ${quota} crédits reviennent ${resetsAt}.`
-      : resetsAt
-        ? `Tes crédits reviennent ${resetsAt}.`
-        : 'Tes crédits reviennent à la prochaine période.'
-  const premiumPer = premium ? periodLabel(premium.period) : ''
-  const premiumLine =
-    !isPremium && premium ? `Premium en donne ${premium.amount}${premiumPer ? ` ${premiumPer}` : ''}.` : null
-
-  // Déjà fermée côté store mais encore montée : on force le démontage.
-  const close = () => (useExhaustedStore.getState().open ? hide() : setMounted(false))
-
-  const goPremium = () => {
-    haptic.press()
+  const choose = (choice: BilanChoice) => {
+    // Déjà fermée côté store mais encore montée : on force le démontage.
+    if (!useExhaustedStore.getState().open) return setMounted(false)
+    if (!premium) phCapture('credits_exhausted_choice', { choice })
     hide()
+    if (choice !== 'premium') return
+    haptic.press()
     // /offre est un écran natif « modal » : l'ouvrir pendant la sortie de
     // cette fenêtre (220 ms) peut laisser un calque qui bloque tout (iOS).
     runAfterModalClose(() => openOffer('credits'))
   }
+  const close = () => choose('close')
 
   // Glisser la feuille vers le bas pour la fermer.
   // Désactivé pendant la fermeture : un glissé l'aurait interrompue.
@@ -160,7 +131,7 @@ export const CreditsExhaustedModal: FC = () => {
     })
     .onEnd((e) => {
       if (translateY.value > DISMISS_DISTANCE || e.velocityY > DISMISS_VELOCITY) {
-        runOnJS(hide)()
+        runOnJS(close)()
       } else {
         translateY.value = withTiming(0, OPEN)
       }
@@ -201,35 +172,7 @@ export const CreditsExhaustedModal: FC = () => {
           >
             <View style={styles.handle} />
 
-            <Feather name="zap-off" size={44} color={colors.ink} style={styles.icon} />
-
-            <Text style={styles.title} accessibilityRole="header">
-              {title}
-            </Text>
-            <Text style={styles.body}>
-              {backLine}
-              {premiumLine ? `\n${premiumLine}` : ''}
-            </Text>
-
-            <Pressable
-              onPress={isPremium ? close : goPremium}
-              haptic={isPremium ? 'secondary' : 'none'}
-              style={({ pressed }) => [styles.primary, pressed && styles.pressed]}
-              accessibilityRole="button"
-            >
-              <Text style={styles.primaryLabel}>{isPremium ? 'Compris' : 'Voir Premium'}</Text>
-            </Pressable>
-
-            {!isPremium ? (
-              <Pressable
-                onPress={close}
-                style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}
-                accessibilityRole="button"
-                hitSlop={6}
-              >
-                <Text style={styles.secondaryLabel}>Plus tard</Text>
-              </Pressable>
-            ) : null}
+            <BilanSheet onChoice={choose} />
           </Animated.View>
         </GestureDetector>
       </GestureHandlerRootView>
@@ -241,49 +184,19 @@ const styles = StyleSheet.create({
   root: { flex: 1, justifyContent: 'flex-end' },
   backdrop: { backgroundColor: 'rgba(15,23,42,0.45)' },
   sheet: {
-    backgroundColor: colors.surface,
+    backgroundColor: PAYWALL_NIGHT,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.sm,
-    alignItems: 'center',
     boxShadow: '0px -8px 24px rgba(15, 23, 42, 0.18)',
   },
   handle: {
     width: 44,
     height: 5,
     borderRadius: 3,
-    backgroundColor: colors.gray300,
-    marginBottom: spacing.xl,
+    alignSelf: 'center',
+    backgroundColor: NIGHT_LINE,
+    marginBottom: spacing.lg,
   },
-  icon: { marginBottom: spacing.lg },
-  title: {
-    fontFamily: fontFamilies.bold,
-    fontSize: 24,
-    lineHeight: 30,
-    letterSpacing: -0.4,
-    color: colors.ink,
-    textAlign: 'center',
-  },
-  body: {
-    fontFamily: fontFamilies.regular,
-    fontSize: 16,
-    lineHeight: 23,
-    color: colors.inkMuted,
-    textAlign: 'center',
-    marginTop: spacing.sm,
-  },
-  primary: {
-    alignSelf: 'stretch',
-    height: 54,
-    borderRadius: radius.full,
-    backgroundColor: colors.ink,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: spacing.xl,
-  },
-  primaryLabel: { fontFamily: fontFamilies.semiBold, fontSize: 17, color: colors.surface },
-  secondary: { paddingVertical: spacing.md, marginTop: spacing.xs },
-  secondaryLabel: { fontFamily: fontFamilies.semiBold, fontSize: 16, color: colors.ink },
-  pressed: { opacity: 0.7 },
 })

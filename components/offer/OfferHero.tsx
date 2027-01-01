@@ -30,14 +30,15 @@ const cut = (text: string, strong: string): [string, string, string] => {
   return at < 0 ? [text, '', ''] : [text.slice(0, at), strong, text.slice(at + strong.length)]
 }
 
-const Slots: FC<{ slots: OfferSlots }> = ({ slots }) => {
+/** Ses produits vérifiés, leur score, et une case « ? » par produit qui reste. */
+export const Slots: FC<{ slots: OfferSlots }> = ({ slots }) => {
   const { width } = useWindowDimensions()
   const room = Math.min(width, FLOW_MAX_WIDTH) - GUTTER * 2
   const size = Math.min(60, Math.floor((room - GAP * (MAX_SLOTS - 1)) / MAX_SLOTS))
   const left = slots.closed + slots.more
   const said = [
     ...slots.checked.map((p) => `${p.name}, ${p.score} sur 100`),
-    `${left} ${left > 1 ? 'autres' : 'autre'}`,
+    ...(left > 0 ? [`${left} ${left > 1 ? 'autres' : 'autre'}`] : []),
   ].join('. ')
   const tiles = [
     ...slots.checked.map((p) => <ProductTile key={p.key} imageUrl={p.imageUrl} score={p.score} size={size} />),

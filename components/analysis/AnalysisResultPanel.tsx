@@ -57,16 +57,10 @@ import { loadReviewState, saveReviewState } from '@/lib/review/storage'
 import { markDone, markShown, reviewChannel, shouldAskReview } from '@/lib/review/prompt'
 import { requestSystemReview } from '@/lib/review/storeReview'
 import { NotifPromptCard } from '@/components/notifications/NotifPromptCard'
-import { phCapture } from '@/lib/analytics/posthog'
-import {
-  markNotifPromptGranted,
-  markNotifPromptSkipped,
-  shouldReaskNotifications,
-} from '@/lib/notifications/optInPrompt'
+import { markNotifPromptSkipped, shouldReaskNotifications } from '@/lib/notifications/optInPrompt'
 import { loadNotifPromptState, readScanCount, saveNotifPromptState } from '@/lib/notifications/optInStorage'
 import { readNotificationPrefs } from '@/lib/notifications/prefs'
-import { requestPermission } from '@/lib/notifications/scheduler'
-import { registerPushToken } from '@/lib/notifications/pushToken'
+import { useEnableNotifications } from '@/hooks/useEnableNotifications'
 import { ProductToolsSection } from './ProductToolsSection'
 import { ProcessingOverlay } from '@/components/shared/ProcessingOverlay'
 import { useCredits } from '@/hooks/useCredits'
@@ -141,7 +135,7 @@ export const AnalysisResultPanel: FC<Props> = ({
   productType,
 }) => {
   const router = useRouter()
-  const { restrictions, profile, updateProfile } = useProfile()
+  const { restrictions, profile } = useProfile()
   const [detailsExpanded, setDetailsExpanded] = useState(false)
   const [showReview, setShowReview] = useState(false)
   const [showNotifPrompt, setShowNotifPrompt] = useState(false)
@@ -187,24 +181,11 @@ export const AnalysisResultPanel: FC<Props> = ({
     })()
   }, [profile?.preferences])
 
+  const enableNotifications = useEnableNotifications('app')
   const handleNotifAccept = useCallback(() => {
     setShowNotifPrompt(false)
-    void (async () => {
-      try {
-        const granted = await requestPermission()
-        phCapture('notification_permission', { granted, where: 'app' })
-        const prefs = readNotificationPrefs(
-          (profile?.preferences as Record<string, unknown> | null | undefined)
-            ?.notifications as Record<string, unknown> | null | undefined,
-        )
-        await updateProfile({ notifications: { ...prefs, enabled: true, promptSeen: true } })
-        if (granted) await registerPushToken()
-        await saveNotifPromptState(markNotifPromptGranted(await loadNotifPromptState()))
-      } catch {
-        // best-effort
-      }
-    })()
-  }, [profile?.preferences, updateProfile])
+    void enableNotifications()
+  }, [enableNotifications])
 
   const handleNotifDismiss = useCallback(() => {
     // La sollicitation a déjà été consommée à l'affichage : on ferme simplement.

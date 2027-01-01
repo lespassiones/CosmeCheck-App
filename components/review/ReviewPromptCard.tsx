@@ -54,7 +54,7 @@ export const ReviewPromptCard: FC<Props> = ({ onAccept, onDismiss }) => {
         <View style={styles.headerText}>
           <Text style={styles.title}>Tu aimes CosmeCheck ?</Text>
           <Text style={styles.sub}>
-            Ton avis aide d'autres personnes a decrypter leurs cosmetiques. Ca prend 10 secondes.
+            Ton avis aide d'autres personnes à décrypter leurs cosmétiques. Ça prend 10 secondes.
           </Text>
         </View>
       </View>

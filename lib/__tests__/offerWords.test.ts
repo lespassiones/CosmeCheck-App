@@ -1,5 +1,7 @@
 /** Les mots de la fiche : accordés, comptés, et « pour toi » seulement avec son accord. */
+import { buildBilan, type CheckedProduct } from '@/lib/offer/bilan'
 import { DEFAULT_RULES } from '@/lib/offer/rules'
+import { reminderDate } from '@/lib/notifications/freeAnswerReminder'
 import * as W from '@/lib/offer/words'
 
 const NB = String.fromCharCode(0xa0)
@@ -57,5 +59,40 @@ describe('remplacer', () => {
   it('ses objectifs', () => {
     expect(W.GOALS_CLOSED.text(3)).toMatch(/^Tes 3 objectifs sont-ils couverts \?/)
     expect(W.GOALS_CLOSED.text(1)).toMatch(/^Ton objectif est-il couvert \?/)
+  })
+})
+
+describe('ton bilan, quand il n y a plus de réponse gratuite', () => {
+  const product = (key: string, score: number): CheckedProduct => ({ key, brand: null, name: key, imageUrl: null, score })
+  const sheet = (scores: number[], perDay: number | null, when: string | null = 'lundi') => {
+    const s = W.bilanSheet({ bilan: buildBilan(scores.map((n, i) => product(`p${i}`, n)), perDay), when })
+    expect(s.title.text).toContain(s.title.strong)
+    return [plain(s.title.text), plain(s.sub), s.buy, s.later]
+  }
+  it('ses produits, ce qu il reste, et deux choix', () => {
+    expect(sheet([84, 12, 26], 5)).toEqual([
+      '3 produits vérifiés : 1 à garder, 2 à remplacer',
+      "Il t'en reste 2 à vérifier. Ta prochaine réponse gratuite arrive lundi.",
+      "Finir aujourd'hui",
+      'Continuer lundi',
+    ])
+  })
+  it('tout est vérifié et lui va : rien à « finir »', () => {
+    expect(sheet([84, 90], 2).slice(1, 3)).toEqual(['Ta prochaine réponse gratuite arrive lundi.', 'Continuer avec Premium'])
+  })
+  it('elle a tout dépensé avec Perle : aucun produit inventé', () => {
+    expect(sheet([], 5)).toEqual([
+      'Tu as utilisé tes réponses gratuites',
+      'Ta prochaine réponse gratuite arrive lundi.',
+      'Continuer avec Premium',
+      'Continuer lundi',
+    ])
+    expect(sheet([], null, null)[1]).toBe('Avec Premium, tu continues tout de suite.')
+  })
+  it('le rappel : lundi à midi et quart, après le retour des réponses', () => {
+    const jeudi = reminderDate(new Date(2026, 11, 31, 22, 30))
+    expect([jeudi.getDay(), jeudi.getDate(), jeudi.getHours(), jeudi.getMinutes()]).toEqual([1, 4, 12, 15])
+    expect(reminderDate(new Date(2027, 0, 4, 9)).getDate()).toBe(11)
+    expect(W.REMIND.push.body(1)).toContain('1')
   })
 })

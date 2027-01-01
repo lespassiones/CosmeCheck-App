@@ -7,6 +7,8 @@
  * marqué `hard_paywall` par une ancienne version, le compte existant, et la
  * personne dont les crédits sont finis.
  */
+import { EMPTY_BILAN } from '@/lib/offer/bilan'
+import { bilanSheet } from '@/lib/offer/words'
 import { readdirSync, readFileSync, statSync } from 'fs'
 import { join } from 'path'
 
@@ -145,7 +147,11 @@ describe('crédits finis', () => {
 
     const feuille = lire('components/shared/CreditsExhaustedModal.tsx')
     expect(feuille).toContain("openOffer('credits')")
-    expect(feuille).toContain('Plus tard')
+    // Toujours une sortie écrite : « Continuer lundi », ou « Plus tard » quand on ne sait pas quand.
+    expect(lire('components/offer/BilanSheet.tsx')).toContain('label={said.later}')
+    for (const when of ['lundi', 'demain', null]) {
+      expect(bilanSheet({ bilan: EMPTY_BILAN, when }).later).toBe(when ? `Continuer ${when}` : 'Plus tard')
+    }
     const prefs = { onboardingShown: true, paywall_shown: true }
     expect(resolveAuthRoute(connecte(prefs, 'offre'))).toBeNull()
   })
