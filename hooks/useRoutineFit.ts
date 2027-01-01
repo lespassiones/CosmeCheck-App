@@ -5,7 +5,7 @@
  */
 import { useMemo } from 'react'
 
-import { useProfile } from '@/hooks/useProfile'
+import { useAnswers } from '@/hooks/useAnswers'
 import type { RoutineItem } from '@/hooks/useRoutine'
 import { GOOD_FOR_YOU } from '@/lib/offer/goodForYou'
 import { knowsHer } from '@/lib/offer/person'
@@ -21,18 +21,17 @@ export interface RoutineFit {
 }
 
 export function useRoutineFit(items: readonly RoutineItem[]): RoutineFit {
-  const { profile, isLoading } = useProfile()
-  const preferences = profile?.preferences
+  const { answers: preferences, settled } = useAnswers()
   return useMemo(() => {
     const scores = items.flatMap((it) => {
       const mine = it.analysis && routineProduct(preferences, it.analysis)
       return mine ? [mine.score] : []
     })
     return {
-      ready: !isLoading,
+      ready: settled,
       personal: knowsHer(preferences),
       scores,
       low: scores.filter((s) => s < GOOD_FOR_YOU).length,
     }
-  }, [items, preferences, isLoading])
+  }, [items, preferences, settled])
 }

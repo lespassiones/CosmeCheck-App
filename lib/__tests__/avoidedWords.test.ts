@@ -7,7 +7,8 @@ jest.mock('@/lib/supabase/client', () => ({ db: jest.fn(), supabase: {} }))
 
 import { avoidsSomething, readAvoided } from '@/lib/analysis/refusedWords'
 import type { AnalyseItem } from '@/lib/analysis/types'
-import { avoidedNames, draftFromProfile, readFromItems } from '@/lib/offer/profileDraft'
+import { avoidedNames, draftFromProfile } from '@/lib/offer/profileDraft'
+import { readFromItems } from '@/lib/onboarding/productLookup'
 import { knowsHer } from '@/lib/offer/person'
 import { compatFor, containsAvoided } from '@/lib/onboarding/alternative'
 import type { ScannedProduct } from '@/lib/onboarding/draft'

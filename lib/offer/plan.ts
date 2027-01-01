@@ -4,7 +4,7 @@
  * produit vérifié, et juste après l'achat.
  *
  *   - il en reste à vérifier : le suivant ;
- *   - tout est vérifié : remplacer le moins bon qui peut l'être (`hooks/useFirstSwap.ts`) ;
+ *   - tout est vérifié : remplacer ceux qui peuvent l'être (`hooks/useSwapList.ts`) ;
  *   - tout lui va : scanner avant le prochain achat.
  *
  * Pur, essayé dans `lib/__tests__/offerPlan.test.ts`.
@@ -12,8 +12,8 @@
 import type { Bilan } from '@/lib/offer/bilan'
 import { PLAN, bilanShort, bilanTitle, nextAnswerLine, type Said } from '@/lib/offer/words'
 
-/** Ce que fait le bouton : `offer` ouvre Premium, `sheet` rouvre la fiche du moins bon. */
-export type PlanDo = 'scan' | 'offer' | 'sheet'
+/** Ce que fait le bouton : `offer` ouvre Premium, `swaps` l'écran « Tes remplacements ». */
+export type PlanDo = 'scan' | 'offer' | 'swaps'
 
 export interface Plan {
   /** Le nom envoyé à la mesure (`home_plan_tapped`). */
@@ -25,8 +25,6 @@ export interface Plan {
   /** Sous les produits. `null` : rien à ajouter. */
   line: string | null
   button: string
-  /** La fiche à rouvrir, pour `sheet`. */
-  analysisId: string | null
 }
 
 /**
@@ -62,7 +60,6 @@ export function planFor(p: {
       short: PLAN.startShort(bilan, p.personal),
       line: null,
       button: PLAN.first,
-      analysisId: null,
     }
   }
   if (left > 0) {
@@ -73,16 +70,12 @@ export function planFor(p: {
       title: PLAN.progress(bilan),
       line: out ? nextAnswerLine(p.when) : null,
       button: out ? PLAN.finish : PLAN.next(bilan),
-      analysisId: null,
     }
   }
   const title = bilanTitle(bilan) ?? PLAN.start(bilan, p.personal)
   const short = bilanShort(bilan) ?? undefined
-  const worst = bilan.checked
-    .filter((c) => c.analysisId)
-    .reduce<Bilan['checked'][number] | null>((low, c) => (low && low.score <= c.score ? low : c), null)
-  if (bilan.replace > 0 && worst?.analysisId && p.swappable !== false) {
-    return { action: 'replace', does: 'sheet', title, short, line: null, button: PLAN.replace(bilan), analysisId: worst.analysisId }
+  if (bilan.replace > 0 && p.swappable !== false) {
+    return { action: 'replace', does: 'swaps', title, short, line: null, button: PLAN.replace(bilan) }
   }
-  return { action: 'scan', does: 'scan', title, short, line: null, button: PLAN.another, analysisId: null }
+  return { action: 'scan', does: 'scan', title, short, line: null, button: PLAN.another }
 }

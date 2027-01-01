@@ -54,7 +54,7 @@ const SCREENS = [
   'home', 'history', 'profil', 'routine', 'scan',
   'advisor', 'advisor/recommendations', 'alternatives/[ean]', 'analyse/[id]', 'analyse/ingredients/[id]', 'compare',
   'ingredient', 'ingredient/[slug]', 'offre', 'premium', 'promesses/[id]', 'promesses/nouvelle', 'quiz/[id]',
-  'profile', 'profile/beauty', 'profile/credits', 'profile/objectives', 'profile/restrictions',
+  'remplacements', 'profile', 'profile/beauty', 'profile/credits', 'profile/objectives', 'profile/restrictions',
   'routine/exposition', 'routine/favoris', 'routine/item/[id]', 'routine/produits',
   'legal/about', 'legal/cgu', 'legal/mentions', 'legal/privacy',
   'welcome', 'sign-in', 'sign-up', 'forgot-password', 'reset-password', 'onboarding', 'not-found',
@@ -63,8 +63,8 @@ const SCREENS = [
 const NOTIFICATIONS = ['home', 'routine', 'history', 'scan', 'advisor', 'offer', 'product', 'ingredient', 'quiz', 'other'] as const
 const OUTCOMES = ['cancelled', 'pending', 'already_owned', 'network', 'store', 'not_allowed', 'no_product', 'identity', 'unknown'] as const
 const WHERE = ['onboarding', 'app'] as const
-/** Où sont les alternatives : haut de fiche (il ne lui va pas), bas de fiche (il est bon), ou parcours. */
-const PLACES = ['top', 'bottom', 'onboarding'] as const
+/** Où sont les alternatives : haut de fiche (il ne lui va pas), bas de fiche (il est bon), parcours, ou l'écran « Tes remplacements » (`swaps`). */
+const PLACES = ['top', 'bottom', 'onboarding', 'swaps'] as const
 /** Pourquoi elles sont là : sous 70, à 70 ou plus, ou rien de vérifié. Jamais le score. */
 const CASES = ['below', 'above', 'unchecked'] as const
 const PLANS = ['monthly', 'yearly'] as const
@@ -103,7 +103,8 @@ export const EVENTS = {
   // Les verrous
   /** Un verrou est à l'écran. Une fois par ouverture d'écran. `place` et `case` : les remplaçants d'une fiche. */
   lock_viewed: { source: LOCKS, place: PLACES, case: CASES },
-  lock_tapped: { source: LOCKS, place: PLACES, case: CASES },
+  /** `title` : le numéro du titre, de 1 à 5, sur un produit pas encore vérifié. La question : lequel donne envie ? */
+  lock_tapped: { source: LOCKS, place: PLACES, case: CASES, title: 'count' },
   /** Plus de réponse gratuite : son bilan s'affiche. */
   credits_exhausted_viewed: {},
   credits_exhausted_choice: { choice: ['premium', 'monday', 'close'] },
@@ -135,6 +136,8 @@ export const EVENTS = {
   screen_viewed: { screen: SCREENS },
   /** La carte du haut de l'accueil. */
   home_plan_tapped: { action: ['verify', 'replace', 'scan', 'goals', 'ask'] },
+  /** Une pépite du jour touchée : sa place dans le carrousel, 1 pour la première. La question : glisse-t-on jusqu'au bout ? */
+  nugget_tapped: { position: 'count' },
   scan_completed: { source: ['barcode', 'ocr', 'search', 'manual', 'link'] },
   scan_not_found: { where: WHERE },
   /**
@@ -159,7 +162,7 @@ export const EVENTS = {
 } as const satisfies Record<string, Record<string, Rule>>
 
 /** N'ont de sens que pour les remplaçants d'une fiche : leur absence ailleurs n'est pas un oubli. */
-const MAY_MISS: readonly string[] = ['place', 'case']
+const MAY_MISS: readonly string[] = ['place', 'case', 'title']
 
 export type EventName = keyof typeof EVENTS
 type ValueOf<R> = R extends readonly (infer V)[] ? V : R extends 'bool' ? boolean | null : R extends 'count' ? number : string | null

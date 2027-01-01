@@ -11,7 +11,7 @@
  * La même rangée partout : fiche d'un produit, en haut ou en bas, et parcours.
  */
 import type { FC } from 'react'
-import { PixelRatio, Platform, StyleSheet, Text, View } from 'react-native'
+import { PixelRatio, Platform, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native'
 import { Image } from 'expo-image'
 import { Ionicons } from '@expo/vector-icons'
 
@@ -35,16 +35,25 @@ const TILE_MAX = 88
 /** Calculé une fois pour la plus grande case : sur une plus petite, c'est un peu plus flou. */
 const BLUR = blurFor(Platform.OS, TILE_MAX, PixelRatio.get())
 
+/** La photo d'un produit fermé : floutée au décodage, une seule fois. La nette ne passe jamais à l'écran, et rien ne coûte au défilement. */
+export const ClosedPhoto: FC<{ imageUrl: string | null; style?: StyleProp<ViewStyle> }> = ({ imageUrl, style }) => (
+  <View style={[styles.photo, style]}>
+    {imageUrl ? <FilledPhoto uri={imageUrl} blurRadius={BLUR} /> : null}
+    <View style={styles.lock}>
+      <Ionicons name="lock-closed" size={11} color={colors.ink} />
+    </View>
+  </View>
+)
+
+/** À la place de son nom : une trace floue, la même image pour tous. Elle ne dit rien. */
+export const ClosedName: FC<{ name: number }> = ({ name }) => (
+  <Image source={NAMES[name % NAMES.length]} style={styles.name} contentFit="contain" accessible={false} />
+)
+
 const Tile: FC<{ product: RowProduct; personal: boolean; name: number }> = ({ product, personal, name }) => (
   <View style={styles.tile}>
-    <View style={styles.photo}>
-      {/* Floutée au décodage, une seule fois : la photo nette ne passe jamais à l'écran, et rien ne coûte au défilement. */}
-      {product.imageUrl ? <FilledPhoto uri={product.imageUrl} blurRadius={BLUR} /> : null}
-      <View style={styles.lock}>
-        <Ionicons name="lock-closed" size={11} color={colors.ink} />
-      </View>
-    </View>
-    <Image source={NAMES[name % NAMES.length]} style={styles.name} contentFit="contain" accessible={false} />
+    <ClosedPhoto imageUrl={product.imageUrl} />
+    <ClosedName name={name} />
     {personal ? (
       <Text style={[styles.score, { color: scoreColor(product.score) }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
         {scoreText(product.score, true)}

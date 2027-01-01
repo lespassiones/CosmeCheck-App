@@ -46,7 +46,7 @@ describe('ses derniers produits, sur l accueil', () => {
 
 describe('remplacer', () => {
   const facts = (over: Partial<W.AlternativesFacts> = {}): W.AlternativesFacts => ({
-    aim: 'better', count: 4, higher: true, personal: true, warned: false, skin: 'ta peau sèche', avoided: ['parfum'], helped: null, ...over,
+    aim: 'better', count: 4, higher: true, personal: true, warned: false, skin: 'ta peau sèche', avoided: ['parfum'], helped: null, title: 1, ...over,
   })
   const title = (over: Partial<W.AlternativesFacts> = {}) => {
     const t = W.alternativesTitle(facts(over))
@@ -66,9 +66,24 @@ describe('remplacer', () => {
     // Il contient ce qu'elle évite : les autres ne lui vont pas « aussi ».
     expect(title({ aim: 'also', warned: true })[0]).toBe('4 autres produits te vont')
   })
-  it('rien de vérifié : les notes, et rien sur elle', () => {
-    expect(title({ aim: 'rated' })).toEqual(['Mieux notés dans le même rayon', "Sans parfum, comme tu l'as demandé."])
-    expect(title({ aim: 'rated', higher: false, count: 1, avoided: ['parfum', 'alcool'] })).toEqual(['Bien noté dans le même rayon', 'Sans parfum ni alcool.'])
+  it('rien de vérifié : cinq titres, le vrai nombre, et le singulier', () => {
+    const all = (count: number) => ([1, 2, 3, 4, 5] as const).map((no) => title({ aim: 'rated', title: no, count })[0])
+    expect(all(11)).toEqual([
+      'Les alternatives faites pour toi',
+      '11 alternatives pour toi',
+      'Tes meilleures alternatives',
+      'Mieux pour toi : 11 alternatives',
+      'Des alternatives choisies pour toi',
+    ])
+    expect(all(1)).toEqual([
+      'Une alternative faite pour toi',
+      'Une alternative pour toi',
+      'Ta meilleure alternative',
+      'Mieux pour toi : une alternative',
+      'Une alternative choisie pour toi',
+    ])
+    expect(title({ aim: 'rated' })[1]).toBe("Sans parfum, comme tu l'as demandé.")
+    expect(W.offeredTitle(facts({ aim: 'rated', title: 5 })).text).toBe('Une alternative choisie pour toi')
     expect(W.alternativesTitle(facts({ aim: 'rated', avoided: null })).sub).toBeNull()
   })
   it('sans son accord : mieux notés, même sous 70', () => {
@@ -80,7 +95,9 @@ describe('remplacer', () => {
         for (const higher of [true, false]) {
           const f = facts({ ...over, count, higher, helped: { count: 1, concern: 'tes boutons' } })
           const t = W.alternativesTitle(f)
-          for (const text of [t.text, t.sub ?? '', W.offeredTitle(f).text, W.othersLine(f)]) expect(text).not.toMatch(PERSONAL)
+          // Le titre d'un produit pas vérifié, lui, est choisi par Brian (`titleTurn.test.ts`).
+          const titles = f.aim === 'rated' ? [] : [t.text, W.offeredTitle(f).text]
+          for (const text of [...titles, t.sub ?? '', W.othersLine(f)]) expect(text).not.toMatch(PERSONAL)
         }
       }
     }
@@ -127,7 +144,8 @@ describe('remplacer', () => {
   })
   it('le bouton : on ne remplace pas un bon produit', () => {
     expect(W.BETTER.open('better', 4)).toBe('Voir par quoi le remplacer')
-    expect([W.BETTER.open('also', 4), W.BETTER.open('rated', 1)]).toEqual(['Voir lesquels', 'Voir lequel'])
+    expect([W.BETTER.open('also', 4), W.BETTER.open('also', 1)]).toEqual(['Voir lesquels', 'Voir lequel'])
+    expect([W.BETTER.open('rated', 4), W.BETTER.open('rated', 1)]).toEqual(['Voir mes alternatives', 'Voir mon alternative'])
   })
   it('rien trouvé : une phrase, jamais un trou', () => {
     expect(W.BETTER.nothing('better', true)).toBe("Je n'ai pas trouvé mieux pour toi dans ce rayon.")

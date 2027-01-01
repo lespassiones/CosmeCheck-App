@@ -43,6 +43,7 @@ function makeInput(opts?: { greens?: G[]; profileBlock?: string | null }): Perso
     profileBlock:
       opts?.profileBlock === undefined ? '- Cheveux : Secs, Cheveux ternes / cassants' : opts.profileBlock,
     restrictionsBlock: null,
+    calcul: { score: 83, label: '', tone: 'vert' as const, breakdown: { base: 83, lines: [] }, contre: [], restrictionLabels: [], inferredLabels: [] },
     restrictionMatches: [],
   }
 }

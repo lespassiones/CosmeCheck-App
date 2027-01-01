@@ -315,6 +315,8 @@ const MenuRow: FC<{
 const styles = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: colors.scrim },
   sheet: {
+    // Le grain s'arrête aux coins arrondis.
+    overflow: 'hidden',
     position: 'absolute',
     left: 0,
     right: 0,

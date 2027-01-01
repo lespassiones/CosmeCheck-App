@@ -3,8 +3,11 @@
  * même moteur additif que l'app, ce qui ne va pas POUR la personne
  * (12/12/2026) et les bons points, tous vérifiés dans la liste du produit.
  */
-import { buildOnboardingCompat, type CompatInput } from '@/lib/onboarding/compat'
+import { buildOnboardingCompat as raconter, type CompatInput } from '@/lib/onboarding/compat'
+import { RESTRICTION_OPTIONS } from '@/lib/onboarding/content'
 import type { MatchedIngredient } from '@/lib/onboarding/verdict'
+
+import { scorePour } from '../../supabase/functions/personal-insights/score'
 
 const m = (name: string, color: string, tags: string[] = [], slug?: string): MatchedIngredient => ({
   input_token: name.toLowerCase(),
@@ -18,6 +21,39 @@ const m = (name: string, color: string, tags: string[] = [], slug?: string): Mat
 
 /** Positions dans l'ordre de la liste, comme `cosme_check_match_inci_batch`. */
 const list = (...items: MatchedIngredient[]): MatchedIngredient[] => items.map((x, i) => ({ ...x, position_idx: i }))
+
+/** Le vrai calcul, pour une crème de visage et la peau de l'essai. */
+type Essai = Omit<CompatInput, 'calcul'> & { score: number; scoreLabel?: string | null }
+const buildOnboardingCompat = ({ score, scoreLabel: _, ...input }: Essai) => {
+  const skinTypeFace = input.skin && input.skin !== 'inconnu' ? input.skin : undefined
+  const skin = input.personalized ? { skinTypeFace, concerns: input.sensitive ? ['sensibilite' as const] : undefined } : {}
+  return raconter({
+    ...input,
+    calcul: scorePour({
+      produit: { note: score, catalogCategory: 'soin-du-corps-et-visage/creme-hydratante/creme-visage' },
+      items: input.matches.map((x, i) => ({
+        position: i + 1,
+        input: x.input_token,
+        slug: x.slug ?? null,
+        name: x.name,
+        colorRating: x.color_rating as 'Vert' | null,
+        tags: x.tags ?? null,
+      })),
+      personne: {
+        skin,
+        rempli: skin,
+        restrictions: input.personalized
+          ? {
+              families: input.restrictions.flatMap((k) => RESTRICTION_OPTIONS.find((o) => o.key === k)?.families ?? []),
+              ingredients: [...(input.avoidIngredients ?? [])],
+            }
+          : { families: [], ingredients: [] },
+        mots: input.personalized ? (input.avoidWords ?? []) : [],
+        deduites: [],
+      },
+    }),
+  })
+}
 
 const clean = [m('AQUA', 'Vert'), m('GLYCERIN', 'Vert'), m('NIACINAMIDE', 'Vert'), m('PHENOXYETHANOL', 'Jaune')]
 
@@ -49,8 +85,8 @@ describe('buildOnboardingCompat', () => {
   it('ce qu’elle évite et ce qui gêne sa peau font baisser le score, sont cités à surveiller, jamais en bon point', () => {
     const matches = [...clean, m('PARFUM', 'Jaune', ['parfum-synthese']), m('ALCOHOL DENAT.', 'Jaune', ['alcool'])]
     const c = buildOnboardingCompat({ ...base, score: 16, matches, ingredientCount: 6 })!
-    // 80 + 4 (actifs) - 5 (alcool pour peau grasse) - 8 (parfum évité).
-    expect(c.score).toBe(71)
+    // 80 + 4 (actifs) - 8 (parfum évité). L'alcool se dit, sans retirer de points à une peau grasse : comme le serveur.
+    expect(c.score).toBe(76)
     expect(c.badPoints).toEqual([
       'Contient du parfum, que tu veux éviter',
       'Alcool dénaturé (Alcohol denat.) : peut relancer la brillance de ta peau grasse',
@@ -81,10 +117,6 @@ describe('buildOnboardingCompat', () => {
     expect(c.score).toBe(70)
     expect(c.goodPoints).toEqual([])
     expect(c.badPoints).toEqual([])
-  })
-
-  it('pas de note catalogue : pas de score', () => {
-    expect(buildOnboardingCompat({ ...base, score: null, matches: clean })).toBeNull()
   })
 
   it('jamais plus de 3 bons points', () => {
@@ -121,8 +153,8 @@ describe('buildOnboardingCompat : ce qui ne va pas pour elle (12/12/2026)', () =
       'Alcool dénaturé (Alcohol denat.) : peut assécher encore plus ta peau sèche',
       '2 ingrédients notés rouge : Methylisothiazolinone, antioxydant de synthèse (BHT)',
     ])
-    // 60 + 2 (glycérine) - 5 (alcool, peau sèche) - 8 (parfum évité) ; plafond rouge 59 sans effet.
-    expect(c.score).toBe(49)
+    // 60 + 2 (glycérine) - 5 (alcool, peau sèche) - 8 (parfum) - 8 (allergène de parfum) : comme le serveur.
+    expect(c.score).toBe(41)
     expect(c.label).toBe('Peu adapté')
     // 5 lignes en tout au plus : le bon point reste, honnête.
     expect(c.goodPoints).toEqual(['Glycérine, pour ton objectif « une peau bien hydratée »'])
@@ -150,6 +182,8 @@ describe('buildOnboardingCompat : ce qui ne va pas pour elle (12/12/2026)', () =
     expect(c.badPoints).toEqual([
       'Contient ce que tu veux éviter : Methylisothiazolinone',
       'Contient du parfum, que tu veux éviter',
+      // Il retire des points : il se dit.
+      'Sulfate lavant (Sodium Laureth Sulfate) : à éviter pour ta peau sensible',
     ])
   })
 
@@ -302,7 +336,7 @@ describe('buildOnboardingCompat : le verdict ne s’oublie pas (01/01/2027)', ()
     m('PEG-40 HYDROGENATED CASTOR OIL', 'Orange'),
   )
   const wash = { kind: 'sulfate' as const, slug: 'sodium-laureth-sulfate', position: 2 }
-  const input: CompatInput = { ...base, score: 11, skin: 'seche', sensitive: true, matches: shower, ingredientCount: 19 }
+  const input: Essai = { ...base, score: 11, skin: 'seche', sensitive: true, matches: shower, ingredientCount: 19 }
 
   it('il lave avec un sulfate : dit en premier pour une peau sèche, sans changer la note', () => {
     const said = buildOnboardingCompat({ ...input, wash })!

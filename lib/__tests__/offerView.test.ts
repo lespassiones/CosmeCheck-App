@@ -217,6 +217,7 @@ describe("dans l'appli", () => {
       ['also', '4 autres produits te vont aussi'],
       ['rated', '4 produits mieux notés que celui-là'],
       ['noted', '4 produits bien notés dans ce rayon'],
+      ['each', '4 produits peuvent être remplacés'],
     ] as const) {
       const title = t({ count: 4, kind })
       expect(title.text.split(NB).join(' ')).toBe(text)

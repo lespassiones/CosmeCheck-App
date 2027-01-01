@@ -30,9 +30,9 @@ describe('ce qu il reste à faire', () => {
     expect(plan([84, 20], 5, { answers: null }).does).toBe('scan')
     expect(plan([84, 20], 5, { answers: 0, premium: true }).does).toBe('scan')
   })
-  it('tout est vérifié : le moins bon d abord', () => {
+  it('tout est vérifié : l écran des remplacements', () => {
     expect(plan([84, 30, 12], 3)).toMatchObject({
-      action: 'replace', does: 'sheet', analysisId: 'a2',
+      action: 'replace', does: 'swaps',
       title: '3 produits vérifiés : 1 à garder, 2 à remplacer', button: 'Voir par quoi les remplacer',
     })
     expect(plan([84, 90, 12], 3).button).toBe('Voir par quoi le remplacer')

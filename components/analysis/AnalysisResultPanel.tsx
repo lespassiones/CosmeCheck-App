@@ -51,6 +51,7 @@ import { GOOD_FOR_YOU } from '@/lib/offer/goodForYou'
 import { offerOpened } from '@/lib/offer/openOffer'
 import { asCatalogProduct, type BetterProduct } from '@/lib/onboarding/alternative'
 import type { ScannedProduct } from '@/lib/onboarding/draft'
+import { sheetOf } from '@/lib/onboarding/sheet'
 import { useCappedPush } from '@/lib/navigation/useCappedPush'
 
 interface Props {
@@ -214,8 +215,9 @@ export const AnalysisResultPanel: FC<Props> = ({
       score: verdictScore ?? null,
       scoreLabel: null,
       category: category ?? null,
+      sheet: sheetOf(result, result.score, category),
     }),
-    [productEan, brand, productName, productImageUrl, inciText, verdictScore, category],
+    [productEan, brand, productName, productImageUrl, inciText, verdictScore, category, result],
   )
   const premium = useIsPremium()
   const rules = useOfferRules()

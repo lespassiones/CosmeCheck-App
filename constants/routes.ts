@@ -56,6 +56,11 @@ export const ROUTES = {
     DETAIL: (ean: string) => `/alternatives/${ean}` as const,
   },
 
+  // ── Remplacements : « on remplace ce produit par celui-là » ──────
+  REMPLACEMENTS: {
+    INDEX: '/remplacements',
+  },
+
   // ── Promesses ───────────────────────────────────────────────────
   PROMESSES: {
     NOUVELLE: '/promesses/nouvelle',

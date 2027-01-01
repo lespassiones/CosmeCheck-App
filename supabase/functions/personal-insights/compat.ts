@@ -8,10 +8,11 @@
  *
  * BARÈME v21 (fixé par le user, juil 2026) :
  *  - +2 par ingrédient UTILE au profil (VERT ou JAUNE : un jaune bénéfique,
- *    ex. acide salicylique pour l'acné, compte comme un vert), listé par l'IA, cap +20
+ *    ex. acide salicylique pour l'acné, compte comme un vert), cap +20.
+ *    Depuis le 01/01/2027 : la liste fixe de `score.ts`, plus jamais l'IA
  *  - AUCUN malus pour un jaune SANS lien (neutre/technique) : seuls les VRAIS
  *    dangers retirent des points (la qualité /20 pénalise déjà les jaunes)
- *  - -5 par contre-indication personnelle (IA + filets code), max 2
+ *  - -5 par contre-indication personnelle (règles du code seulement), max 7
  *  - 1-2 ingrédients orange  → plafond 69
  *  - ≥3 oranges ou ≥1 rouge  → plafond 59 (pas de malus individuel : déjà plafonnés)
  *  - chaque restriction DISTINCTE présente → -8 points
@@ -335,7 +336,7 @@ export function composeCompatScore(ctx: {
   // -8 par SENSIBILITÉ DÉDUITE du profil, détectée dans le produit et NON déjà
   // cochée (demande user 16 juil 2026 : l'inférence « comble » une restriction
   // manquante avec le MÊME malus). Le dédoublonnage vs les restrictions cochées
-  // est fait en amont (enforceCompatibility) → jamais -8 deux fois.
+  // est fait en amont (`score.ts`) → jamais -8 deux fois.
   for (const r of ctx.inferredRestrictionLabels ?? []) {
     lines.push({ label: `${r} : sensibilité de ton profil`, points: -RESTRICTION_MALUS });
     running -= RESTRICTION_MALUS;

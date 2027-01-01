@@ -187,6 +187,8 @@ const ICON_COL = 24 + spacing.md
 const styles = StyleSheet.create({
   backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.scrim },
   sheet: {
+    // Le grain s'arrête aux coins arrondis.
+    overflow: 'hidden',
     backgroundColor: colors.bg,
     borderTopLeftRadius: radius.card,
     borderTopRightRadius: radius.card,

@@ -19,7 +19,8 @@
  *      savon solide pour une douche, pas d'huile pour une crème), une fiche sans
  *      image ou sans nom lisible ;
  *   4. on lit la composition des meilleurs et on les note AVEC SON PROFIL, par le
- *      même moteur que son produit (`buildOnboardingCompat`).
+ *      calcul que la vérification (`lib/onboarding/exactScore.ts`) : le score annoncé est
+ *      celui qu'elle obtiendra. Quand on n'en est pas sûr, on ne propose pas.
  *
  * On ne montre que ce qui a été vérifié pour elle, et le premier, montré en entier,
  * est toujours une marque connue : sinon on se tait (01/01/2027, un savon solide
@@ -42,6 +43,7 @@ import {
   type AlternativeProduct,
   type ExclusionSet,
 } from '@/lib/analysis/alternativesFilter'
+import { bandOf, type BandTone } from '@/lib/analysis/band'
 import { groupByFormulation } from '@/lib/analysis/alternativesFormulation'
 import { applyColorCap } from '@/lib/analysis/scoreCap'
 import { fetchFamilyIngredientNames } from '@/lib/catalog/familyIngredientNames'
@@ -58,11 +60,13 @@ import {
 import { isForChild, isForOtherSkin, isMisfiled, isSameUse, isSunscreen, kindOf, saysSameUse } from '@/lib/catalog/sameUse'
 import { classifyFormulation, type Galenic } from '@/lib/inci/formulation'
 import { GOOD_FOR_YOU } from '@/lib/offer/goodForYou'
+import { avoidedNames } from '@/lib/offer/profileDraft'
 import { draftRestrictionFamilies } from '@/lib/onboarding/buildPreferences'
 import { buildOnboardingCompat, type OnboardingCompat } from '@/lib/onboarding/compat'
 import { emptyDraft, type OnboardingDraft, type ScannedProduct } from '@/lib/onboarding/draft'
+import { exactScore } from '@/lib/onboarding/exactScore'
 import { productFamily, productPart, skinFor } from '@/lib/onboarding/product'
-import { fetchCategory, matchIngredients, type IngredientRead } from '@/lib/onboarding/productLookup'
+import { fetchCategory, readProduct, type IngredientRead } from '@/lib/onboarding/productLookup'
 import { avoidText, type AvoidedWord } from '@/lib/analysis/refusedWords'
 import { harshWash } from '@/lib/onboarding/promise'
 import { concernLine, concernsHelped, promiseKept } from '@/lib/onboarding/promiseVerdict'
@@ -130,6 +134,10 @@ export interface BetterProduct {
   /** Pour ouvrir sa fiche : sa note au catalogue, sur 20, et sa liste. */
   note?: number | null
   ingredientsText?: string | null
+  /** Sa bande : un trait par ingrédient. `null` : aucun n'est reconnu. */
+  band?: BandTone[] | null
+  /** Peut se montrer seul, en entier : même usage écrit dans son nom, et une marque qu'on trouve ici. */
+  sure?: boolean
 }
 
 /** Pour ouvrir sa fiche ou le garder en favori, comme n'importe quel produit du catalogue. */
@@ -205,12 +213,6 @@ export function readsInFrench(p: { ean: string; name: string | null }): boolean 
 
 const qualityOf = (p: AlternativeProduct): number => applyColorCap(p.score ?? 0, p.countOrange, p.countRouge)
 
-/** La même, avec les couleurs comptées dans la composition lue (les marques connues arrivent sans). */
-function readQuality(p: AlternativeProduct, matches: readonly MatchedIngredient[]): number {
-  const count = (rating: string) => matches.filter((m) => m.color_rating === rating).length
-  return applyColorCap(p.score ?? 0, Math.max(p.countOrange, count('Orange')), Math.max(p.countRouge, count('Rouge')))
-}
-
 /** Même produit que le sien : même code, ou même marque et même nom (formats, doublons). */
 function isSame(p: AlternativeProduct, mine: Pick<ScannedProduct, 'ean' | 'brand' | 'name'>): boolean {
   const pad = (e: string) => e.padStart(13, '0')
@@ -236,6 +238,13 @@ function wantedFor(draft: Pick<OnboardingDraft, 'skinTest' | 'skinSensitive' | '
     skin: spots || skin === 'grasse' || skin === 'mixte' ? 'grasse' : skin === 'seche' ? 'seche' : null,
   }
 }
+
+/**
+ * Ses réponses ont-elles servi à trier les alternatives de ce produit, même avant de le
+ * vérifier ? Ce qu'elle évite en écarte ; sa peau ou ses boutons changent l'ordre.
+ */
+export const sortedForHer = (draft: OnboardingDraft): boolean =>
+  avoidedNames(draft) !== null || wantedFor(draft, draft.scanned ?? null).skin !== null
 
 /** Points de présentation d'un produit (voir plus haut). */
 function appeal(p: Pick<AlternativeProduct, 'ean' | 'brand' | 'name' | 'imageUrl'>, wanted: Wanted): number {
@@ -315,22 +324,27 @@ export function containsAvoided(
   )
 }
 
+/** Un score et ce qui l'explique. `sure` : la vérification donnera exactement celui-là. */
+export type ProductCompat = OnboardingCompat & { note: number; sure: boolean }
+
 /**
  * Le score d'un produit pour elle : le sien et ceux qu'on lui propose, par le même
- * calcul. Un ingrédient connu pour son souci (« Pour tes boutons : niacinamide »)
- * passe devant les bons points généraux.
+ * calcul, qui est aussi celui du serveur. Un ingrédient connu pour son souci (« Pour tes
+ * boutons : niacinamide ») passe devant les bons points généraux.
  */
 export function compatFor(
   draft: OnboardingDraft,
-  product: { name: string; score: number | null; scoreLabel: string | null; category?: string | null },
+  product: Pick<ScannedProduct, 'name' | 'score' | 'category' | 'sheet'>,
   read: IngredientRead,
-): OnboardingCompat | null {
+): ProductCompat | null {
+  const calcul = exactScore(draft, product, read)
+  if (!calcul) return null
+  const { note, sure } = calcul
   const { skin, sensitive } = skinFor(draft, productPart(product))
   const wash = read.ok && draft.promise === 'doux' ? harshWash(read.list) : null
   const compat = buildOnboardingCompat({
+    calcul,
     productName: product.name,
-    score: product.score,
-    scoreLabel: product.scoreLabel,
     ingredientCount: read.count,
     matches: read.ok ? read.matches : [],
     skin,
@@ -344,20 +358,22 @@ export function compatFor(
     // Le verdict a répondu « Il lave avec un sulfate » : le score ne l'oublie pas.
     wash,
   })
-  if (!compat?.personal) return compat
+  if (!compat.personal) return { ...compat, note, sure }
   const mine = concernLine(draft.concerns, productFamily(product), read.list)
-  if (!mine) return compat
+  if (!mine) return { ...compat, note, sure }
   // La même chose dite deux fois ne vaut qu'une ligne (« Glycérine, pour hydrater… »).
   const named = mine.split(' : ')[1].split(',')[0].toLowerCase()
   const others = compat.goodPoints.filter((g) => !g.toLowerCase().startsWith(named))
   return {
     ...compat,
+    note,
+    sure,
     goodPoints: [mine, ...others].slice(0, Math.min(MAX_GOOD, MAX_LINES - compat.badPoints.length)),
   }
 }
 
 /** Le score qu'un produit doit atteindre pour être proposé. Jamais sous `GOOD_FOR_YOU`. */
-function wantedScore(aim: BetterAim, mine: number): number {
+export function wantedScore(aim: BetterAim, mine: number): number {
   if (aim === 'also') return GOOD_FOR_YOU
   return Math.max(GOOD_FOR_YOU, mine + (aim === 'rated' ? NOTED_GAIN : MIN_GAIN))
 }
@@ -394,10 +410,12 @@ export function keepBetter(input: {
     if (input.draft.promise === 'doux' && harshWash(read.list)) continue
     const compat = compatFor(
       scoring,
-      { name: p.name ?? '', score: readQuality(p, read.matches), scoreLabel: p.scoreLabel, category: scanned?.category },
+      // Son rayon à lui : c'est celui que sa fiche lira.
+      { name: p.name ?? '', score: p.score, category: p.category ?? scanned?.category },
       read,
     )
-    if (!compat || compat.score < least) continue
+    // Un score que la vérification pourrait changer ne s'annonce pas.
+    if (!compat?.sure || compat.score < least) continue
     out.push({
       ean: p.ean,
       brand: p.brand?.trim() || null,
@@ -409,8 +427,12 @@ export function keepBetter(input: {
       goodPoints: compat.goodPoints,
       promise: promiseKept(input.draft.promise, family, read.list),
       helps: concernsHelped(scoring.concerns, family, read.list),
-      note: p.score,
+      note: compat.note,
       ingredientsText: p.ingredientsText,
+      band: bandOf(read.list.map((i) => ({ position: i.position, colorRating: i.rating }))),
+      sure:
+        (!scanned || saysSameUse(p.name ?? '', { name: scanned.name, category: scanned.category })) &&
+        (isFamousBrand(p.brand) || (isKnownBrand(p.brand) && readsInFrench(p))),
     })
   }
   const ranked = out
@@ -437,6 +459,7 @@ interface CandidateRow {
   ingredients_text: string | null
   count_orange?: number | null
   count_rouge?: number | null
+  category?: string | null
 }
 
 const toCandidate = (r: CandidateRow): AlternativeProduct => ({
@@ -451,6 +474,7 @@ const toCandidate = (r: CandidateRow): AlternativeProduct => ({
   ingredientsText: r.ingredients_text,
   countOrange: r.count_orange ?? 0,
   countRouge: r.count_rouge ?? 0,
+  category: r.category ?? null,
 })
 
 /** Requête du catalogue, réduite à ce qui sert ici (la table n'est pas typée). */
@@ -473,7 +497,7 @@ interface KnownQuery extends PromiseLike<{ data: unknown; error: unknown }> {
 async function fetchKnownBrands(category: string, clean: boolean): Promise<AlternativeProduct[]> {
   try {
     const known = (db().from('catalog' as never) as unknown as KnownQuery)
-      .select('ean, brand, name, image_url, score, score_label, score_tone, count_total, ingredients_text')
+      .select('ean, brand, name, image_url, score, score_label, score_tone, count_total, ingredients_text, category')
       .eq('is_active', true)
       .eq('category', category)
       .in('brand', KNOWN_BRANDS)
@@ -559,7 +583,8 @@ async function fetchCandidates(
       ? await supabase.rpc('cosme_check_alternatives_by_category_prefix' as never, { p_prefix: query.value, ...page } as never)
       : await supabase.rpc('cosme_check_alternatives_by_category_exact' as never, { p_category: query.value, ...page } as never)
   if (error) throw error
-  return ((data as CandidateRow[] | null) ?? []).map(toCandidate)
+  const shelf = query.kind === 'exact' ? query.value : null
+  return ((data as CandidateRow[] | null) ?? []).map((r) => ({ ...toCandidate(r), category: shelf }))
 }
 
 /** Ce qu'une recherche a donné. */
@@ -674,7 +699,14 @@ async function searchShelf(
   // Aucun des douze premiers ne lui va : les douze suivants, une seule fois.
   for (const batch of [picked.slice(0, READ_MAX), ...(reachable ? [picked.slice(READ_MAX)] : [])]) {
     const read: Read[] = await Promise.all(
-      batch.map(async (p) => ({ product: p, read: await matchIngredients(p.ingredientsText ?? '') })),
+      batch.map(async (p) => {
+        // Cherché dans toute une famille : le vrai rayon de chacun reste à lire.
+        const [read, category] = await Promise.all([
+          readProduct({ ean: p.ean, ingredientsText: p.ingredientsText ?? '' }),
+          p.category ?? fetchCategory(p.ean),
+        ])
+        return { product: { ...p, category }, read }
+      }),
     )
     // Toutes les listes illisibles d'un coup : c'est le réseau, pas le rayon.
     if (read.length > 0 && read.every((r) => !r.read.ok)) return NOT_READ
@@ -722,6 +754,7 @@ export function findBetter(draft: OnboardingDraft, score: number, aim: BetterAim
     draft.concerns,
     draft.promise ?? '',
     draft.goalsTouched ? draft.goals : [],
+    draft.account ?? [draft.hair, draft.hairOther ?? '', draft.otherGoals ?? ''],
   ])
   let pending = memo.get(key)
   if (!pending) {

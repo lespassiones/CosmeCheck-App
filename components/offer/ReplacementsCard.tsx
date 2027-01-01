@@ -58,11 +58,16 @@ import { reasonsFor, type BetterProduct } from '@/lib/onboarding/alternative'
 /** Pour comparer les deux places, et les trois cas. */
 const CASE = { better: 'below', also: 'above', rated: 'unchecked' } as const
 
-const Title: FC<{ title: OfferTitle; good?: boolean; alone?: boolean }> = ({ title, good = false, alone = false }) => {
+/** `line` : une seule ligne, un peu plus petite quand l'écran est étroit. */
+const Title: FC<{ title: OfferTitle; good?: boolean; alone?: boolean; line?: boolean }> = ({ title, good = false, alone = false, line = false }) => {
   const [before, after] = title.text.split(title.strong)
   return (
     <View style={[styles.titleBlock, !alone && styles.titleSpace]}>
-      <Text style={styles.title} accessibilityRole="header">
+      <Text
+        style={styles.title}
+        accessibilityRole="header"
+        {...(line ? { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.6 } : null)}
+      >
         {before}
         <Text style={{ color: good ? colors.rating.vert.text : colors.roseDeep }}>{title.strong}</Text>
         {after}
@@ -198,9 +203,11 @@ export const ReplacementsCard: FC<{
     skin: me.skin,
     avoided: me.avoided,
     helped: helpedConcern(products, me.draft.concerns, me.skin),
+    title: r.title,
   })
   const facts = factsOf(list)
   const scored = scoredForHer(facts)
+  const unchecked = aim === 'rated'
   /** En haut, aligné sur les deux cartes resserrées qui le précèdent. */
   const padding = plan?.place === 'top' ? spacing.base : spacing.lg
 
@@ -223,7 +230,7 @@ export const ReplacementsCard: FC<{
 
   /** L'offre annonce ce qu'elle ouvrirait, compté comme à l'écran. */
   const sell = () => {
-    phCapture('lock_tapped', { source: 'replacement', ...spot })
+    phCapture('lock_tapped', { source: 'replacement', ...spot, title: unchecked ? r.title : undefined })
     openOffer('replacement', {
       count: closed.length,
       // Des étoiles ne deviennent pas un « % » en changeant d'écran.
@@ -245,7 +252,7 @@ export const ReplacementsCard: FC<{
     return (
       <View ref={block} collapsable={false}>
         <WhiteCard padding={padding}>
-          <Title title={alternativesTitle(facts)} />
+          <Title title={alternativesTitle(facts)} line={unchecked} />
           {[...shown, ...(allShown ? rest : [])].map((product) => (
             <Line key={product.ean} product={product} scored={scored} onOpen={() => onOpen(product)} />
           ))}
@@ -265,7 +272,7 @@ export const ReplacementsCard: FC<{
     return (
       <View ref={block} collapsable={false}>
         <WhiteCard padding={padding}>
-          <Title title={offeredTitle(facts)} />
+          <Title title={offeredTitle(facts)} line={unchecked} />
           <Best product={list[0]} scored={scored} onOpen={() => onOpen(list[0])} />
           {closed.length > 0 ? (
             <View style={styles.others}>
@@ -288,7 +295,7 @@ export const ReplacementsCard: FC<{
   return (
     <View ref={block} collapsable={false}>
       <WhiteCard padding={padding}>
-        <Title title={title} />
+        <Title title={title} line={unchecked} />
         <BetterRow products={list} label={title.text} personal={scored} onPress={go} />
         <View style={styles.action}>
           {quiet ? (

@@ -21,7 +21,7 @@ import {
   containsAvoided,
   isFrenchEan,
   isShowable,
-  keepBetter,
+  keepBetter as garder,
   readsInFrench,
   secondShelf,
   shelvesFor,
@@ -80,7 +80,26 @@ const lu = (items: MatchedIngredient[]): IngredientRead => ({
   count: items.length,
   matches: items,
   list: items.map((m, i) => ({ position: i + 1, slug: m.slug ?? null, name: m.name ?? '', tags: m.tags ?? [], rating: m.color_rating })),
+  items: items.map((m, i) => ({
+    position: i + 1,
+    input: m.input_token,
+    slug: m.slug ?? null,
+    name: m.name ?? null,
+    colorRating: (m.color_rating ?? null) as 'Vert' | null,
+    tags: m.tags ?? null,
+  })),
+  doubts: [],
+  firm: true,
 })
+/** Des produits déjà analysés : leur fiche garde la note écrite dans l'essai. */
+const keepBetter = (p: Parameters<typeof garder>[0]) =>
+  garder({
+    ...p,
+    read: p.read.map((r) => ({
+      ...r,
+      read: { ...r.read, sheet: { note: r.product.score, catalogCategory: p.draft.scanned?.category } },
+    })),
+  })
 const good = [
   match('AQUA', 'aqua'),
   match('GLYCERIN', 'glycerin'),
@@ -264,7 +283,7 @@ describe('vraiment mieux', () => {
   })
   it('sans accord santé : sa note, sans rien de personnel', () => {
     const refused = draft({ consent: { granted: false, at: 'x', version: 1 } })
-    const compat = compatFor(refused, { name: 'Crème', score: 18, scoreLabel: 'Excellent', category: scanned.category }, lu(good))
+    const compat = compatFor(refused, { name: 'Crème', score: 18, category: scanned.category }, lu(good))
     expect(compat?.personal).toBe(false)
     expect(JSON.stringify(compat)).not.toMatch(/boutons|peau mixte/)
   })

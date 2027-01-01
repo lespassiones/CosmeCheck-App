@@ -27,9 +27,11 @@ import { ROUTINE_SWAPS } from '@/lib/offer/words'
 import { asCatalogProduct, reasonsFor } from '@/lib/onboarding/alternative'
 import { readAiCache, compareInsightsKey, TTL_COMPARE_INSIGHTS_MS } from '@/lib/storage/aiCache'
 import { showToast } from '@/components/shared/Toast'
+import { useAnswers } from '@/hooks/useAnswers'
 import { useAuth } from '@/hooks/useAuth'
 import { creditsQueryOptions } from '@/hooks/useCredits'
 import { useIsPremium } from '@/hooks/useIsPremium'
+import { useMyScores } from '@/hooks/useMyScores'
 import { useProfile } from '@/hooks/useProfile'
 import { useKeepFavorite } from '@/hooks/useKeepFavorite'
 import { useLaunchAlternative } from '@/hooks/useLaunchAlternative'
@@ -63,6 +65,8 @@ export function useAlternativesDeck(items: RoutineItem[]): UseAlternativesDeckRe
   const qc = useQueryClient()
   const { user } = useAuth()
   const { profile } = useProfile()
+  const { answers } = useAnswers()
+  const checked = useMyScores()
   const personal = knowsHer(profile?.preferences)
   const premium = useIsPremium()
   const { keep, ensureAnalysisId } = useKeepFavorite()
@@ -113,7 +117,7 @@ export function useAlternativesDeck(items: RoutineItem[]): UseAlternativesDeckRe
     setDeckLoading(true)
     try {
       const analyses = items.flatMap((it) => (it.analysis ? [it.analysis] : []))
-      const { swaps, low, unread } = await findRoutineSwaps(profile?.preferences, analyses)
+      const { swaps, low, unread } = await findRoutineSwaps(answers, analyses, checked)
       if (swaps.length === 0) {
         if (unread > 0) showToast(ROUTINE_SWAPS.unread, 'error')
         else showToast(low > 0 ? ROUTINE_SWAPS.nothing : ROUTINE_SWAPS.allGood(personal), low > 0 ? 'info' : 'success')
@@ -151,7 +155,7 @@ export function useAlternativesDeck(items: RoutineItem[]): UseAlternativesDeckRe
     } finally {
       setDeckLoading(false)
     }
-  }, [items, profile?.preferences, personal, premium, deckLoading, seedKept])
+  }, [items, profile?.preferences, answers, checked, personal, premium, deckLoading, seedKept])
 
   const handleKeep = useCallback(
     async (s: DeckSuggestion) => {

@@ -8,14 +8,11 @@
  *
  * Pur, essayé dans `lib/__tests__/profileDraft.test.ts`.
  */
-import type { AnalyseItem } from '@/lib/analysis/types'
 import { avoidFor, saysReactive } from '@/lib/analysis/refusedWords'
 import { RESTRICTION_OPTIONS, SKIN_TYPE_SHORT, type RestrictionKey } from '@/lib/onboarding/content'
-import { emptyDraft, type OnboardingDraft, type ScannedProduct } from '@/lib/onboarding/draft'
+import { emptyDraft, type AccountAnswers, type OnboardingDraft, type ScannedProduct } from '@/lib/onboarding/draft'
 import { saysAvoided, type OnboardingCompat } from '@/lib/onboarding/compat'
 import { isOtherSkin, productPart, skinFor, skinNamed } from '@/lib/onboarding/product'
-import { toIngredientList, type IngredientRead } from '@/lib/onboarding/productLookup'
-import type { MatchedIngredient } from '@/lib/onboarding/verdict'
 import { readSkinProfile } from '@/lib/skin/profile'
 import { readRestrictions } from '@/lib/supabase/types'
 
@@ -29,6 +26,18 @@ function splitFamilies(avoided: readonly string[]): { restrictions: RestrictionK
   const whole = RESTRICTION_OPTIONS.filter((o) => o.families.every((f) => avoided.includes(f)))
   const said = new Set(whole.flatMap((o) => o.families))
   return { restrictions: whole.map((o) => o.key), families: avoided.filter((f) => !said.has(f)) }
+}
+
+/** Où `useAnswers` range, à côté de ses réponses, ce que le serveur en a déduit. Jamais écrit dans le profil. */
+export const INFERRED = '__inferred'
+
+/** Les seules réponses que le score lit : écrire autre chose dans le profil ne relance rien. */
+function answersOf(prefs: Record<string, unknown>): AccountAnswers {
+  const inferred = prefs[INFERRED]
+  return {
+    preferences: { skin: prefs.skin, restrictions: prefs.restrictions, data_consent: prefs.data_consent },
+    inferred: Array.isArray(inferred) ? (inferred as AccountAnswers['inferred']) : [],
+  }
 }
 
 /** Sans accord santé, seul le produit compte : aucune réponse n'est lue. */
@@ -50,6 +59,7 @@ export function draftFromProfile(preferences: unknown, product: ScannedProduct):
     concerns: skin.concerns ?? [],
     restrictionIngredients: avoided.ingredients,
     allergiesFreeform: avoidFor(prefs) || undefined,
+    account: answersOf(prefs),
   }
 }
 
@@ -87,30 +97,6 @@ export function avoidedNames(
   const names = [...new Set(all)]
   if (families + names.length === 0) return null
   return families > 0 || names.length > NAMES_MAX ? [] : names
-}
-
-const toMatch = (item: AnalyseItem, index: number): MatchedIngredient => ({
-  input_token: item.input,
-  position_idx: index,
-  slug: item.slug,
-  name: item.slug ? item.name : null,
-  translation_fr: item.translationFr,
-  color_rating: item.colorRating,
-  tags: item.tags ?? [],
-  all_functions: item.allFunctions ?? (item.primaryFunction ? [item.primaryFunction] : []),
-  match_kind: item.matchKind ?? (item.slug ? 'exact' : 'none'),
-})
-
-/** La composition d'une analyse, comme si on venait de la lire dans le catalogue. */
-export function readFromItems(items: readonly AnalyseItem[]): IngredientRead {
-  const ordered = [...items].sort((a, b) => a.position - b.position)
-  const rows = ordered.map(toMatch)
-  return {
-    matches: rows.filter((r) => r.name !== null && r.match_kind !== 'none' && r.match_kind !== 'suggestion'),
-    count: ordered.length,
-    ok: ordered.length > 0,
-    list: toIngredientList(ordered.map((i) => ({ raw: i.input })), rows),
-  }
 }
 
 /**

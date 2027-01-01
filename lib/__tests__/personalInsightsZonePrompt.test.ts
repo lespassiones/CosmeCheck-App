@@ -31,6 +31,7 @@ function makeInput(over: Partial<PersonalInput> = {}): PersonalInput {
     profileBlock: "PROFIL DE L'UTILISATEUR, LIMITÉ À LA ZONE DU PRODUIT (cheveux et cuir chevelu) :\n- Cheveux et cuir chevelu : Secs",
     restrictionsBlock: null,
     restrictionMatches: [],
+    calcul: { score: 83, label: '', tone: 'vert' as const, breakdown: { base: 83, lines: [] }, contre: [], restrictionLabels: [], inferredLabels: [] },
     ...over,
   }
 }

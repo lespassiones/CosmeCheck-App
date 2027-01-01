@@ -17,6 +17,7 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage'
 
+import { forgetTitles } from '@/lib/offer/titleTurn'
 import { queryClient } from '@/lib/storage/queryClient'
 
 export async function clearUserScopedCaches(): Promise<void> {
@@ -25,6 +26,7 @@ export async function clearUserScopedCaches(): Promise<void> {
   } catch {
     // best-effort
   }
+  forgetTitles()
   try {
     const keys = await AsyncStorage.getAllKeys()
     const toRemove = keys.filter((k) => k.startsWith('cosmecheck:'))

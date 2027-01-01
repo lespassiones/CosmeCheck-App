@@ -32,6 +32,7 @@ import { StatusBar } from 'expo-status-bar'
 
 import { colors } from '@/constants/colors'
 import { fontFamilies } from '@/constants/typography'
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { CatalogProof, OfferBody } from '@/components/offer/OfferBody'
 import { OfferHero } from '@/components/offer/OfferHero'
 import { OfferPlans } from '@/components/offer/OfferPlans'
@@ -137,6 +138,7 @@ export const OnboardingPaywall: FC<Props> = ({ checkout, person, onLater, number
 
   return (
     <SafeAreaView style={styles.safe} edges={[]}>
+      <PaperGrain />
       {/* Une page claire ouverte par-dessus garde sa barre d'état foncée. */}
       {focused ? <StatusBar style="light" /> : null}
       {/* « Plus tard » reste fixe (Apple 3.1.1) ; l'en-tête sombre défile dessous. */}

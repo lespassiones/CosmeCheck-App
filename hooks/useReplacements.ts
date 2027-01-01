@@ -11,14 +11,18 @@
  * annoncé est exactement ce qui s'ouvre : la même liste sert aux deux.
  */
 import { useCallback, useMemo, useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 
+import { useAlternativeTitle } from '@/hooks/useAlternativeTitle'
+import { useAnswers } from '@/hooks/useAnswers'
 import { useAuth } from '@/hooks/useAuth'
 import { useIsPremium } from '@/hooks/useIsPremium'
+import { useMyScores } from '@/hooks/useMyScores'
 import { useOfferRules } from '@/hooks/useOfferRules'
 import type { CheckState } from '@/hooks/usePersonalCheck'
 import type { ProductForMe } from '@/hooks/useProductForMe'
 import { useProfile } from '@/hooks/useProfile'
+import { useTakeReplacement } from '@/hooks/useTakeReplacement'
 import { askAccess } from '@/lib/offer/askAccess'
 import {
   accessCode,
@@ -27,11 +31,12 @@ import {
   localAccess,
   madeBefore,
   openedReplacements,
-  withGiven,
   type ReplacementAccess,
 } from '@/lib/offer/replacementAccess'
+import { withChecked } from '@/lib/offer/checkedScores'
 import { alternativesPlan, type AlternativesPlan } from '@/lib/offer/sheetAlternatives'
-import { findBetter, searchFloor, type BetterProduct } from '@/lib/onboarding/alternative'
+import type { TitleNo } from '@/lib/offer/titleTurn'
+import { findBetter, searchFloor, sortedForHer, wantedScore, type BetterProduct } from '@/lib/onboarding/alternative'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const NONE: BetterProduct[] = []
@@ -53,6 +58,8 @@ export interface Replacements {
   /** Rien trouvé parce qu'on ne sait pas dans quel rayon le ranger. */
   noShelf: boolean
   access: ReplacementAccess | null
+  /** Le titre de ce produit, tant que rien n'est vérifié (`lib/offer/titleTurn.ts`). */
+  title: TitleNo
   retry: () => void
   /** Ouvre son remplaçant offert sur ce produit. */
   claim: () => Promise<void>
@@ -68,10 +75,12 @@ export function useReplacements(p: {
 }): Replacements {
   const { me, check, createdAt } = p
   const { user } = useAuth()
-  const { profile, updateProfile } = useProfile()
+  const { profile } = useProfile()
+  const { ready } = useAnswers()
+  const checked = useMyScores()
   const rules = useOfferRules()
   const premium = useIsPremium()
-  const queryClient = useQueryClient()
+  const take = useTakeReplacement()
   const [claiming, setClaiming] = useState(false)
 
   const open = premium || madeBefore(profile?.preferences, createdAt)
@@ -93,9 +102,9 @@ export function useReplacements(p: {
   const code = accessCode(me.draft.scanned?.ean, p.analysisId ?? '')
   // Ses réponses seulement : la photo et le rayon arrivent après, ils ne relancent rien.
   const answers = { ...me.draft, scanned: null }
-  const { data, fetchStatus, refetch } = useQuery({
+  const { data: read, fetchStatus, refetch } = useQuery({
     queryKey: ['better', code, aim, floor, answers],
-    enabled: Boolean(profile) && sought !== null,
+    enabled: ready && sought !== null,
     staleTime: DAY_MS,
     queryFn: async () => {
       const found = await findBetter(me.draft, floor, aim)
@@ -104,6 +113,11 @@ export function useReplacements(p: {
       return found
     },
   })
+  // Rien n'est vérifié pour elle (`rated`) : les notes des produits, pas ses scores.
+  const data = useMemo(
+    () => (read && aim !== 'rated' ? { ...read, list: withChecked(read.list, checked, wantedScore(aim, floor)) } : read),
+    [read, checked, aim, floor],
+  )
   const some = plan !== null && (data?.list.length ?? 0) > 0
 
   const local = localAccess({
@@ -127,27 +141,25 @@ export function useReplacements(p: {
   const first = list[0]?.ean
   const claim = useCallback(async () => {
     setClaiming(true)
-    const next = (await askAccess(code, true)) ?? (local === 'free' ? 'one' : local)
-    // La mémoire du profil d'abord : elle décide quand le serveur ne répond pas.
-    if (next === 'one' && first) void updateProfile(withGiven(profile?.preferences, code, first)).catch(() => {})
-    queryClient.setQueryData(['replacement-access', userId, code], next)
-    // Les autres fiches proposaient encore celui qui est offert.
-    void queryClient.invalidateQueries({
-      predicate: (q) => q.queryKey[0] === 'replacement-access' && q.queryKey[2] !== code,
-    })
+    await take({ code, local, given: first ?? null })
     setClaiming(false)
-  }, [code, first, local, userId, profile?.preferences, updateProfile, queryClient])
+  }, [code, first, local, take])
+
+  const found = some && access !== null
+  const unchecked = plan?.aim === 'rated'
+  const higher = data?.higher ?? false
+  const title = useAlternativeTitle({ code, sorted: me.personal && sortedForHer(me.draft), higher, shown: found && unchecked })
 
   const kind = !plan
     ? 'hidden'
     : data
       ? data.list.length === 0
         ? 'nothing'
-        : access
+        : found && (title || !unchecked)
           ? 'found'
           : 'loading'
       : // Ni réponse, ni recherche en cours : elle a échoué, ou attend le réseau.
-        profile && fetchStatus !== 'fetching'
+        ready && fetchStatus !== 'fetching'
         ? 'unread'
         : 'loading'
 
@@ -155,9 +167,10 @@ export function useReplacements(p: {
     plan,
     kind,
     list,
-    higher: data?.higher ?? false,
+    higher,
     noShelf: data?.why === 'shelf',
     access,
+    title: title ?? 2,
     retry: () => void refetch(),
     claim,
     claiming,

@@ -43,6 +43,25 @@ export interface ScannedProduct {
   scoreLabel: string | null
   /** Rayon du catalogue (`l1/l2/l3`), s'il est connu. */
   category?: string | null
+  /** Ce que sa fiche a gardé, tel que le calcul du score le lit. Absent : jamais analysé. */
+  sheet?: Sheet
+}
+
+/** Une fiche, vue par le calcul du score (`lib/onboarding/exactScore.ts`). */
+export interface Sheet {
+  /** Sa note sur 20, avant le plafond des couleurs : le calcul pose le sien. */
+  note: number | null
+  catalogCategory?: string | null
+  categories?: readonly (string | null | undefined)[]
+  productType?: string | null
+  categoryPrecise?: string | null
+}
+
+/** Les réponses d'un compte, telles quelles : le score les lit comme le serveur. */
+export interface AccountAnswers {
+  preferences: Record<string, unknown>
+  /** Ce que sa peau supporte sans doute mal, déduit par le serveur. */
+  inferred: readonly { label?: string | null; reason?: string | null; slug?: string | null }[]
 }
 
 export interface OnboardingDraft {
@@ -108,6 +127,8 @@ export interface OnboardingDraft {
   promiseOther?: string
   /** Vrais produits qui lui vont mieux que le sien, trouvés pendant le calcul. */
   better?: BetterProduct[]
+  /** Compte ouvert : ses vraies réponses. Absent pendant le parcours, le brouillon suffit. */
+  account?: AccountAnswers
   hair: HairConcern[]
   hairOk?: boolean
   hairOther?: string

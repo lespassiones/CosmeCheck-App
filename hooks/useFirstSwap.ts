@@ -1,43 +1,40 @@
 /**
- * La fiche que « Voir par quoi les remplacer » doit ouvrir (`lib/offer/firstSwap.ts`),
- * cherchée au repos, une fois l'écran posé. La même recherche que sur la fiche
- * (`findBetter`, qui garde ses réponses) : elle s'ouvre avec ses remplaçants déjà prêts.
+ * « Voir par quoi les remplacer » a-t-il quelque chose à montrer (`lib/offer/firstSwap.ts`) ?
+ * Cherché au repos, une fois l'écran posé. La même recherche que « Tes remplacements » et la
+ * fiche (`findBetter`, qui garde ses réponses) : ce qui est trouvé ici s'y affiche aussitôt.
  * Aucune IA, aucune réponse de Perle dépensée.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useMemo, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 
-import { useProfile } from '@/hooks/useProfile'
+import { useAnswers } from '@/hooks/useAnswers'
 import type { CheckedProduct } from '@/lib/offer/bilan'
+import { withChecked } from '@/lib/offer/checkedScores'
 import { findFirstSwap, lowProducts, type FirstSwap, type HasSwap } from '@/lib/offer/firstSwap'
 import { routineProduct, type RoutineAnalysis } from '@/lib/offer/routineSwaps'
-import { findBetter } from '@/lib/onboarding/alternative'
+import { findBetter, searchFloor, wantedScore } from '@/lib/onboarding/alternative'
 import { db } from '@/lib/supabase/client'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 /** L'écran s'affiche d'abord. */
 const REST_MS = 1200
-/** Touché pendant la recherche : au-delà, le moins bon s'ouvre, comme avant. */
-const PATIENCE_MS = 5000
-const UNKNOWN: FirstSwap = { kind: 'unknown' }
 const FIELDS = 'id,name,product_label,brand,score,result_json,category_precise,ean,created_at'
 
-async function search(preferences: unknown, product: CheckedProduct): Promise<HasSwap> {
+async function search(preferences: unknown, product: CheckedProduct, scores: ReadonlyMap<string, number>): Promise<HasSwap> {
   const { data, error } = await db().from('analyses').select(FIELDS).eq('id', product.analysisId as string).maybeSingle()
   const mine = error || !data ? null : routineProduct(preferences, data as unknown as RoutineAnalysis)
   if (!mine) return 'unread'
   const found = await findBetter(mine.draft, mine.score)
-  return found.list.length > 0 ? 'yes' : found.why === 'network' ? 'unread' : 'no'
+  const list = withChecked(found.list, scores, wantedScore('better', searchFloor(mine.score)))
+  return list.length > 0 ? 'yes' : found.why === 'network' ? 'unread' : 'no'
 }
 
 /** `on` : le bouton est à l'écran. */
 export function useFirstSwap(
   checked: readonly CheckedProduct[],
   on: boolean,
-): { swap: FirstSwap | null; resolve: () => Promise<FirstSwap> } {
-  const { profile } = useProfile()
-  const queryClient = useQueryClient()
-  const preferences = profile?.preferences
+): { swap: FirstSwap | null } {
+  const { answers: preferences, ready } = useAnswers()
   const [rested, setRested] = useState(false)
   useEffect(() => {
     if (!on) return
@@ -50,19 +47,11 @@ export function useFirstSwap(
       // Ses réponses comptent dans la recherche : changer de peau la relance.
       queryKey: ['first-swap', lowProducts(checked).map((c) => `${c.analysisId}:${c.score}`), preferences ?? null],
       staleTime: DAY_MS,
-      queryFn: () => findFirstSwap(checked, (product) => search(preferences, product)),
+      queryFn: () => findFirstSwap(checked, (product) => search(preferences, product, new Map(checked.map((c) => [c.key, c.score])))),
     }),
     [checked, preferences],
   )
-  const { data } = useQuery({ ...options, enabled: on && rested && Boolean(profile) })
+  const { data } = useQuery({ ...options, enabled: on && rested && ready })
 
-  const resolve = useCallback(
-    () =>
-      Promise.race([
-        queryClient.fetchQuery(options).catch(() => UNKNOWN),
-        new Promise<FirstSwap>((done) => setTimeout(() => done(UNKNOWN), PATIENCE_MS)),
-      ]),
-    [queryClient, options],
-  )
-  return { swap: data ?? null, resolve }
+  return { swap: data ?? null }
 }

@@ -57,13 +57,17 @@ interface Props {
   /** À droite, sur la ligne du bouton. */
   right?: ReactNode
   inline?: boolean
+  /** Sur la ligne du bouton, un titre qui choisit sa forme courte (`OneLineTitle`). */
+  heading?: ReactNode
 }
 
-export const PageTop: FC<Props> = ({ onBack, title, subtitle, right, inline = false }) => (
+export const PageTop: FC<Props> = ({ onBack, title, subtitle, right, inline = false, heading }) => (
   <View style={styles.wrap}>
     <View style={styles.row}>
       <BackPill onPress={onBack} />
-      {inline && title ? (
+      {heading ? (
+        <View style={styles.fill}>{heading}</View>
+      ) : inline && title ? (
         <Text style={styles.inlineTitle} numberOfLines={1} accessibilityRole="header">
           {title}
         </Text>

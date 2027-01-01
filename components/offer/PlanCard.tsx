@@ -7,7 +7,7 @@
  * Sous une fiche, elle se tait quand elle n'aide pas : en gratuit sans réponse, la
  * carte fermée juste au-dessus dit déjà tout.
  */
-import { useState, type FC } from 'react'
+import type { FC } from 'react'
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { router } from 'expo-router'
 
@@ -48,8 +48,7 @@ export const PlanCard: FC<{
   const rules = useOfferRules()
   const premium = useIsPremium()
   const narrow = useWindowDimensions().width < NARROW
-  const [opening, setOpening] = useState(false)
-  const { swap, resolve } = useFirstSwap(
+  const { swap } = useFirstSwap(
     person.bilan.checked,
     person.bilan.replace > 0 && !person.bilan.left && (where === 'home' || premium),
   )
@@ -69,16 +68,10 @@ export const PlanCard: FC<{
 
   const slots = bilanSlots(bilan)
   const under = where === 'home' ? underTitle(person) : null
-  const go = async () => {
+  const go = () => {
     if (where === 'home') phCapture('home_plan_tapped', { action: plan.action })
     if (plan.does === 'offer') return openOffer('credits')
-    if (plan.does === 'sheet' && plan.analysisId) {
-      // Le moins bon qui a vraiment un remplaçant. Souvent déjà trouvé, sinon on l'attend ici.
-      setOpening(true)
-      const first = await resolve()
-      setOpening(false)
-      return router.push(ROUTES.ANALYSE.DETAIL(first.kind === 'found' ? first.analysisId : plan.analysisId))
-    }
+    if (plan.does === 'swaps') return router.push(ROUTES.REMPLACEMENTS.INDEX)
     const scan = { pathname: ROUTES.TABS.SCAN, params: { mode: 'barcode' } } as const
     // Depuis une fiche, on revient aux onglets : jamais deux copies de l'appli empilées.
     if (where === 'sheet') router.dismissTo(scan)
@@ -108,9 +101,9 @@ export const PlanCard: FC<{
       {plan.line ? <Text style={styles.line}>{plan.line}</Text> : null}
       <View style={styles.button}>
         {quiet ? (
-          <QuietButton label={plan.button} onPress={() => void go()} />
+          <QuietButton label={plan.button} onPress={go} />
         ) : (
-          <PrimaryButton compact label={plan.button} loading={opening} onPress={() => void go()} />
+          <PrimaryButton compact label={plan.button} onPress={go} />
         )}
       </View>
     </WhiteCard>

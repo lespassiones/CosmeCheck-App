@@ -369,6 +369,7 @@ function RootNavigator() {
       <Stack.Screen name="analyse/[id]" />
       <Stack.Screen name="analyse/ingredients/[id]" />
       <Stack.Screen name="alternatives/[ean]" />
+      <Stack.Screen name="remplacements/index" />
       <Stack.Screen name="promesses/nouvelle" options={{ presentation: 'modal' }} />
       <Stack.Screen name="promesses/[id]" />
       <Stack.Screen name="profile/index" />

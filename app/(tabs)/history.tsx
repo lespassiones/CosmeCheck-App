@@ -3,9 +3,9 @@
  *
  * - En-tête : titre et « Comparer » à droite, puis Analyses / Favoris / Promesses.
  *   `?tab=` choisit l'onglet à l'ouverture (ROUTES.TABS.PROMESSES y mène).
- * - « Analyses » : une carte par journée, une ligne par produit (`HistoryLine`). Une
- *   ligne fait deux choses : ouvrir la fiche, ou ouvrir son menu (promesse, favori,
- *   nom, suppression : `HistoryItemActions`).
+ * - « Analyses » : rangées par journée, une carte par produit (`HistoryLine`). Elle ouvre
+ *   la fiche, la promesse, ou son menu (promesse, favori, nom, suppression :
+ *   `HistoryItemActions`).
  * - Chercher et trier n'arrivent qu'à partir de `MANY` produits : avant, tout est déjà à
  *   l'écran (quatre produits en médiane, 01/01/2027).
  * - Les analyses viennent de `lib/history/loadAnalyses`, les produits seulement scannés
@@ -394,15 +394,15 @@ const HistoryScreen: FC = () => {
           entry={entry}
           score={scores.get(entry.code ?? entry.key) ?? null}
           first={rows[index - 1]?.type !== 'entry'}
-          last={rows[index + 1]?.type !== 'entry'}
           selected={selectMode && entry.kind === 'analysis' ? selected.includes(entry.item.id) : undefined}
           opening={entry.kind === 'scan' && openingEan === entry.product.ean}
           onPress={press}
           onMore={selectMode || picking ? undefined : setActionsFor}
+          onPromise={selectMode || picking ? undefined : goToPromesse}
         />
       )
     },
-    [rows, scores, openDays, toggleDay, selectMode, picking, selected, press, openingEan],
+    [rows, scores, openDays, toggleDay, selectMode, picking, selected, press, openingEan, goToPromesse],
   )
 
   const hint = useMemo(() => {
