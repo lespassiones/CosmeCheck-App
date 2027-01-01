@@ -9,7 +9,6 @@
  * n'en a pas demandé, et moins de choses à télécharger.
  */
 import { normalizeToken } from '@/lib/analysis/alternativesFilter'
-import { isSpecificCategorySlug, productNameToCategoryPrefix, productTypeToCategoryPrefix } from '@/lib/catalog/productTypeCategory'
 import { isBar, isForChild, isMisfiled, isSunscreen, kindOf } from '@/lib/catalog/sameUse'
 import type { GoalZone, Look, Need } from '@/lib/goals/needs'
 
@@ -116,12 +115,6 @@ export const needsOf = (use: Use, needs: readonly Need[]): Need[] =>
 export function aislesOf(use: Use, needs: readonly Need[]): Aisle[] {
   const looks = needsOf(use, needs).flatMap(looksOf)
   return looks.length === 0 ? [] : USES[use].aisles.filter((a) => !a.only || a.only.some((l) => looks.includes(l)))
-}
-
-/** Le rayon où le ranger, de la source la plus sûre à la moins sûre. `null` : rien ne le dit. */
-export function shelfOf(p: { shelves: readonly (string | null | undefined)[]; type: string | null; name: string }): string | null {
-  const exact = p.shelves.find(isSpecificCategorySlug)
-  return exact?.trim() ?? (productTypeToCategoryPrefix(p.type) ?? productNameToCategoryPrefix(p.name))?.replace(/\/%$/, '') ?? null
 }
 
 /** Ce que son nom vise et que la comparaison ne vise pas, même quand son rayon se trompe. */

@@ -6,6 +6,7 @@ import { readSavedCheck } from '@/lib/analysis/personalBlocks'
 import { catalogTitle } from '@/lib/analysis/displayTitle'
 import { applyColorCap } from '@/lib/analysis/scoreCap'
 import { parseAnalyseResponse } from '@/lib/analysis/types'
+import { shelfSaid } from '@/lib/catalog/shelfSaid'
 import { decodeHtml } from '@/lib/decodeHtml'
 import { draftFromProfile } from '@/lib/offer/profileDraft'
 import { compatFor } from '@/lib/onboarding/alternative'
@@ -31,15 +32,16 @@ export function routineProduct(preferences: unknown, a: RoutineAnalysis) {
   if (!parsed) return null
   const read = readFromItems(parsed.items)
   const inOrder = [...parsed.items].sort((x, y) => x.position - y.position)
+  const name = decodeHtml(catalogTitle(a, '')) || ''
   const product: ScannedProduct = {
     ean: a.ean,
     brand: a.brand,
-    name: decodeHtml(catalogTitle(a, '')) || '',
+    name,
     imageUrl: null,
     ingredientsText: inOrder.map((i) => i.input).join(', '),
     score: applyColorCap(a.score ?? parsed.score, parsed.counts.orange, parsed.counts.rouge),
     scoreLabel: null,
-    category: a.category_precise,
+    ...shelfSaid({ json: a.result_json, precise: a.category_precise, name }),
     sheet: sheetOf(a.result_json, a.score ?? parsed.score, a.category_precise),
   }
   const draft = draftFromProfile(preferences, product)

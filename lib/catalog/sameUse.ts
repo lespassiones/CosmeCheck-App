@@ -30,7 +30,7 @@ const AUDIENCES: readonly RegExp[] = [
 ]
 
 /** Protéger du soleil. « Après-solaire » n'en est pas : ça répare, ça ne protège pas. */
-const SUN = /\b(solaires?|(spf|fps|ip|lsf) ?\d*|sunscreen|sun (cream|milk|lotion)|anthelios|photoderm)\b/
+const SUN = /\b(solaires?|(spf|sfp|fps|ip|lsf) ?\d*|sunscreen|sun (cream|milk|lotion)|anthelios|photoderm)\b/
 const AFTER_SUN = /\b(apres|after)[ -]?(soleil|solaires?|sun)\b/
 /** « Eau solaire rafraîchissante sans SPF », « huile de bronzage sans facteur de protection ». */
 const NO_FILTER = /\b(sans|without|no) (spf|fps|filtres?|facteur|indice|protection)\b/
@@ -42,7 +42,7 @@ const protectsFromSun = (name: string): boolean => !NO_FILTER.test(name) && SUN.
 const SAYS_INDEX = /\b(protege|protection|protect\w*|bronz\w*|indice|uv\w*)\b.*\b(15|20|25|30|50)\b(?! ?(ml|cl|g|gr|h|x|%|pieces?|unites?))/
 /** L'indice écrit dans le nom : « SPF 50 », « 50+ » seul, ou « protège 50 ». Zéro : il ne le dit pas. */
 const sunIndex = (name: string): number => {
-  const [, said, alone] = /\b(?:spf|fps|ip|lsf) ?(\d+)|\b(\d{2}) ?\+/.exec(name) ?? []
+  const [, said, alone] = /\b(?:spf|sfp|fps|ip|lsf) ?(\d+)|\b(\d{2}) ?\+/.exec(name) ?? []
   return Number(said ?? alone ?? SAYS_INDEX.exec(name)?.[2] ?? 0)
 }
 /** Le sien ne dit pas son indice : on ne propose jamais moins de 30, la protection conseillée. */

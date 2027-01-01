@@ -5,7 +5,8 @@ jest.mock('@/lib/supabase/client', () => ({ db: jest.fn(), supabase: {} }))
 import type { GoalScreenView } from '@/lib/goals/contract'
 import type { GoalPicks } from '@/lib/goals/find'
 import { mineFrom, type MyGoalProduct } from '@/lib/goals/mine'
-import { shelfOf, useOf } from '@/lib/goals/uses'
+import { aisleSaid, shelfSaid } from '@/lib/catalog/shelfSaid'
+import { useOf } from '@/lib/goals/uses'
 import { readNeeds, type GoalNeeds } from '@/lib/goals/needs'
 import type { GoalPick } from '@/lib/goals/pick'
 import { chooseCard, givenEans, goalCard, goalHonest, goalScreen, goalWants, skinOf, type GoalFacts } from '@/lib/goals/view'
@@ -186,7 +187,7 @@ describe('ce qu elle a déjà', () => {
   })
   it('chaque usage ne reçoit que son rayon, sa zone et son geste', () => {
     const SKIN = 'soin-du-corps-et-visage'
-    const at = (name: string, shelf: string | null = null, type: string | null = null) => useOf({ name, shelf: shelfOf({ shelves: [shelf], type, name }) })
+    const at = (name: string, shelf: string | null = null) => useOf({ name, shelf: aisleSaid(shelfSaid({ catalog: shelf, json: null, precise: null, name }), name) })
     const good: [string, string | null, string][] = [
       ['Naturally Good Camomille Bio', `${SKIN}/creme-hydratante/creme-visage`, 'creme'],
       ['Skin food soin nourrissant', `${SKIN}/soin-du-visage/creme-hydratante`, 'creme'],

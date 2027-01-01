@@ -5,10 +5,11 @@
  * Pur, essayé dans `lib/__tests__/goalView.test.ts`.
  */
 import { parseAnalyseResponse } from '@/lib/analysis/types'
+import { aisleSaid, shelfSaid } from '@/lib/catalog/shelfSaid'
 import type { GoalMine } from '@/lib/goals/contract'
 import type { Need } from '@/lib/goals/needs'
 import { needLevel, type Level } from '@/lib/goals/proof'
-import { needsOf, shelfOf, useOf, type Use } from '@/lib/goals/uses'
+import { needsOf, useOf, type Use } from '@/lib/goals/uses'
 import { accessCode } from '@/lib/offer/replacementAccess'
 import { routineProduct, type RoutineAnalysis } from '@/lib/offer/routineSwaps'
 import { containsAvoided } from '@/lib/onboarding/alternative'
@@ -18,11 +19,11 @@ export interface MyGoalProduct extends GoalMine {
   use: Use
 }
 
-/** Ce que l'analyse a gardé du produit : sa photo hors catalogue, et son rayon. */
+/** Ce que l'analyse a gardé du produit : sa photo hors catalogue. */
 function inside(json: unknown) {
   const r = (json && typeof json === 'object' ? json : {}) as Record<string, unknown>
   const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v : null)
-  return { photo: text(r.imageUrl), shelf: text(r.catalogCategory), category: text(r.category), type: text(r.productType) }
+  return { photo: text(r.imageUrl) }
 }
 
 export function mineFrom(
@@ -39,8 +40,8 @@ export function mineFrom(
     const { product, draft } = mine
     const { name, brand } = product
     const kept = inside(a.result_json)
-    // `category_precise` est presque toujours vide : le rayon est dans l'analyse.
-    const category = shelfOf({ shelves: [kept.shelf, kept.category, a.category_precise], type: kept.type, name })
+    // Le même rayon que sa fiche et que « Tes remplacements ».
+    const category = aisleSaid(shelfSaid({ json: a.result_json, precise: a.category_precise, name }), name)
     const use = useOf({ name, shelf: category })
     if (!use) return []
     const read = readFromItems(parsed.items)

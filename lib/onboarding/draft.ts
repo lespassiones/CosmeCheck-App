@@ -47,6 +47,8 @@ export interface ScannedProduct {
   sheet?: Sheet
   /** Rayon lu par l'IA sur son nom et sa liste, gardé une fois pour toutes : sert quand celui du catalogue n'a rien donné. */
   shelf?: string | null
+  /** `category` vient de son analyse, pas du catalogue (`lib/catalog/shelfSaid.ts`) : avec un code-barres, on relit le catalogue. */
+  guessed?: boolean
 }
 
 /** Une fiche, vue par le calcul du score (`lib/onboarding/exactScore.ts`). */

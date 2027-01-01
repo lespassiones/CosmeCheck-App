@@ -58,6 +58,7 @@ import {
   type AlternativesQuery,
 } from '@/lib/catalog/productTypeCategory'
 import { nextShelves, sayWhatItIs } from '@/lib/catalog/nextShelf'
+import { isShelf } from '@/lib/catalog/shelfSaid'
 import { isCrude } from '@/lib/catalog/shownName'
 import {
   isForChild,
@@ -165,6 +166,8 @@ export interface BetterProduct {
   sure?: boolean
   /** Il vient d'un rayon voisin : ce que c'est, à dire sous son nom (« un déodorant en stick »). */
   instead?: string
+  /** Plus simple que le sien : ce qu'il n'a pas (« sans exfoliant »). */
+  less?: string
 }
 
 /** Pour ouvrir sa fiche ou le garder en favori, comme n'importe quel produit du catalogue. */
@@ -737,6 +740,8 @@ export interface BetterSearch {
   reach?: Reach
   /** Il est plus simple que le sien : ce qu'il n'a pas, à dire (« sans exfoliant »). */
   less?: string
+  /** Rien trouvé : le rayon où l'on a cherché, pour dire pourquoi (`lib/offer/lastWord.ts`). */
+  shelf?: string | null
   /** Un traitement : on ne propose rien à la place, et on dit d'en parler à un pharmacien. */
   treatment?: boolean
 }
@@ -766,12 +771,15 @@ const readHere = (desk: Desk, shelf: string) => desk(`here ${shelf}`, () => fetc
 /**
  * Le rayon du sien. Une fiche connaît d'abord un type (« Soin visage »), et le vrai rayon
  * une demi-seconde plus tard : sans le relire ici, une fiche rouverte cherchait avec le nom
- * seul, et se taisait (01/01/2027, 412 analyses sur 421 n'ont pas gardé leur rayon).
+ * seul, et se taisait (01/01/2027, 412 analyses sur 421 n'ont pas gardé leur rayon). Un rayon
+ * inventé par l'IA se relit aussi : il a l'air vrai, et il est vide.
  */
 async function shelfOf(p: ScannedProduct): Promise<string | null> {
   const known = p.category ?? null
-  if (!p.ean || isSpecificCategorySlug(known)) return known
-  return (await fetchCategory(p.ean)) ?? known
+  if (!p.ean || (isShelf(known) && !p.guessed)) return known
+  const filed = await fetchCategory(p.ean)
+  // Le catalogue d'abord. Un rayon qui n'en est pas un (« gel ») ne remplace pas ce qu'on sait.
+  return isSpecificCategorySlug(filed) ? filed : (known ?? filed)
 }
 
 /** Ce qu'elle évite, refus écrits dans un « Autre » compris. */
@@ -803,9 +811,9 @@ async function search(
   const found = await climb(asked, scanned, mine, aim, soFar)
   // Une teinture végétale à la place d'une autre : on dit ce que c'est, sans promettre sa teinte.
   const dye = /coloration/.test(`${scanned.category ?? ''} ${scanned.shelf ?? ''}`)
-  return dye && isPlantDye(found.list[0]?.name ?? null) && !isPlantDye(scanned.name)
-    ? { ...found, instead: 'une coloration végétale' }
-    : found
+  if (!dye || isPlantDye(scanned.name) || !found.list.some((b) => isPlantDye(b.name))) return found
+  const list = found.list.map((b) => (isPlantDye(b.name) ? { ...b, instead: 'une coloration végétale' } : b))
+  return { ...found, list, instead: list[0].instead }
 }
 
 /** Son rayon d'abord, comme toujours ; puis, seulement s'il n'y a personne, un pas plus loin à chaque fois. */
@@ -833,19 +841,19 @@ async function climb(
   // Son nom et son rayon se contredisent : on part de ce que dit son nom, et de lui seul.
   const wrong = named !== null && isFiledElsewhere({ name: scanned.name, category: filed })
   const category = wrong ? named : filed
-  const readShelf = realShelf(scanned.shelf)
+  // Le catalogue vient de le ranger dans un vrai rayon : celui de l'analyse n'a plus rien à dire.
+  const readShelf = scanned.guessed && filed !== scanned.category && isShelf(filed) ? null : realShelf(scanned.shelf)
   const inShelf = (shelf: string | null, reach: Reach = 'known') =>
     searchShelf({ ...asked, scanned: { ...scanned, category: shelf } }, exclusion, mine, aim, reach, desk)
   /** Chaque produit dit ce qu'il est quand ce n'est pas le même objet ; celui du haut le dit pour le titre. */
   const told = (r: BetterSearch, say?: string): BetterSearch => {
     const list = r.list.map((b) => {
-      const what = sayWhatItIs(b, { name: scanned.name, category: readShelf ?? category }, say ?? b.instead)
-      return what === b.instead ? b : { ...b, instead: what }
+      const instead = sayWhatItIs(b, { name: scanned.name, category: readShelf ?? category }, say ?? b.instead)
+      // Plus simple que le sien : on dit ce qu'il n'a pas, sauf quand on dit déjà que c'est autre chose.
+      const less = instead ? null : missingExtra({ name: b.name, ingredientsText: b.ingredientsText ?? null }, scanned.name, [category, named, readShelf])
+      return instead || less ? { ...b, ...(instead ? { instead } : { less: less as string }) } : b
     })
-    // Plus simple que le sien : on dit ce qu'il n'a pas, sauf quand on dit déjà que c'est autre chose.
-    const top = list[0]
-    const less = top && !top.instead ? missingExtra({ name: top.name, ingredientsText: top.ingredientsText ?? null }, scanned.name, [category, named, readShelf]) : null
-    return { ...r, list, instead: list[0]?.instead, ...(less ? { less } : {}) }
+    return { ...r, list, instead: list[0]?.instead, ...(list[0]?.less ? { less: list[0].less } : {}) }
   }
   const found = told(await inShelf(category))
   if (found.list.length >= ENOUGH || found.why === 'network') return found
@@ -878,11 +886,16 @@ async function climb(
       void readKnown(desk, shelf, true)
       void readKnown(desk, shelf, false)
     }
+  // Un seul rayon pas lu, et personne ailleurs : on ne dit pas « rien trouvé ».
+  let why: BetterSearch['why'] = found.why
   for (const { shelf, reach, say } of steps) {
     // Pour compléter, seulement du même geste : la marche la plus large ne sert que s'il n'y a personne.
     if (best && (best.list.length >= ENOUGH || reach === 'near' || Date.now() - started > COMPLETE_MS)) break
     const more = told(await inShelf(shelf, reach), say)
-    if (more.list.length === 0) continue
+    if (more.list.length === 0) {
+      if (why !== 'network' && more.why !== 'shelf') why = more.why
+      continue
+    }
     if (!best) {
       best = { ...more, reach }
       soFar(best)
@@ -893,7 +906,7 @@ async function climb(
     const houses = new Set(best.list.map((b) => brandHouse(b.brand)))
     best = { ...best, looked: best.looked + more.looked, list: [...best.list, ...more.list.filter((b) => !houses.has(brandHouse(b.brand)))] }
   }
-  return best ?? (treatment ? { ...found, treatment: true } : found)
+  return best ?? { ...found, why, shelf: own[0] ?? null, ...(treatment ? { treatment: true } : {}) }
 }
 
 /** Cherche dans le rayon de son produit, et lui seul. */
@@ -986,6 +999,7 @@ export function findBetter(draft: OnboardingDraft, score: number, aim: BetterAim
     product.ean ?? [product.brand, product.name, product.ingredientsText],
     product.category,
     product.shelf ?? null,
+    product.guessed ?? false,
     mine,
     draft.skinTest,
     draft.skinSensitive,
