@@ -23,6 +23,7 @@ import {
   openaiFerme,
   type ReponseIA,
 } from "./claude.ts";
+import { demanderAMistral } from "./mistralOutils.ts";
 
 const OPENAI_API_KEY = Deno.env.get("OPENAI_API_KEY");
 const MISTRAL_API_KEY = Deno.env.get("MISTRAL_API_KEY");
@@ -177,23 +178,57 @@ const clientClaude = (d: Demande): ClientIA => ({
  * OpenAI est hors service, Claude répond (`relais: true` sur la réponse, déjà
  * notée au journal). `delaiMs` borne OpenAI (20 s sans rien dire).
  * `personnel` : false seulement si rien dans la demande ne vient de la personne.
+ * `claudeDevant` : Claude répond d'abord, OpenAI prend la suite s'il échoue ou s'il est
+ * fermé (plafond du jour, interrupteur, clé absente) ; la personne ne voit rien.
+ * `mistral` : quand ni l'un ni l'autre ne répond, Mistral essaie avant l'erreur.
  */
-export function iaAvecRelais(d: Omit<Demande, "delaiMs"> & { delaiMs?: number }): ClientIA {
-  const demande: Demande = { ...d, delaiMs: Math.max(d.delaiMs ?? 0, CLAUDE_DELAI_MIN_MS) };
+export function iaAvecRelais(
+  d: Omit<Demande, "delaiMs"> & { delaiMs?: number; claudeDevant?: boolean; mistral?: boolean },
+): ClientIA {
+  const { claudeDevant, mistral, ...reste } = d;
+  const demande: Demande = { ...reste, delaiMs: Math.max(d.delaiMs ?? 0, CLAUDE_DELAI_MIN_MS) };
+  /** Claude a échoué devant : le reste de la conversation ne l'attend plus. */
+  let claudeTombe = false;
+
+  const parMistral = async (args: ArgsIA, echec: unknown): Promise<ReponseIA> => {
+    if (!mistral || !MISTRAL_API_KEY) throw echec;
+    const debut = Date.now();
+    try {
+      const r = await demanderAMistral(args, MISTRAL_API_URL, MISTRAL_API_KEY, MISTRAL_MODEL);
+      logAI({
+        feature: d.feature, provider: "mistral", status: "fallback", model: MISTRAL_MODEL,
+        tokens_in: r.usage?.prompt_tokens ?? null, tokens_out: r.usage?.completion_tokens ?? null,
+        duration_ms: Date.now() - debut, user_id: d.userId ?? null,
+      });
+      return r;
+    } catch {
+      throw echec;
+    }
+  };
+
   const create = async (args: ArgsIA, options?: { timeout?: number; maxRetries?: number }): Promise<ReponseIA> => {
+    if (claudeDevant && !claudeTombe && await claudePeut(demande)) {
+      try {
+        return await demanderAClaude(args, demande);
+      } catch {
+        claudeTombe = true;
+      }
+    }
     let echec: unknown;
-    if (!(openaiFerme() && await claudePeut(demande))) {
+    if (claudeTombe || !(openaiFerme() && await claudePeut(demande))) {
       try {
         return await avecDelai(clientOpenAI.chat.completions.create(args, options), d.delaiMs ?? OPENAI_DELAI_MAX_MS, "AI timeout");
       } catch (err) {
-        if (!(await claudePrend(err, demande))) throw err;
+        const claudePret = await claudePrend(err, demande);
+        if (panneOpenAI(err) === null) throw err;
+        if (claudeTombe || !claudePret) return await parMistral(args, err);
         echec = err;
       }
     }
     try {
       return await demanderAClaude(args, demande);
     } catch (err) {
-      throw echec ?? err;
+      return await parMistral(args, echec ?? err);
     }
   };
   return { relais: false, chat: { completions: { create } } };

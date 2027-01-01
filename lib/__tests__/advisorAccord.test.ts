@@ -1,5 +1,6 @@
 /** Perle : les réponses libres ne partent qu'avec l'accord, et Claude devant qu'avec un texte qui le nomme. */
-import { claudeDevant, reponsesLibres, versionAccord } from '../../supabase/functions/advisor-agent/accord'
+import { versionAccord } from '../../supabase/functions/_shared/accordSante'
+import { claudeDevant, reponsesLibres } from '../../supabase/functions/advisor-agent/accord'
 import { CONSENT_VERSION } from '@/lib/legal/consentVersion'
 
 const skin = { otherNotes: 'enceinte de\n5 mois', otherConcerns: '`poils incarnés`' }
@@ -28,12 +29,13 @@ describe('réponses libres envoyées à Perle', () => {
 
 describe('Claude devant', () => {
   it("seulement réglage ouvert et texte d'accord qui le nomme sans ordre", () => {
-    expect(claudeDevant(avec({ granted: true, version: 3 }), '1')).toBe(true)
+    expect(claudeDevant(avec({ granted: true, version: 4 }), '1')).toBe(true)
     expect(claudeDevant(avec({ granted: true, version: CONSENT_VERSION }), '1')).toBe(true)
+    expect(claudeDevant(avec({ granted: true, version: 3 }), '1')).toBe(false)
     expect(claudeDevant(avec({ granted: true, version: 2 }), '1')).toBe(false)
     expect(claudeDevant(avec({ granted: true, version: 1 }), '1')).toBe(false)
     expect(claudeDevant(avec(undefined), '1')).toBe(false)
-    for (const reglage of [undefined, '', '0', 'non']) expect(claudeDevant(avec({ granted: true, version: 3 }), reglage)).toBe(false)
+    for (const reglage of [undefined, '', '0', 'non']) expect(claudeDevant(avec({ granted: true, version: 4 }), reglage)).toBe(false)
   })
 
   it('un accord retiré vaut zéro', () => expect(versionAccord(avec({ granted: false, version: 4 }))).toBe(0))

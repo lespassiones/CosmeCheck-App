@@ -3,7 +3,9 @@
  * seul pour le parcours et pour l'appli : il dit quel texte la personne a accepté.
  *
  * 2 le 01/01/2027 : le texte nomme Anthropic, en secours d'OpenAI. 3 le même jour :
- * texte raccourci, et le prénom ne part plus chez une IA. À augmenter quand le texte
- * change vraiment. Personne n'est interrogé à nouveau : rien ne relit ce numéro.
+ * texte raccourci, et le prénom ne part plus chez une IA. 4 : le détail dit que Claude
+ * peut répondre en premier pour Perle (la ligne sous les yeux n'a pas bougé). À augmenter quand le texte
+ * change vraiment. Personne n'est interrogé à nouveau. Un seul lecteur : `advisor-agent/accord.ts`,
+ * qui ne met Claude devant qu'à partir de la version 4.
  */
-export const CONSENT_VERSION = 3
+export const CONSENT_VERSION = 4

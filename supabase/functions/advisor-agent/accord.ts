@@ -3,23 +3,18 @@
  * Pur : rien n'est lu, écrit ni noté ici. Ne jamais mettre ces textes dans un journal,
  * une statistique ou un message d'erreur.
  */
+import { versionAccord } from "../_shared/accordSante.ts";
 import { sanitizePromptValue } from "../_shared/sanitizePrompt.ts";
 
 type Preferences = Record<string, unknown> | null | undefined;
 const objet = (v: unknown): Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v) ? v as Record<string, unknown> : {};
 
-/** Version du texte accepté (`lib/legal/consentVersion.ts`), ou 0 sans accord. */
-export function versionAccord(prefs: Preferences): number {
-  const accord = objet(objet(prefs).data_consent);
-  return accord.granted === true && typeof accord.version === "number" ? accord.version : 0;
-}
-
 /**
- * Premier texte dont la ligne sous les yeux nomme OpenAI, Anthropic et Mistral sans
- * ordre. Avant lui, Claude n'était pas nommé (1) ou seulement en secours (2).
+ * Premier texte qui dit partout que Claude peut répondre en premier. Avant lui, il n'était
+ * pas nommé (1), ou donné « en secours » (2, et encore dans le détail de la version 3).
  */
-const ACCORD_CLAUDE_DEVANT = 3;
+const ACCORD_CLAUDE_DEVANT = 4;
 
 /**
  * Claude répond-il avant ChatGPT à cette personne ? Secret PERLE_CLAUDE_DEVANT=1 pour
