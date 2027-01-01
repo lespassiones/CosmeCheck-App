@@ -77,6 +77,11 @@ describe('« Autre »', () => {
   })
   it('« moins de produits » : une routine simple', () => {
     expect(needs({ otherGoals: 'moins de produits, mais les bons' }).fewer).toBe(true)
+    // Écrit sous « Visage », et la suite de la phrase n'est pas un souhait de plus.
+    for (const key of ['otherGoalsFace', 'otherGoalsHair', 'otherGoalsBody', 'otherGoals']) {
+      expect(needs({ [key]: 'moins de produits, mais les bons' })).toMatchObject({ fewer: true, unread: [], list: [], chosen: true })
+    }
+    expect(needs({ otherGoalsFace: 'des produits moins gras' })).toMatchObject({ fewer: false, list: [{ look: 'imperfections' }] })
     expect(needs({ otherGoalsRoutine: 'deux minutes le soir, pas plus' })).toMatchObject({ fewer: true, unread: [] })
   })
 })

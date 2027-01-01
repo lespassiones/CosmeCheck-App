@@ -70,13 +70,11 @@ const OpenRow: FC<{ products: readonly GoalTile[] }> = ({ products }) => {
 
 /** Pendant la recherche : la place de la carte finie, pour que le reste de la page ne bouge pas. */
 const Waiting: FC = () => {
-  const { width, fontScale } = useWindowDimensions()
+  const { fontScale } = useWindowDimensions()
   const big = Math.max(1, fontScale)
-  // Sur un écran plus large, à la taille de texte ordinaire, le sous-titre tient sur une ligne.
-  const head = HEAD + (width >= WIDE && big === 1 ? 21 : 42)
   return (
     <WhiteCard padding={spacing.base} style={styles.card}>
-      <View style={[styles.waitingHead, { minHeight: head * big }]}>
+      <View style={[styles.waitingHead, { minHeight: HEAD * big }]}>
         <Text style={styles.waiting}>{noOrphan(GOALS.waiting)}</Text>
       </View>
       <View style={styles.products}>
@@ -89,6 +87,7 @@ const Waiting: FC = () => {
 }
 
 export const GoalsCard: FC = () => {
+  const { fontScale } = useWindowDimensions()
   const card = useGoalCard()
   const focused = useScreenFocused()
   const seen = useRef(new Set<string>())
@@ -121,7 +120,8 @@ export const GoalsCard: FC = () => {
       style={styles.card}
     >
       <WhiteCard padding={spacing.base}>
-        <View style={styles.wide}>
+        {/* La même place que pendant la recherche, que le sous-titre fasse une ligne ou deux. */}
+        <View style={[styles.wide, kind === 'found' && { minHeight: HEAD * Math.max(1, fontScale) }]}>
           <Title title={title} />
           <Text style={styles.sub} textBreakStrategy="balanced">
             {noOrphan(sub)}
@@ -143,15 +143,14 @@ export const GoalsCard: FC = () => {
   )
 }
 
-/** Le titre sur deux lignes et la marge du sous-titre, puis l'accroche et la sienne. */
-const HEAD = 24 * 2 + 4
-const WIDE = 380
+/** Le titre et le sous-titre sur deux lignes chacun, puis l'accroche et sa marge. */
+const HEAD = 24 * 2 + 4 + 21 * 2
 const HOOK = spacing.md + 21
 
 const styles = StyleSheet.create({
   card: { marginTop: spacing.block },
   // Le titre va plus près des bords que le reste, comme celui de la carte du haut.
-  wide: { marginHorizontal: -spacing.sm },
+  wide: { marginHorizontal: -spacing.sm, justifyContent: 'center' },
   title: { fontFamily: fontFamilies.bold, fontSize: 18, lineHeight: 24, letterSpacing: -0.3, color: colors.ink, textAlign: 'center' },
   strong: { color: colors.roseDeep },
   sub: { fontFamily: fontFamilies.regular, fontSize: 15, lineHeight: 21, color: colors.inkMuted, textAlign: 'center', marginTop: 4 },
@@ -171,7 +170,7 @@ const styles = StyleSheet.create({
   },
   morePhoto: { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.gray50 },
   more: { fontFamily: fontFamilies.bold, fontSize: 18, lineHeight: 23, color: colors.ink },
-  brand: { alignSelf: 'stretch', fontFamily: fontFamilies.regular, fontSize: 12, lineHeight: 17, color: colors.inkMuted, textAlign: 'center', marginTop: 6 },
+  brand: { alignSelf: 'stretch', fontFamily: fontFamilies.regular, fontSize: 12, lineHeight: 17, color: colors.inkMuted, textAlign: 'center', marginVertical: 9 },
   score: { alignSelf: 'stretch', textAlign: 'center', fontFamily: fontFamilies.bold, fontSize: 17, lineHeight: 22 },
   waitingHead: { justifyContent: 'center' },
   waiting: { fontFamily: fontFamilies.regular, fontSize: 15, lineHeight: 21, color: colors.inkMuted, textAlign: 'center' },

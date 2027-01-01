@@ -44,6 +44,11 @@ describe('choiceOf', () => {
     expect(choiceOf({})).toEqual({ ready: false, hint: false })
     expect(choiceOf({ otherGoalsFace: '  ' })).toEqual({ ready: false, hint: false })
     expect(choiceOf({ goals: ['simplifier_routine', 'decouvrir_clean'] })).toEqual({ ready: false, hint: true })
+    // Écrit avec ses mots : même réponse, sinon enregistrer ramenait ici sans rien dire.
+    for (const key of ['otherGoals', 'otherGoalsFace', 'otherGoalsRoutine']) {
+      expect(choiceOf({ [key]: 'moins de produits' })).toEqual({ ready: false, hint: true })
+    }
+    expect(choiceOf({ otherGoalsRoutine: 'moins de produits', goals: ['attenuer_boutons'] })).toEqual({ ready: true, hint: false })
   })
   it('cherche dès un objectif, ou un « Autre »', () => {
     expect(choiceOf({ goals: ['simplifier_routine', 'attenuer_boutons'] })).toEqual({ ready: true, hint: false })

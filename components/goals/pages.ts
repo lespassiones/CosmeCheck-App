@@ -3,6 +3,7 @@
  * de la comparaison on voit, et si le choix des objectifs suffit pour chercher. Pur, essayé
  * dans `lib/__tests__/goalScreen.test.ts`.
  */
+import { writesWish } from '@/lib/goals/needs'
 import { OTHER_GOALS } from '@/lib/onboarding/other'
 import type { ProfileGoal, SkinProfile } from '@/lib/skin/profile'
 
@@ -31,6 +32,7 @@ const ROUTINE_ONLY: ReadonlySet<ProfileGoal> = new Set<ProfileGoal>(['simplifier
 export function choiceOf(draft: SkinProfile): { ready: boolean; hint: boolean } {
   const goals = draft.goals ?? []
   const written = [draft.otherGoals, ...OTHER_GOALS.map(({ key }) => draft[key])].some((t) => t?.trim())
-  const ready = written || goals.some((g) => !ROUTINE_ONLY.has(g))
-  return { ready, hint: !ready && goals.length > 0 }
+  const ready = writesWish(draft) || goals.some((g) => !ROUTINE_ONLY.has(g))
+  // « Moins de produits » seul : rien à chercher avec ça, on le lui dit au lieu de revenir ici sans un mot.
+  return { ready, hint: !ready && (written || goals.length > 0) }
 }

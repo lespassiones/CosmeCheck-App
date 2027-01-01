@@ -5,6 +5,7 @@ jest.mock('@/lib/supabase/client', () => ({ db: jest.fn(), supabase: {} }))
 import type { GoalScreenView } from '@/lib/goals/contract'
 import type { GoalPicks } from '@/lib/goals/find'
 import { mineFrom, type MyGoalProduct } from '@/lib/goals/mine'
+import { shelfOf, useOf } from '@/lib/goals/uses'
 import { readNeeds, type GoalNeeds } from '@/lib/goals/needs'
 import type { GoalPick } from '@/lib/goals/pick'
 import { chooseCard, givenEans, goalCard, goalHonest, goalScreen, goalWants, skinOf, type GoalFacts } from '@/lib/goals/view'
@@ -174,6 +175,48 @@ describe('ce qu elle a déjà', () => {
     const [m] = mineFrom(p, [analysis()] as never, list)
     expect(m).toMatchObject({ use: 'creme', analysisId: 'a1', brand: 'Nivea', fallbackImage: 'dedans', avoided: true, levels: { hydrater_profondeur: 2 } })
     expect(typeof m.score).toBe('number')
+  })
+  it('un déodorant n est jamais comparé à des crèmes (le Rexona du compte Inès, 01/01/2027)', () => {
+    const shelf = 'hygiene-du-corps/deodorant/deodorant-bille'
+    const { result_json } = analysis()
+    const rexona = (json: object) => analysis({ name: 'Motionsense biorythm dry & fresh', brand: 'Rexona', ean: '0000050097128', score: 3.02, result_json: { ...result_json, ...json } })
+    expect(mineFrom(p, [rexona({ category: shelf, catalogCategory: shelf })] as never, list)).toEqual([])
+    expect(mineFrom(p, [rexona({ productType: 'Déodorant bille' })] as never, list)).toEqual([])
+    expect(mineFrom(p, [rexona({})] as never, list)).toEqual([])
+  })
+  it('chaque usage ne reçoit que son rayon, sa zone et son geste', () => {
+    const SKIN = 'soin-du-corps-et-visage'
+    const at = (name: string, shelf: string | null = null, type: string | null = null) => useOf({ name, shelf: shelfOf({ shelves: [shelf], type, name }) })
+    const good: [string, string | null, string][] = [
+      ['Naturally Good Camomille Bio', `${SKIN}/creme-hydratante/creme-visage`, 'creme'],
+      ['Skin food soin nourrissant', `${SKIN}/soin-du-visage/creme-hydratante`, 'creme'],
+      ['Sérum Éclat', `${SKIN}/soin-anti-age/serum-visage-jour-anti-age`, 'cible'],
+      ['Tolérance Repair Crème Apaisante', `${SKIN}/soin-acne-et-imperfection/soin-anti-imperfections`, 'cible'],
+      ['Intensif Lait Corps', `${SKIN}/creme-hydratante/hydratant-corps`, 'corps'],
+      ['Elseve Shampoing Purifiant', 'coiffure/shampooing/shampooing-classique', 'shampooing'],
+      ['Masque Karité', 'coiffure/soin-capillaire/masque-capillaire', 'cheveux'],
+      ['Fluide SPF 50', 'produit-solaire/creme-solaire', 'soleil'],
+      ['Crème visage', null, 'creme'],
+      ['Shampooing doux', 'gel', 'shampooing'],
+    ]
+    for (const [name, shelf, use] of good) expect([name, at(name, shelf)]).toEqual([name, use])
+    const none: [string, string | null][] = [
+      ['Effaclar H Crème Lavante', `${SKIN}/creme-hydratante/creme-visage`],
+      ['Crème contour des yeux', `${SKIN}/creme-hydratante/creme-visage`],
+      ['Crème pour les mains', null],
+      ['Cicaplast', `${SKIN}/soin-des-levres/baume-a-levres`],
+      ['Masque visage', `${SKIN}/masque-et-gommage/masque-creme-gel`],
+      ['DERMA SKIN CLEAR', 'coiffure/shampooing/shampooing-classique'],
+      ['Batiste', 'coiffure/shampooing/shampooing-sec'],
+      ['Shampooing tout doux', 'soin-et-hygiene-bebe/shampooing-et-savon-bebe/shampooing-bebe'],
+      ['Lait après-soleil', 'produit-solaire/apres-soleil'],
+      ['Autobronzant visage', 'produit-solaire/autobronzant'],
+      ['Gel douche', 'hygiene-du-corps/produit-de-bain/gel-douche'],
+      ['Eau de Cologne Lavande', 'parfum/parfum-pour-femme/eau-de-cologne-pour-femme'],
+      ['BB crème visage', null],
+      ['Nom qui ne dit rien', null],
+    ]
+    for (const [name, shelf] of none) expect([name, at(name, shelf)]).toEqual([name, null])
   })
   it('déjà vérifié ailleurs : ce score là ; illisible ou sans usage : rien', () => {
     expect(mineFrom(p, [analysis()] as never, list, new Map([[ean(1), 33]]))[0].score).toBe(33)

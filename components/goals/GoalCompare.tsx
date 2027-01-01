@@ -40,9 +40,27 @@ const Top: FC<{ kind: string; photo: ReactNode; name: ReactNode; score: number; 
   </Pressable>
 )
 
-const Name: FC<{ brand: string | null; name: string | null }> = ({ brand, name }) => (
-  <Text style={styles.name} numberOfLines={2}>{[brand, name].filter(Boolean).join(' ')}</Text>
-)
+/**
+ * La marque et le nom. Un mot plus large que la colonne (« BepanthenDerma » à 320) serait
+ * coupé en deux : on le mesure, et le nom rétrécit juste assez pour qu'il tienne entier.
+ */
+const Name: FC<{ brand: string | null; name: string | null }> = ({ brand, name }) => {
+  const [room, setRoom] = useState(0)
+  const [word, setWord] = useState(0)
+  const text = [brand, name].filter(Boolean).join(' ')
+  const longest = text.split(/[\s-]+/).reduce((a, b) => (b.length > a.length ? b : a), '')
+  const size = room && word > room ? Math.max(NAME_MIN, Math.floor((NAME_SIZE * room * 10) / word) / 10) : NAME_SIZE
+  return (
+    <View style={styles.nameRoom} onLayout={(e) => setRoom(e.nativeEvent.layout.width)}>
+      {longest.length > LONG_WORD ? (
+        <View style={styles.ruler} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <Text style={styles.name} onLayout={(e) => setWord(Math.ceil(e.nativeEvent.layout.width))}>{longest}</Text>
+        </View>
+      ) : null}
+      <Text style={[styles.name, { fontSize: size }]} numberOfLines={2}>{text}</Text>
+    </View>
+  )
+}
 
 const MineTop: FC<{ mine: GoalMine; onPress: () => void }> = ({ mine, onPress }) => {
   const photo = useProductImage(mine.analysisId, mine.ean, mine.fallbackImage)
@@ -173,6 +191,11 @@ export const GoalCompare: FC<Gestures & { groups: readonly GoalGroupView[] }> = 
   </View>
 )
 
+const NAME_SIZE = typography.caption.fontSize
+const NAME_MIN = 9
+/** En dessous, un mot tient toujours. */
+const LONG_WORD = 9
+
 const styles = StyleSheet.create({
   groups: { gap: spacing.md },
   head: { minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.base, paddingVertical: spacing.md },
@@ -188,6 +211,8 @@ const styles = StyleSheet.create({
   // Deux lignes de nom ou sa trace floue : le % reste à la même hauteur, même en gros caractères.
   names: { flexGrow: 1, alignSelf: 'stretch', minHeight: 35, justifyContent: 'center', marginTop: 4 },
   name: { ...typography.caption, color: colors.ink, textAlign: 'center' },
+  nameRoom: { alignSelf: 'stretch' },
+  ruler: { position: 'absolute', width: 1000, alignItems: 'flex-start', opacity: 0 },
   closedName: { alignItems: 'center' },
   score: { fontFamily: fontFamilies.bold, fontSize: 17, lineHeight: 22, textAlign: 'center' },
   row: { borderTopWidth: 1, borderTopColor: colors.borderMuted, paddingVertical: spacing.sm, gap: 4 },

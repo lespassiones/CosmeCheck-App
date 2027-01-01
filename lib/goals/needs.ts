@@ -277,13 +277,16 @@ function fromOwnWords(skin: SkinProfile): { list: Need[]; unread: Unread[]; fewe
   const unread: Unread[] = []
   let fewer = false
   for (const [field, zone] of OWN_FIELDS) {
+    let simple = false
     for (const words of phrases(skin[field] as string | undefined)) {
-      // « Moins de produits, mais les bons », dans la case de tous les groupes.
-      if (zone === null && /\b(routine|produits?|etapes?)\b/.test(fold(words)) && FEWER.test(fold(words))) {
-        fewer = true
-        continue
-      }
+      // La suite de la même phrase : « …, mais les bons ».
+      if (simple && /^(mais|et|pas)\b.*\b(bons?|bonnes?|plus|mieux)$/.test(fold(words))) continue
       const read = readWords(words, zone ?? zoneOf(fold(words)))
+      // « Moins de produits, mais les bons » : elle peut l'écrire sous n'importe quel groupe.
+      if ((zone === null || !read) && /\b(routine|produits?|etapes?)\b/.test(fold(words)) && FEWER.test(fold(words))) {
+        fewer = simple = true
+        if (!read) continue
+      }
       if (read) list.push(...read.map((n, i) => ({ ...n, key: `own:${list.length + i}`, mine: [] })))
       else unread.push({ words, doctor: DOCTOR.test(fold(words)) })
     }
@@ -325,6 +328,12 @@ export function readNeeds(preferences: unknown): GoalNeeds | null {
     fewer: own.fewer || goals.includes('simplifier_routine'),
     clean: goals.includes('decouvrir_clean'),
   }
+}
+
+/** A-t-elle écrit autre chose que « moins de produits » ? Ça, on ne le cherche pas seul. */
+export function writesWish(skin: SkinProfile): boolean {
+  const { list, unread } = fromOwnWords(skin)
+  return list.length + unread.length > 0
 }
 
 /** Combien d'objectifs elle a donnés, ceux qu'on ne sait pas servir compris. */

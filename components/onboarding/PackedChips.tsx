@@ -89,7 +89,7 @@ export function PackedChips({ children, last, gap = spacing.sm }: Props) {
       {/* Couche de mesure cachée (largeurs naturelles). */}
       <View style={[styles.measure, { gap }]} pointerEvents="none">
         {items.map((node, i) => (
-          <View key={keys[i]} onLayout={(e) => handleItem(keys[i], e)}>
+          <View key={keys[i]} style={styles.item} onLayout={(e) => handleItem(keys[i], e)}>
             {node}
           </View>
         ))}
@@ -102,14 +102,14 @@ export function PackedChips({ children, last, gap = spacing.sm }: Props) {
             style={{ flexDirection: 'row', gap, marginTop: ri ? gap : 0 }}
           >
             {row.map(({ key, node }) => (
-              <View key={key}>{node}</View>
+              <View key={key} style={styles.item}>{node}</View>
             ))}
           </View>
         ))
       ) : (
         <View style={[styles.fallback, { gap }]}>
           {items.map((node, i) => (
-            <View key={keys[i]}>{node}</View>
+            <View key={keys[i]} style={styles.item}>{node}</View>
           ))}
         </View>
       )}
@@ -118,6 +118,8 @@ export function PackedChips({ children, last, gap = spacing.sm }: Props) {
 }
 
 const styles = StyleSheet.create({
+  // Une puce plus longue que l'écran passe sur deux lignes, elle ne dépasse jamais.
+  item: { maxWidth: '100%' },
   measure: {
     position: 'absolute',
     left: 0,

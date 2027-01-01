@@ -8,6 +8,9 @@
  * Un rayon n'est lu que s'il peut servir (`only`) : pas de shampooing pour boucles à qui
  * n'en a pas demandé, et moins de choses à télécharger.
  */
+import { normalizeToken } from '@/lib/analysis/alternativesFilter'
+import { isSpecificCategorySlug, productNameToCategoryPrefix, productTypeToCategoryPrefix } from '@/lib/catalog/productTypeCategory'
+import { isBar, isForChild, isMisfiled, isSunscreen, kindOf } from '@/lib/catalog/sameUse'
 import type { GoalZone, Look, Need } from '@/lib/goals/needs'
 
 export type Use = 'creme' | 'cible' | 'shampooing' | 'cheveux' | 'corps' | 'soleil'
@@ -115,18 +118,51 @@ export function aislesOf(use: Use, needs: readonly Need[]): Aisle[] {
   return looks.length === 0 ? [] : USES[use].aisles.filter((a) => !a.only || a.only.some((l) => looks.includes(l)))
 }
 
-/** À quel usage sert un produit déjà à elle, d'après son rayon ou son nom. `null` : aucun des nôtres. */
-export function useOf(p: { name: string; category: string | null; kind: string | null; part: string }): Use | null {
-  const shelf = p.category ?? ''
-  if (/solaire/.test(shelf)) return 'soleil'
-  if (p.part === 'cheveux') {
-    if (p.kind === 'shampooing' || /shampooing\/(?!apres)/.test(shelf)) return 'shampooing'
-    return /coloration|lissage|coiffants\/(?!creme)/.test(shelf) ? null : 'cheveux'
+/** Le rayon où le ranger, de la source la plus sûre à la moins sûre. `null` : rien ne le dit. */
+export function shelfOf(p: { shelves: readonly (string | null | undefined)[]; type: string | null; name: string }): string | null {
+  const exact = p.shelves.find(isSpecificCategorySlug)
+  return exact?.trim() ?? (productTypeToCategoryPrefix(p.type) ?? productNameToCategoryPrefix(p.name))?.replace(/\/%$/, '') ?? null
+}
+
+/** Ce que son nom vise et que la comparaison ne vise pas, même quand son rayon se trompe. */
+const ELSEWHERE =
+  /\b(yeux|eyes?|cils|sourcils|levres?|lips?|ongles?|patchs?|gommages?|gommant\w*|scrubs?|peelings?|exfoliant\w*|rasage|barbe|deodorant\w*|anti-?transpirant\w*|dentifrice|parfums? d|autobronzant\w*|apres-?(soleil|solaires?)|maquillage|mascara|fond de teint|intimes?|coffrets?|kits?|lingettes?|poux|lentes|shampo\w* secs?|dry shampo\w*|coloration|colorante?s?|teinture|hair (colou?r|dye)|teintee?s?|tinted|[bcd]{2} (creme|cream)|poudres?)\b/
+const HANDS_FEET = /\b(mains?|hands?|pieds?|foot|feet|jambes?)\b/
+const FACE = /\b(visage|face|facial|jour|nuit|day|night)\b/
+const BODY = /\b(corps|body|corporel\w*)\b/
+const MOIST: readonly (string | null)[] = [null, 'creme', 'lait', 'baume']
+const HAIR_CARE: readonly (string | null)[] = [...MOIST, 'apres-shampooing', 'masque', 'huile', 'serum']
+
+/**
+ * À quel usage sert un produit déjà à elle : même rayon, même zone, même geste que ceux
+ * qu'on lui montre. `null` au moindre doute : sans « Le tien », la comparaison reste juste.
+ * Un déodorant sans mot clair dans son nom (« Motionsense ») passait pour une crème.
+ */
+export function useOf({ name, shelf }: { name: string; shelf: string | null }): Use | null {
+  const said = normalizeToken(name)
+  const kind = kindOf(name)
+  // Aucun rayon, mais un nom de crème : c'est un soin, à lui de dire pour quelle zone.
+  const s = shelf ?? (kind && MOIST.includes(kind) ? 'soin-du-corps-et-visage/creme-hydratante' : '')
+  const is = (kinds: readonly (string | null)[]) => kinds.includes(kind)
+  if (ELSEWHERE.test(said) || (HANDS_FEET.test(said) && !FACE.test(said) && !BODY.test(said))) return null
+  if (isForChild({ name, category: shelf }) || isMisfiled({ name, category: shelf })) return null
+
+  if (/^produit-solaire\/(creme|protection)-solaire/.test(s)) return isSunscreen(name) || is([null, 'creme']) ? 'soleil' : null
+  // Un pain solide se choisit et s'utilise autrement ; un solaire solide protège comme les autres.
+  if (isBar({ name, ingredientsText: null })) return null
+  if (/^coiffure\/shampooing(?!.*-(anti-poux|botox|sec|enfant|solide)$)/.test(s)) return is([null, 'shampooing']) ? 'shampooing' : null
+  if (/^coiffure\/soin-capillaire(?!\/(botox|gommage|lissage|serum|soin-(anti-chute|anti-poux|croissance|cuir|cheveux-gras)|.*solide))/.test(s) || /\/creme-coiffante$/.test(s)) {
+    return is(HAIR_CARE) ? 'cheveux' : null
   }
-  // Un nettoyant ou un démaquillant ne se compare pas à une crème.
-  if (p.kind !== null && !['serum', 'creme', 'lait', 'baume', 'huile', 'masque'].includes(p.kind)) return null
-  if (/nettoyant|demaquillant|produit-de-bain|gommage|dentaire|deodorant|maquillage|parfum/.test(shelf)) return null
-  if (p.part === 'corps') return /mains|pieds/.test(shelf) ? null : 'corps'
-  if (p.kind === 'serum' || /serum|imperfection|taches/.test(shelf)) return 'cible'
-  return p.kind === 'masque' ? null : 'creme'
+  if (!s.startsWith('soin-du-corps-et-visage/')) return null
+
+  if (/\/(serum-(hydratant|visage|anti-imp)|soin-anti-(imperfections|taches|rougeurs)$|ampoules)/.test(s)) return is([...MOIST, 'serum']) ? 'cible' : null
+  if (/\/(hydratant-corps|creme-corps)/.test(s)) return is(MOIST) ? 'corps' : null
+  // Un rayon qui ne dit ni l'un ni l'autre : c'est au nom de dire la zone.
+  const vague = /\/(creme-hydratante|soin-anti-age|soin-acne-et-imperfection)$/.test(s) && !/soin-du-visage/.test(s)
+  const face = /\/(creme-visage|hydratant-visage|creme-anti-age-visage)|soin-du-visage\/creme/.test(s)
+  if (!face && !(vague && (FACE.test(said) || BODY.test(said)))) return null
+  if (kind === 'serum') return BODY.test(said) ? null : 'cible'
+  if (!is(MOIST)) return null
+  return BODY.test(said) && !FACE.test(said) ? 'corps' : 'creme'
 }
