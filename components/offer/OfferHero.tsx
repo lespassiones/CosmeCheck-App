@@ -5,15 +5,16 @@
 import type { FC } from 'react'
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { Image } from 'expo-image'
-import { LinearGradient } from 'expo-linear-gradient'
 import Animated from 'react-native-reanimated'
 
 import { colors } from '@/constants/colors'
 import { fontFamilies } from '@/constants/typography'
 import { ClosedTile, ProductTile, type TileGround } from '@/components/offer/ProductTile'
-import { NIGHT_GRADIENT, ROSE_ON_NIGHT } from '@/components/offer/theme'
+import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
+import { PAYWALL_NIGHT, ROSE_ON_NIGHT, SOFT_ON_NIGHT } from '@/components/offer/theme'
 import { fade, fadeUp } from '@/components/onboarding/flow/motion'
 import { FLOW_MAX_WIDTH } from '@/components/onboarding/flow/ui'
+import type { CheckedProduct } from '@/lib/offer/bilan'
 import { MAX_SLOTS, type OfferSlots, type OfferView } from '@/lib/offer/view'
 
 const PERLE = require('../../assets/images/onboarding/perle.webp')
@@ -30,8 +31,16 @@ const cut = (text: string, strong: string): [string, string, string] => {
   return at < 0 ? [text, '', ''] : [text.slice(0, at), strong, text.slice(at + strong.length)]
 }
 
-/** Ses produits vérifiés, leur score, et une case « ? » par produit qui reste. `inset` : la marge de chaque côté. */
-export const Slots: FC<{ slots: OfferSlots; on?: TileGround; inset?: number }> = ({ slots, on = 'night', inset = GUTTER }) => {
+/**
+ * Ses produits vérifiés, leur score, et une case « ? » par produit qui reste. `inset` :
+ * la marge de chaque côté. `onOpen` : un produit se touche et ouvre sa fiche.
+ */
+export const Slots: FC<{
+  slots: OfferSlots
+  on?: TileGround
+  inset?: number
+  onOpen?: (product: CheckedProduct) => void
+}> = ({ slots, on = 'night', inset = GUTTER, onOpen }) => {
   const { width } = useWindowDimensions()
   const room = Math.min(width, FLOW_MAX_WIDTH) - inset * 2
   const size = Math.min(60, Math.floor((room - GAP * (MAX_SLOTS - 1)) / MAX_SLOTS))
@@ -41,7 +50,22 @@ export const Slots: FC<{ slots: OfferSlots; on?: TileGround; inset?: number }> =
     ...(left > 0 ? [`${left} ${left > 1 ? 'autres' : 'autre'}`] : []),
   ].join('. ')
   const tiles = [
-    ...slots.checked.map((p) => <ProductTile key={p.key} imageUrl={p.imageUrl} score={p.score} size={size} on={on} />),
+    ...slots.checked.map((p) => {
+      const tile = <ProductTile key={p.key} imageUrl={p.imageUrl} score={p.score} size={size} on={on} />
+      // Vérifié pendant le parcours seulement : il n'a pas encore de fiche à rouvrir.
+      if (!onOpen || !p.analysisId) return tile
+      return (
+        <Pressable
+          key={p.key}
+          onPress={() => onOpen(p)}
+          hitSlop={{ top: 4, bottom: 10, left: 3, right: 3 }}
+          accessibilityRole="button"
+          accessibilityLabel={`${p.name}, ${p.score} sur 100 pour toi`}
+        >
+          {tile}
+        </Pressable>
+      )
+    }),
     ...Array.from({ length: slots.closed }, (_, i) => (
       <ClosedTile key={`reste-${i}`} size={size} best={i === 0 ? slots.best : null} on={on} />
     )),
@@ -49,7 +73,7 @@ export const Slots: FC<{ slots: OfferSlots; on?: TileGround; inset?: number }> =
   ]
   const chips = slots.checked.length > 0 || slots.best !== null
   return (
-    <View style={[styles.slots, chips && styles.slotsChips]} accessible accessibilityLabel={said}>
+    <View style={[styles.slots, chips && styles.slotsChips]} accessible={!onOpen} accessibilityLabel={onOpen ? undefined : said}>
       {tiles.map((tile, i) => (
         <Animated.View key={tile.key} entering={fadeUp(SLOTS_AT + i * SLOT_STEP, 10, 360)}>
           {tile}
@@ -64,12 +88,7 @@ export const OfferHero: FC<{ view: OfferView; tight: boolean }> = ({ view, tight
   const [before, strong, after] = cut(title.text, title.strong)
   const [start, end] = story ? cut(story.text, story.strong) : ['', '']
   return (
-    <LinearGradient
-      colors={NIGHT_GRADIENT}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 0, y: 1 }}
-      style={[styles.hero, tight && styles.heroTight]}
-    >
+    <View style={[styles.hero, tight && styles.heroTight]}>
       <View style={styles.column}>
         <Animated.View entering={fadeUp(0)} style={styles.head}>
           <Image source={PERLE} style={tight ? styles.perleTight : styles.perle} contentFit="contain" />
@@ -104,7 +123,7 @@ export const OfferHero: FC<{ view: OfferView; tight: boolean }> = ({ view, tight
           </Animated.View>
         ) : null}
       </View>
-    </LinearGradient>
+    </View>
   )
 }
 
@@ -112,6 +131,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   column: { width: '100%', maxWidth: FLOW_MAX_WIDTH, alignSelf: 'center' },
   hero: {
+    backgroundColor: PAYWALL_NIGHT,
     paddingHorizontal: GUTTER,
     paddingBottom: 20,
     borderBottomLeftRadius: 32,
@@ -129,7 +149,7 @@ const styles = StyleSheet.create({
     fontFamily: fontFamilies.regular,
     fontSize: 15.5,
     lineHeight: 21,
-    color: 'rgba(255,255,255,0.82)',
+    color: SOFT_ON_NIGHT,
     marginTop: 4,
   },
   subTight: { fontSize: 14, lineHeight: 19, marginTop: 2 },
@@ -156,7 +176,7 @@ const styles = StyleSheet.create({
     fontFamily: fontFamilies.regular,
     fontSize: 15,
     lineHeight: 21,
-    color: 'rgba(255,255,255,0.82)',
+    color: SOFT_ON_NIGHT,
     textAlign: 'center',
     marginTop: 12,
   },

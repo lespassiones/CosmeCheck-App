@@ -1,11 +1,8 @@
 /**
- * Educational tips shown on the home dashboard.
+ * Les astuces de l'accueil : une par jour, la même pour tout le monde, dans l'ordre de
+ * la liste. Elle change à minuit sur le téléphone de la personne.
  *
- * Rotation is deterministic (hour-based) so the same tip is shown to every
- * visitor at the same hour and changes every hour. With 50 tips the full
- * pool cycles in about two days.
- *
- * Port byte-for-byte du web `lib/tips.ts`.
+ * Les phrases sont celles du site (`lib/tips.ts` du web).
  */
 export const DAILY_TIPS: string[] = [
   // Lire l'étiquette
@@ -80,27 +77,8 @@ export const DAILY_TIPS: string[] = [
   "Quand un produit te fait réagir, note son nom. Au bout de 2 ou 3 réactions, tu pourras repérer l'ingrédient en commun.",
 ];
 
-/**
- * Pick the tip for the current hour. Hour-based rotation gives roughly one
- * change per hour and cycles through the whole pool in ~2 days.
- */
-export function tipForToday(date: Date = new Date()): string {
-  const hoursSinceEpoch = Math.floor(date.getTime() / (1000 * 60 * 60));
-  return DAILY_TIPS[hoursSinceEpoch % DAILY_TIPS.length];
-}
-
-/**
- * Return a rotated slice of `count` tips starting at the current hour. This
- * gives the carousel a "tip-of-the-day-first, then variety" feel - the user
- * always sees the same first tip everyone else sees right now, but can swipe
- * to discover more.
- */
-export function tipsForCarousel(count = 12, date: Date = new Date()): string[] {
-  const hoursSinceEpoch = Math.floor(date.getTime() / (1000 * 60 * 60));
-  const start = hoursSinceEpoch % DAILY_TIPS.length;
-  const out: string[] = [];
-  for (let i = 0; i < Math.min(count, DAILY_TIPS.length); i++) {
-    out.push(DAILY_TIPS[(start + i) % DAILY_TIPS.length]);
-  }
-  return out;
+/** L'astuce du jour. Pur : la date est un paramètre. */
+export function tipOfDay(date: Date = new Date()): string {
+  const day = Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86_400_000)
+  return DAILY_TIPS[day % DAILY_TIPS.length]
 }

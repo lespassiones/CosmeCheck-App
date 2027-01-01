@@ -1,7 +1,8 @@
 /**
  * La suite, en une carte : ses produits vérifiés, ce qu'il reste, et UN bouton
- * (`lib/offer/plan.ts`). En haut de l'accueil, avec son souci redit dans ses mots, et
- * sous la fiche d'un produit qu'on vient de vérifier, pour enchaîner sur le suivant.
+ * (`lib/offer/plan.ts`). En haut de l'accueil, avec son souci redit dans ses mots et
+ * ses produits qui s'ouvrent d'un toucher ; et sous la fiche d'un produit qu'on vient de
+ * vérifier, pour enchaîner sur le suivant.
  *
  * Sous une fiche, elle se tait quand elle n'aide pas : en gratuit sans réponse, la
  * carte fermée juste au-dessus dit déjà tout.
@@ -77,7 +78,12 @@ export const PlanCard: FC<{
       {mind ? <Text style={styles.mind}>{mind}</Text> : null}
       {slots ? (
         <View style={styles.slots}>
-          <Slots slots={slots} on="white" inset={spacing.base * 2} />
+          <Slots
+            slots={slots}
+            on="white"
+            inset={spacing.base * 2}
+            onOpen={where === 'home' ? (p) => p.analysisId && router.push(ROUTES.ANALYSE.DETAIL(p.analysisId)) : undefined}
+          />
         </View>
       ) : null}
       {plan.line ? <Text style={styles.line}>{plan.line}</Text> : null}

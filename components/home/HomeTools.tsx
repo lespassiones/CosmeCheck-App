@@ -1,96 +1,59 @@
 /**
  * Les trois autres portes de l'accueil : sa routine, Perle, une promesse à vérifier.
- * Des cartes blanches comme toutes les autres, sans couleur à elles : la seule couleur
- * d'action est le rose, et elle est sur le bouton du haut.
+ * Trois petites cartes sur une ligne, sans couleur à elles : la seule couleur d'action
+ * est le rose, et elle est sur le bouton du haut.
  */
 import type { FC } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { Image } from 'expo-image'
 import { router } from 'expo-router'
-import { Ionicons } from '@expo/vector-icons'
 
 import { PressableScale } from '@/components/design/motion'
 import { colors } from '@/constants/colors'
+import { cardEdge } from '@/constants/shadows'
 import { ROUTES } from '@/constants/routes'
 import { radius, spacing } from '@/constants/spacing'
-import { fontFamilies, typography } from '@/constants/typography'
+import { fontFamilies } from '@/constants/typography'
 
 const ROUTINE = require('@/assets/images/routine.webp')
 const PERLE = require('@/assets/images/onboarding/perle.webp')
 const PERLE_READS = require('@/assets/images/onboarding/perle-loupe.webp')
 
-const Title: FC<{ text: string }> = ({ text }) => (
-  <View style={styles.head}>
-    <Text style={styles.title}>{text}</Text>
-    <Ionicons name="chevron-forward" size={18} color={colors.inkLight} style={styles.chevron} />
-  </View>
-)
-
 export const HomeTools: FC<{ onPromise: () => void }> = ({ onPromise }) => (
   <View style={styles.tools}>
-    <View style={styles.pair}>
+    {[
+      { label: 'Ma\nroutine', image: ROUTINE, open: () => router.push(ROUTES.TABS.ROUTINE) },
+      { label: 'Demander\nà Perle', image: PERLE, open: () => router.push(ROUTES.ADVISOR.INDEX) },
+      { label: 'Tient-il sa\npromesse ?', image: PERLE_READS, open: onPromise },
+    ].map(({ label, image, open }) => (
       <PressableScale
-        onPress={() => router.push(ROUTES.TABS.ROUTINE)}
-        scaleTo={0.97}
+        key={label}
+        onPress={open}
         haptic="secondary"
         accessibilityRole="button"
-        accessibilityLabel="Ma routine"
-        style={[styles.card, styles.half]}
+        accessibilityLabel={label.replace('\n', ' ')}
+        style={styles.card}
       >
-        <Title text={'Ma\nroutine'} />
-        <Image source={ROUTINE} style={styles.routine} contentFit="contain" />
+        <Image source={image} style={styles.image} contentFit="contain" />
+        <Text style={styles.label}>{label}</Text>
       </PressableScale>
-      <PressableScale
-        onPress={() => router.push(ROUTES.ADVISOR.INDEX)}
-        scaleTo={0.97}
-        haptic="secondary"
-        accessibilityRole="button"
-        accessibilityLabel="Demander à Perle"
-        style={[styles.card, styles.half]}
-      >
-        <Title text={'Demander\nà Perle'} />
-        <Image source={PERLE} style={styles.perle} contentFit="contain" />
-      </PressableScale>
-    </View>
-    <PressableScale
-      onPress={onPromise}
-      scaleTo={0.98}
-      haptic="secondary"
-      accessibilityRole="button"
-      accessibilityLabel="Vérifier la promesse d'un produit"
-      style={[styles.card, styles.wide]}
-    >
-      <Image source={PERLE_READS} style={styles.reads} contentFit="contain" />
-      <View style={styles.wideTexts}>
-        <Text style={styles.title}>{"Est-ce qu'il tient\nsa promesse ?"}</Text>
-        <Text style={styles.sub}>Perle compare le devant et le dos du flacon.</Text>
-      </View>
-      <Ionicons name="chevron-forward" size={18} color={colors.inkLight} />
-    </PressableScale>
+    ))}
   </View>
 )
 
 const styles = StyleSheet.create({
-  tools: { marginTop: spacing.xl, gap: spacing.md },
-  pair: { flexDirection: 'row', gap: spacing.md },
+  tools: { flexDirection: 'row', gap: 10, marginTop: spacing.block },
   // Même surface que `WhiteCard`, avec l'effet de toucher des tuiles.
   card: {
+    flex: 1,
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: 6,
+    paddingVertical: spacing.base,
     backgroundColor: colors.surface,
     borderRadius: radius.card,
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.08,
-    shadowRadius: 20,
-    elevation: 6,
+    ...cardEdge,
   },
-  half: { flex: 1, minHeight: 156, padding: spacing.base, paddingBottom: spacing.md, justifyContent: 'space-between' },
-  head: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
-  title: { ...typography.cardTitle, fontSize: 17.5, lineHeight: 22, color: colors.ink, flexShrink: 1 },
-  chevron: { marginTop: 2 },
-  routine: { alignSelf: 'center', width: 126, height: 80 },
-  perle: { alignSelf: 'center', width: 76, height: 84 },
-  wide: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.base },
-  reads: { width: 78, height: 78 },
-  wideTexts: { flex: 1, minWidth: 0 },
-  sub: { fontFamily: fontFamilies.regular, fontSize: 14, lineHeight: 19, color: colors.inkMuted, marginTop: 3 },
+  image: { width: '100%', height: 64 },
+  label: { fontFamily: fontFamilies.semiBold, fontSize: 15, lineHeight: 20, color: colors.ink, textAlign: 'center' },
 })

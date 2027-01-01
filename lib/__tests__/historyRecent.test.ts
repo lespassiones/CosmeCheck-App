@@ -1,6 +1,6 @@
 /** « Tes derniers produits » sur l'accueil : un par produit, le plus récent d'abord. */
 import type { AnalysisRow } from '@/lib/history/analysisItem'
-import { recentProducts, RECENT_SHOWN } from '@/lib/history/recent'
+import { besideTop, recentProducts, RECENT_KEPT, RECENT_SHOWN } from '@/lib/history/recent'
 import type { CatalogLightRow, ScanEventRow } from '@/lib/history/scanPages'
 
 jest.mock('@/lib/supabase/client', () => ({ db: jest.fn(), supabase: {} }))
@@ -33,6 +33,9 @@ const A = '3141380054911'
 const B = '3600550538120'
 const C = '4005900701060'
 const D = '3574661731865'
+const E = '3337875545792'
+const F = '3282770146004'
+const G = '3600523614455'
 
 describe('ses derniers produits', () => {
   it('scannés et analysés ensemble, le plus récent d abord', () => {
@@ -54,11 +57,19 @@ describe('ses derniers produits', () => {
     expect(list.map((p) => p.code)).toEqual([B])
   })
 
-  it('trois au plus, et rien du tout pour un compte neuf', () => {
-    const all = [A, B, C, D]
+  it('on en garde quelques uns de plus que les trois montrés, et rien du tout pour un compte neuf', () => {
+    const all = [A, B, C, D, E, F, G]
     const list = recentProducts([], all.map((e, i) => scan(e, 10 - i)), all.map((e) => sheet(e, 'Produit')))
-    expect(list.map((p) => p.code)).toEqual(all.slice(0, RECENT_SHOWN))
+    expect(list.map((p) => p.code)).toEqual(all.slice(0, RECENT_KEPT))
     expect(recentProducts([], [], [])).toEqual([])
+  })
+
+  it('jamais deux fois le même produit sur l accueil : ceux de la carte du haut laissent leur place aux suivants', () => {
+    const all = [A, B, C, D, E]
+    const list = recentProducts([], all.map((e, i) => scan(e, 10 - i)), all.map((e) => sheet(e, 'Produit')))
+    expect(besideTop(list, [{ key: A }, { key: C }]).map((p) => p.code)).toEqual([B, D, E])
+    expect(besideTop(list, [])).toHaveLength(RECENT_SHOWN)
+    expect(besideTop(list, all.map((key) => ({ key })))).toEqual([])
   })
 
   it('une liste collée (sans code) reste une ligne à elle', () => {

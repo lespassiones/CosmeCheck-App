@@ -22,7 +22,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { supabase } from '@/lib/supabase/client'
 import { useAuth } from '@/hooks/useAuth'
+import { useDay } from '@/hooks/useDay'
 import { useProfile } from '@/hooks/useProfile'
+import { useScreenActive } from '@/hooks/useScreenActive'
 import { isProfileStarted } from '@/lib/skin/profile'
 import { localDayKey } from '@/lib/skin/week'
 import { restrictionsKey } from '@/lib/analysis/restrictionsKey'
@@ -98,7 +100,7 @@ export function useWeeklyPicks(enabled: boolean): UseWeeklyPicksResult {
   const { skin, restrictions } = useProfile()
   const qc = useQueryClient()
 
-  const dayKey = useMemo(() => localDayKey(), [])
+  const dayKey = useDay(localDayKey, useScreenActive())
   const restrictionsCanonical = useMemo(() => restrictionsKey(restrictions), [restrictions])
   const restrictionsSig = useMemo(
     () =>

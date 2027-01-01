@@ -56,7 +56,7 @@ const WHY_AT = BEST_AT + COUNT_MS + 150
 const WHY_STEP = 200
 
 /** Les mêmes paliers de couleur que l'écran du score. */
-const scoreColor = (score: number): string => colors.rating[toneForScore(score)].DEFAULT
+const scoreTone = (score: number) => colors.rating[toneForScore(score)]
 
 /** Un produit et son score, avec sa barre. */
 const Side: FC<{
@@ -85,12 +85,12 @@ const Side: FC<{
     >
       <Text style={[styles.sideLabel, best && styles.sideLabelBest, { fontSize: fitFont(12, fit) }]}>{label}</Text>
       <ProductPhoto uri={product.imageUrl} size={fitSize(best ? 108 : 78, fit)} dim={!best} />
-      <Text style={[styles.sideNum, { fontSize: num, lineHeight: Math.round(num * 1.12), color: scoreColor(score) }]}>
+      <Text style={[styles.sideNum, { fontSize: num, lineHeight: Math.round(num * 1.12), color: scoreTone(score).text }]}>
         {shown}
         <Text style={{ fontSize: Math.round(num * 0.48) }}> %</Text>
       </Text>
       <View style={styles.gauge}>
-        <AnimatedGaugeFill percent={score} color={scoreColor(score)} delay={at + 150} duration={best ? COUNT_MS : 500} />
+        <AnimatedGaugeFill percent={score} color={scoreTone(score).DEFAULT} delay={at + 150} duration={best ? COUNT_MS : 500} />
       </View>
       <Text
         style={[styles.sideName, best && styles.sideNameBest, { fontSize: name, lineHeight: Math.round(name * 1.3) }]}
@@ -305,11 +305,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderColor: colors.rating.vert.DEFAULT,
     borderWidth: 1.5,
-    shadowColor: colors.ink,
-    shadowOpacity: 0.08,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 4,
   },
   sideLabel: { fontFamily: fontFamilies.bold, letterSpacing: 1.2, color: colors.inkMuted },
   sideLabelBest: { color: colors.rating.vert.text },

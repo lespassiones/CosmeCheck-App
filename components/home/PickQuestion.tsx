@@ -1,180 +1,109 @@
 /**
- * PickQuestion — une question du quiz / idée reçue : énoncé, réponses, puis
- * panneau « Réponse » avec le bouton d'action.
+ * Une question du jour : l'énoncé, les réponses, puis l'explication. Trois réponses
+ * courtes (Vrai, Faux, Ça dépend) tiennent sur une ligne ; sinon, une par ligne.
  *
- * Partagé par la série du jour (`DailyPicksCard`, accueil) et la page
- * `/quiz/[id]` ouverte au tap de la notification « Quiz du jour ».
+ * Partagée par l'accueil (`Today`) et la page de la notification (`/quiz/[id]`).
  */
-
-import { type FC, Fragment } from 'react'
+import type { FC } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
+import Animated, { FadeIn, ReduceMotion } from 'react-native-reanimated'
+import { Ionicons } from '@expo/vector-icons'
 
 import { QuietButton } from '@/components/design/QuietButton'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 import { colors } from '@/constants/colors'
-import { fontFamilies } from '@/constants/typography'
 import { radius, spacing } from '@/constants/spacing'
-import type { DailyPickItem } from '@/lib/dailyPicks/select'
+import { fontFamilies, typography } from '@/constants/typography'
+import { answerLabel, revealText, type DailyPickItem } from '@/lib/dailyPicks/select'
 
 interface Props {
   item: DailyPickItem
-  /** Réponse choisie, null tant que la personne n'a pas répondu. */
+  /** Réponse choisie, `null` tant que la personne n'a pas répondu. */
   picked: number | null
   onPick: (index: number) => void
-  /** Bouton sous la réponse révélée (Suivant, Voir mon score…). */
+  /** Bouton sous l'explication. */
   action?: { label: string; onPress: () => void }
 }
 
-export const PickQuestion: FC<Props> = ({ item, picked, onPick, action }) => {
-  const isQuiz = item.kind === 'quiz'
-  const correctIdx = item.correct_index
-  const showResult = picked !== null
+/** Au-delà, trois réponses ne tiennent plus côte à côte sur un petit téléphone. */
+const SHORT = 10
 
+export const PickQuestion: FC<Props> = ({ item, picked, onPick, action }) => {
+  const answered = picked !== null
+  const right = picked === item.correct_index
+  const inLine = item.options.length <= 3 && item.options.every((o) => answerLabel(o).length <= SHORT)
   return (
     <>
-      {/* Question */}
-      <Text style={styles.question}>
-        {isQuiz ? '❓' : '⚖️'} {item.question}
-      </Text>
-
-      {/* Options */}
-      <View style={styles.options}>
-        {item.options.map((opt, i) => {
-          const isPicked = picked === i
-          const isCorrect = i === correctIdx
-          const optStyle = !showResult
-            ? styles.optionDefault
-            : isCorrect
-              ? styles.optionCorrect
-              : isPicked
-                ? styles.optionWrong
-                : styles.optionFaded
-          const textStyle = !showResult
-            ? styles.optionText
-            : isCorrect
-              ? styles.optionTextCorrect
-              : isPicked
-                ? styles.optionTextWrong
-                : styles.optionText
+      <Text style={styles.question}>{item.question}</Text>
+      <View style={inLine ? styles.line : styles.list}>
+        {item.options.map((option, i) => {
+          const good = answered && i === item.correct_index
+          const wrong = answered && !good && i === picked
           return (
-            <Fragment key={i}>
-              {/* Trait hors de la ligne : il ne s'estompe pas avec les réponses grisées. */}
-              {i > 0 ? <View style={styles.optionDivider} /> : null}
-              <Pressable
-                disabled={showResult}
-                onPress={() => onPick(i)}
-                haptic="selection"
-                style={({ pressed }) => [
-                  styles.option,
-                  optStyle,
-                  pressed && !showResult && styles.btnPressed,
+            <Pressable
+              key={option}
+              disabled={answered}
+              onPress={() => onPick(i)}
+              haptic="selection"
+              style={[styles.option, inLine ? styles.short : styles.long, good && styles.good, wrong && styles.wrong]}
+              accessibilityRole="button"
+              accessibilityLabel={good ? `${answerLabel(option)}, bonne réponse` : answerLabel(option)}
+              accessibilityState={{ selected: i === picked, disabled: answered }}
+            >
+              <Text
+                style={[
+                  styles.optionText,
+                  answered && styles.out,
+                  good && styles.goodText,
+                  wrong && styles.wrongText,
                 ]}
               >
-                <Text style={textStyle}>
-                  {showResult && isCorrect ? '✓ ' : ''}
-                  {showResult && isPicked && !isCorrect ? '✗ ' : ''}
-                  {opt}
-                </Text>
-              </Pressable>
-            </Fragment>
+                {answerLabel(option)}
+              </Text>
+            </Pressable>
           )
         })}
       </View>
 
-      {/* Reveal panel (après réponse) */}
-      {showResult ? (
-        <View style={styles.reveal}>
-          <Text style={styles.revealKicker}>RÉPONSE</Text>
-          <Text style={styles.revealText}>{item.reveal}</Text>
-          {action ? (
-            <QuietButton label={action.label} onPress={action.onPress} style={styles.next} />
-          ) : null}
-        </View>
-      ) : null}
-
-      {item.category && !showResult ? (
-        <Text style={styles.category}>{item.category}</Text>
+      {answered ? (
+        <Animated.View entering={FadeIn.duration(220).reduceMotion(ReduceMotion.System)} accessibilityLiveRegion="polite">
+          <View style={styles.verdict}>
+            <Ionicons
+              name={right ? 'checkmark-circle' : 'close-circle'}
+              size={22}
+              color={right ? colors.rating.vert.DEFAULT : colors.rating.rouge.DEFAULT}
+            />
+            <Text style={styles.verdictText}>{right ? 'Bien vu !' : 'Pas cette fois.'}</Text>
+          </View>
+          <Text style={styles.reveal}>{revealText(item.reveal)}</Text>
+          {action ? <QuietButton label={action.label} onPress={action.onPress} style={styles.next} /> : null}
+        </Animated.View>
       ) : null}
     </>
   )
 }
 
 const styles = StyleSheet.create({
-  question: {
-    fontFamily: fontFamilies.semiBold,
-    fontSize: 16,
-    lineHeight: 23,
-    color: colors.ink,
-    marginBottom: spacing.base,
-  },
-  // Réponses sans bloc de fond (28/09/2026) : de simples lignes séparées par un
-  // trait noir. Après la réponse, toute la ligne se colore : verte pour la
-  // bonne réponse, rouge pour la mauvaise si c'est celle qui a été choisie.
-  options: {},
+  question: { fontFamily: fontFamilies.semiBold, fontSize: 17, lineHeight: 24, color: colors.ink },
+  line: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.base },
+  list: { gap: spacing.sm, marginTop: spacing.base },
   option: {
-    paddingHorizontal: 12,
-    paddingVertical: 14,
-    borderRadius: 10,
+    minHeight: 48,
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: colors.gray200,
+    backgroundColor: colors.surface,
   },
-  optionDivider: {
-    height: 1,
-    backgroundColor: colors.ink,
-  },
-  optionDefault: {},
-  optionCorrect: {
-    backgroundColor: colors.rating.vert.bg,
-  },
-  optionWrong: {
-    backgroundColor: colors.rating.rouge.bg,
-  },
-  optionFaded: {
-    opacity: 0.45,
-  },
-  optionText: {
-    fontFamily: fontFamilies.medium,
-    fontSize: 15,
-    color: colors.ink,
-  },
-  optionTextCorrect: {
-    fontFamily: fontFamilies.semiBold,
-    fontSize: 15,
-    color: colors.rating.vert.ink,
-  },
-  optionTextWrong: {
-    fontFamily: fontFamilies.semiBold,
-    fontSize: 15,
-    color: colors.rating.rouge.ink,
-  },
-  reveal: {
-    marginTop: spacing.base,
-    padding: spacing.base,
-    borderRadius: radius.md,
-    backgroundColor: colors.bg,
-  },
-  revealKicker: {
-    fontFamily: fontFamilies.semiBold,
-    fontSize: 11,
-    letterSpacing: 1.1,
-    color: colors.inkMuted,
-    marginBottom: 4,
-  },
-  revealText: {
-    fontFamily: fontFamilies.regular,
-    fontSize: 15,
-    lineHeight: 21,
-    color: colors.ink,
-  },
+  short: { flex: 1, alignItems: 'center', borderRadius: radius.full, paddingHorizontal: 4 },
+  long: { borderRadius: radius.lg, paddingHorizontal: spacing.base, paddingVertical: spacing.md },
+  good: { backgroundColor: colors.rating.vert.bg, borderColor: colors.rating.vert.DEFAULT },
+  wrong: { backgroundColor: colors.rating.rouge.bg, borderColor: colors.rating.rouge.DEFAULT },
+  optionText: { fontFamily: fontFamilies.semiBold, fontSize: 15, lineHeight: 20, color: colors.ink },
+  out: { color: colors.inkLight },
+  goodText: { color: colors.rating.vert.text },
+  wrongText: { color: colors.rating.rouge.text },
+  verdict: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: spacing.base },
+  verdictText: { fontFamily: fontFamilies.bold, fontSize: 16, lineHeight: 22, color: colors.ink },
+  reveal: { ...typography.small, color: colors.ink, marginTop: 4 },
   next: { marginTop: spacing.base },
-  btnPressed: {
-    opacity: 0.85,
-  },
-  category: {
-    fontFamily: fontFamilies.regular,
-    fontSize: 11,
-    color: colors.inkLight,
-    textTransform: 'uppercase',
-    letterSpacing: 0.8,
-    textAlign: 'right',
-    marginTop: spacing.md,
-  },
 })

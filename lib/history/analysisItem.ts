@@ -1,11 +1,12 @@
 /**
  * Une ligne de la table `analyses` devient une ligne de l'historique.
  *
- * Les analyses récentes arrivent avec leur `result_json` (anneau des couleurs,
- * recherche par ingrédient) ; les plus anciennes sans, parce qu'il est lourd.
- * `counts` vaut alors `null` et la carte montre des étoiles à la place de l'anneau.
+ * Les analyses récentes arrivent avec leur `result_json` (la bande, la recherche par
+ * ingrédient) ; les plus anciennes sans, parce qu'il est lourd. `band` et `counts`
+ * valent alors `null` : la ligne garde ses étoiles, sans bande.
  */
 import { normalizeToken } from '@/lib/analysis/alternativesFilter'
+import { bandOf, type BandTone } from '@/lib/analysis/band'
 import { applyColorCap, resolveDisplayScore } from '@/lib/analysis/scoreCap'
 import { parseAnalyseResponse } from '@/lib/analysis/types'
 import { categoryLabel, type ProductCategory } from '@/lib/categoryLabel'
@@ -41,8 +42,10 @@ export interface ColorCounts {
 export interface HistoryItem extends DatedAnalysis {
   title: string
   category: string | null
-  /** `null` : analyse lue sans son contenu, la carte montre des étoiles. */
+  /** `null` : analyse lue sans son contenu. */
   counts: ColorCounts | null
+  /** Sa liste d'ingrédients en couleurs, dans l'ordre. `null` : pas lue. */
+  band: BandTone[] | null
   latestCoherenceId: string | null
   brand: string | null
   imageUrl: string | null
@@ -116,6 +119,7 @@ export function buildAnalysisItem(
           rouge: parsed.counts.rouge ?? 0,
         }
       : null,
+    band: bandOf(parsed?.items),
     latestCoherenceId,
     brand,
     imageUrl: findCatalogRow(row.ean, catalog, (r) => Boolean(r.image_url))?.image_url ?? null,

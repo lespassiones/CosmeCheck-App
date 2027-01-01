@@ -1,94 +1,67 @@
 /**
- * QuizQuestionScreen — la question de la notification « Quiz du jour ».
+ * QuizQuestionScreen : la question de la notification « Quiz du jour ».
  *
- * Ouverte au tap de la notification (planner serveur, deeplink
- * `/quiz/<id>`). L'accueil ne montrait pas forcément cette question : l'app
- * tire sa série du jour dans les questions serveur ET les 1000 embarquées,
- * le serveur dans les seules questions serveur. On affiche donc LA question
- * annoncée, puis, une fois répondue, la série du jour (`DailyPicksCard`, même
- * progression que sur l'accueil).
+ * Ouverte au toucher de la notification (lien `/quiz/<id>`). Le serveur tire sa question
+ * dans les siennes seulement, l'appli dans les siennes et les 1 000 embarquées : on
+ * montre donc LA question annoncée, puis, une fois répondue, la suite du jour
+ * (`DailyPicksCard`, même progression que sur l'accueil).
  *
- * Question introuvable (supprimée, catalogue hors ligne) : la série du jour
- * directement.
+ * Question introuvable (supprimée, hors ligne) : la suite du jour directement.
  */
 
 import { type FC, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { router, useLocalSearchParams } from 'expo-router'
-import { Ionicons } from '@expo/vector-icons'
 import { useQuery } from '@tanstack/react-query'
 
 import { colors } from '@/constants/colors'
-import { radius, spacing } from '@/constants/spacing'
-import { fontFamilies, typography } from '@/constants/typography'
+import { spacing } from '@/constants/spacing'
+import { typography } from '@/constants/typography'
 import { ROUTES } from '@/constants/routes'
 import { BackgroundGlow } from '@/components/design/BackgroundGlow'
 import { WhiteCard } from '@/components/design/WhiteCard'
-import {
-  DAILY_PICKS_QUERY_KEY,
-  DailyPicksCard,
-  fetchDailyPicksCatalog,
-} from '@/components/home/DailyPicksCard'
+import { DailyPicksCard } from '@/components/home/DailyPicksCard'
 import { PickQuestion } from '@/components/home/PickQuestion'
-import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
-import type { DailyPickItem } from '@/lib/dailyPicks/select'
+import { PageTop } from '@/components/shared/PageTop'
+import { DAILY_PICKS_QUERY_KEY, fetchDailyPicksCatalog } from '@/hooks/useDailyPicks'
 
 const QuizQuestionScreen: FC = () => {
   const { id } = useLocalSearchParams<{ id: string }>()
   const [picked, setPicked] = useState<number | null>(null)
   const scrollRef = useRef<ScrollView>(null)
 
-  // Même requête (clé + fonction) que la série de l'accueil : catalogue en
-  // cache partagé, aucun appel de plus si l'accueil l'a déjà chargé.
-  const { data, isLoading } = useQuery<DailyPickItem[], Error>({
+  // Même requête (clé et fonction) que l'accueil : aucun appel de plus s'il l'a déjà chargée.
+  const { data, isLoading } = useQuery({
     queryKey: DAILY_PICKS_QUERY_KEY,
     staleTime: 24 * 60 * 60 * 1000,
     queryFn: fetchDailyPicksCatalog,
   })
   const item = useMemo(() => data?.find((it) => it.id === id) ?? null, [data, id])
   const showSeries = !isLoading && (!item || picked !== null)
+  const toEnd = () => scrollRef.current?.scrollToEnd({ animated: true })
 
   return (
     <View style={styles.root}>
       <BackgroundGlow />
       <SafeAreaView style={styles.safe} edges={['top']}>
-        <View style={styles.topBar}>
-          <Pressable
-            onPress={() => (router.canGoBack() ? router.back() : router.dismissTo(ROUTES.TABS.HOME))}
-            hitSlop={12}
-            style={styles.backPill}
-            accessibilityRole="button"
-            accessibilityLabel="Retour"
-          >
-            <Ionicons name="chevron-back" size={16} color={colors.ink} />
-            <Text style={styles.backPillText}>Retour</Text>
-          </Pressable>
-        </View>
-
-        <ScrollView
-          ref={scrollRef}
-          contentContainerStyle={styles.content}
-          showsVerticalScrollIndicator={false}
-        >
-          <Text style={styles.title}>Quiz du jour</Text>
-          <Text style={styles.subtitle}>Teste tes connaissances en cosmétique.</Text>
-
+        <PageTop
+          title="La question du jour"
+          onBack={() => (router.canGoBack() ? router.back() : router.dismissTo(ROUTES.TABS.HOME))}
+        />
+        <ScrollView ref={scrollRef} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
           {isLoading ? (
             <View style={styles.center}>
               <ActivityIndicator color={colors.rose} />
             </View>
           ) : item ? (
-            <WhiteCard padding={spacing.lg}>
-              <Text style={styles.kicker}>
-                {item.kind === 'quiz' ? 'La question du jour' : 'Idée reçue du jour'}
-              </Text>
+            <WhiteCard padding={spacing.base}>
               <PickQuestion
                 item={item}
                 picked={picked}
                 onPick={(i) => {
                   setPicked(i)
-                  setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 80)
+                  setTimeout(toEnd, 80)
                 }}
               />
             </WhiteCard>
@@ -96,8 +69,12 @@ const QuizQuestionScreen: FC = () => {
 
           {showSeries ? (
             <View style={item ? styles.series : undefined}>
-              {item ? <Text style={styles.seriesTitle}>Envie d’en faire d’autres ?</Text> : null}
-              <DailyPicksCard onReveal={() => scrollRef.current?.scrollToEnd({ animated: true })} />
+              {item ? (
+                <Text style={styles.seriesTitle} accessibilityRole="header">
+                  Encore une ?
+                </Text>
+              ) : null}
+              <DailyPicksCard onReveal={toEnd} />
             </View>
           ) : null}
         </ScrollView>
@@ -113,54 +90,8 @@ export { RouteErrorBoundary as ErrorBoundary } from '@/components/shared/RouteEr
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   safe: { flex: 1 },
-  topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: spacing.base,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.sm,
-  },
-  backPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#FFFFFF',
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: radius.full,
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.06,
-    shadowRadius: 10,
-    elevation: 2,
-  },
-  backPillText: { fontFamily: fontFamilies.semiBold, fontSize: 13, color: colors.ink },
-  content: {
-    paddingHorizontal: spacing.base,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing['3xl'],
-  },
-  title: { ...typography.h3, color: colors.ink },
-  subtitle: {
-    ...typography.small,
-    color: colors.inkMuted,
-    marginTop: 4,
-    marginBottom: spacing.base,
-  },
+  content: { paddingHorizontal: spacing.base, paddingTop: spacing.sm, paddingBottom: spacing['3xl'] },
   center: { paddingTop: spacing['3xl'], alignItems: 'center' },
-  kicker: {
-    fontFamily: fontFamilies.semiBold,
-    fontSize: 11,
-    letterSpacing: 1.1,
-    textTransform: 'uppercase',
-    color: colors.inkLight,
-    marginBottom: spacing.md,
-  },
-  series: { marginTop: spacing.xl },
-  seriesTitle: {
-    fontFamily: fontFamilies.semiBold,
-    fontSize: 15,
-    color: colors.ink,
-    marginBottom: spacing.md,
-  },
+  series: { marginTop: spacing.block },
+  seriesTitle: { ...typography.cardTitle, color: colors.ink, marginBottom: spacing.md, paddingHorizontal: spacing.xs },
 })
