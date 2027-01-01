@@ -376,7 +376,7 @@ const ReadyView: FC<{ ing: IngredientDetail; products: IngredientProductHit[] }>
                         ]}
                       />
                     </View>
-                    <Text style={styles.breakdownPct}>{pct.toFixed(1)}%</Text>
+                    <Text style={styles.breakdownPct}>{pct.toFixed(1).replace('.', ',')}{'\u00a0%'}</Text>
                   </View>
                 )
               })}

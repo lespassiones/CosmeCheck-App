@@ -442,15 +442,16 @@ const styles = StyleSheet.create({
   panelMono: { ...typography.xs, color: 'rgba(255,255,255,0.7)', marginTop: 2 },
   panelRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.md },
   panelSub: { ...typography.xs, color: 'rgba(255,255,255,0.85)' },
+  // Écran noir : tout ce qui s'écrit hors d'une carte est clair.
   hint: {
     ...typography.xs,
-    color: colors.inkMuted,
+    color: colors.gray400,
     textAlign: 'center',
     marginTop: spacing.md,
     // Deux lignes réservées : le message d'aide ne fait pas bouger la caméra.
     minHeight: 44,
   },
-  hintHelp: { ...typography.smallSemiBold, color: colors.ink },
+  hintHelp: { ...typography.smallSemiBold, color: '#FFFFFF' },
   resultBox: {
     marginTop: spacing.base,
     backgroundColor: colors.gray50,
@@ -503,8 +504,8 @@ const styles = StyleSheet.create({
   },
   contributeBtnText: { ...typography.buttonSmall, color: '#FFFFFF' },
   permWrap: { alignItems: 'center', justifyContent: 'center', paddingVertical: spacing['2xl'], gap: spacing.md },
-  permTitle: { ...typography.h4, color: colors.ink },
-  permText: { ...typography.small, color: colors.inkMuted, textAlign: 'center', paddingHorizontal: spacing.lg },
+  permTitle: { ...typography.h4, color: '#FFFFFF' },
+  permText: { ...typography.small, color: colors.gray300, textAlign: 'center', paddingHorizontal: spacing.lg },
   permCta: {
     backgroundColor: colors.rose,
     borderRadius: radius.lg,

@@ -100,7 +100,7 @@ export function compareAnalyses(
     const better = winner === 'a' ? a.name : b.name
     const worse = winner === 'a' ? b.name : a.name
     const abs = Math.abs(scoreDelta).toFixed(1)
-    insights.push(`**${better}** est mieux noté que **${worse}** de ${abs} point${Number(abs) > 1 ? 's' : ''}.`)
+    insights.push(`**${better}** est mieux noté que **${worse}** de ${abs.replace('.', ',')} point${Number(abs) > 1 ? 's' : ''}.`)
   }
   if (uniqueToA.length === 0 && uniqueToB.length === 0) {
     insights.push('Compositions identiques sur les ingrédients pénalisants.')

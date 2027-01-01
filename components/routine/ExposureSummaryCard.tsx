@@ -89,7 +89,7 @@ export const ExposureSummaryCard: FC<Props> = ({
           ) : (
             <>
               <View style={styles.scoreLine}>
-                <Text style={[styles.scoreBig, { color: fg }]}>{shownScore.toFixed(1)}</Text>
+                <Text style={[styles.scoreBig, { color: fg }]}>{shownScore.toFixed(1).replace('.', ',')}</Text>
                 <Text style={styles.scoreUnit}>/20</Text>
               </View>
               <Text style={[styles.exposureLabel, { color: fg }]}>{exposureLabel}</Text>
