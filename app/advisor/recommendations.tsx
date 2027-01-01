@@ -1,89 +1,32 @@
 /**
- * Page « Voir plus » des recommandations du Beauty Advisor.
+ * « Voir plus » sous une réponse de Perle.
  *
  * Reçoit les critères (ingredients CSV + form) via les params, récupère jusqu'à
- * 50 produits sûrs (filtrés restrictions), et les affiche en grille paginée
- * (10, puis +10…). Clic sur un produit → analyse. Retour → revient dans la
+ * 50 produits sûrs (sans ce qu'elle évite), et les affiche sur deux colonnes
+ * (10, puis +10…). Toucher un produit ouvre sa fiche. Retour → revient dans la
  * conversation (l'écran advisor reste monté dans la pile).
  */
 import { useEffect, useMemo, useState, type FC } from 'react'
-import {
-  ActivityIndicator,
-  FlatList,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native'
+import { ActivityIndicator, FlatList, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { Image } from 'expo-image'
-import { Ionicons } from '@expo/vector-icons'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useQueryClient } from '@tanstack/react-query'
 
 import { colors } from '@/constants/colors'
-import { radius, spacing } from '@/constants/spacing'
+import { spacing } from '@/constants/spacing'
 import { typography } from '@/constants/typography'
 import { ROUTES } from '@/constants/routes'
-import { BackgroundGlow } from '@/components/design/BackgroundGlow'
-import { PressableScale, StaggerItem } from '@/components/design/motion'
-import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
+import { QuietButton } from '@/components/design/QuietButton'
+import { PageTop } from '@/components/shared/PageTop'
 import { ProcessingOverlay } from '@/components/shared/ProcessingOverlay'
-import { CatalogPastille } from '@/components/shared/CatalogPastille'
+import { ProductMiniCard } from '@/components/shared/ProductMiniCard'
 import { useProfile } from '@/hooks/useProfile'
 import { useLaunchAlternative } from '@/hooks/useLaunchAlternative'
 import { fetchAdvisorRecommendations } from '@/lib/advisor/recommendations'
 import { prefetchProductsAnalyses } from '@/lib/analysis/eanAnalysisPrefetch'
-import { applyColorCap, scoreLabelFromScore } from '@/lib/analysis/scoreCap'
 import type { AlternativeProduct } from '@/lib/analysis/alternativesFilter'
 
 const PAGE = 10
-
-const GridCard: FC<{
-  product: AlternativeProduct
-  disabled: boolean
-  onPress: () => void
-}> = ({ product, disabled, onPress }) => {
-  const displayScore =
-    product.score != null
-      ? applyColorCap(product.score, product.countOrange, product.countRouge)
-      : null
-  const displayLabel =
-    displayScore != null ? scoreLabelFromScore(displayScore) : product.scoreLabel
-  return (
-    <PressableScale
-      onPress={onPress}
-      disabled={disabled}
-      haptic="secondary"
-      style={styles.card}
-      accessibilityRole="button"
-      accessibilityLabel={`${product.name ?? 'Produit'}${product.brand ? `, ${product.brand}` : ''}`}
-    >
-      <View style={styles.imageWrap}>
-        {product.imageUrl ? (
-          <Image source={{ uri: product.imageUrl }} style={styles.image} contentFit="contain" cachePolicy="memory-disk" transition={120} />
-        ) : (
-          <Ionicons name="image-outline" size={30} color={colors.inkLight} />
-        )}
-      </View>
-      <Text style={styles.name} numberOfLines={2}>
-        {product.name ?? 'Produit'}
-      </Text>
-      {product.brand ? (
-        <Text style={styles.brand} numberOfLines={1}>
-          {product.brand}
-        </Text>
-      ) : null}
-      <View style={styles.scoreRow}>
-        <CatalogPastille score={displayScore} size={18} />
-        {displayLabel ? (
-          <Text style={styles.scoreLabel} numberOfLines={1}>
-            {displayLabel}
-          </Text>
-        ) : null}
-      </View>
-    </PressableScale>
-  )
-}
 
 const AdvisorRecommendationsScreen: FC = () => {
   const params = useLocalSearchParams<{ ingredients?: string; form?: string; exclude?: string }>()
@@ -148,26 +91,18 @@ const AdvisorRecommendationsScreen: FC = () => {
 
   return (
     <SafeAreaView style={styles.root} edges={['top']}>
-      <BackgroundGlow />
-
-      <View style={styles.topBar}>
-        <Pressable onPress={back} style={styles.backPill} hitSlop={8} accessibilityRole="button" accessibilityLabel="Retour">
-          <Ionicons name="chevron-back" size={18} color={colors.ink} />
-          <Text style={styles.backText}>Retour</Text>
-        </Pressable>
-      </View>
-      <Text style={styles.title}>Produits recommandés</Text>
+      <PageTop onBack={back} title="Les produits trouvés par Perle" />
 
       {loading ? (
         <View style={styles.center}>
-          <ActivityIndicator color={colors.accent} />
+          <ActivityIndicator color={colors.rose} />
         </View>
       ) : visible.length === 0 ? (
         <View style={styles.center}>
           <Text style={styles.emptyText}>
             {rawCount > 0
-              ? 'Des produits correspondaient, mais aucun ne respecte tes restrictions actuelles. Assouplis-les dans ton profil pour voir des suggestions.'
-              : 'Aucun produit sûr ne correspond à ce besoin. Reformule ta demande.'}
+              ? 'Des produits vont avec ta demande, mais chacun contient un ingrédient que tu évites.'
+              : 'Aucun produit sûr ne va avec ce besoin. Demande-le autrement à Perle.'}
           </Text>
         </View>
       ) : (
@@ -177,23 +112,13 @@ const AdvisorRecommendationsScreen: FC = () => {
           numColumns={2}
           columnWrapperStyle={styles.column}
           contentContainerStyle={styles.listContent}
-          renderItem={({ item, index }) => (
-            <StaggerItem index={index} style={styles.cell}>
-              <GridCard product={item} disabled={isAnalyzing} onPress={() => void analyze(item)} />
-            </StaggerItem>
+          renderItem={({ item }) => (
+            <View style={styles.cell}>
+              <ProductMiniCard product={item} disabled={isAnalyzing} onPress={() => void analyze(item)} />
+            </View>
           )}
           ListFooterComponent={
-            hasMore ? (
-              <PressableScale
-                onPress={() => setShown((n) => n + PAGE)}
-                haptic="secondary"
-                style={styles.moreBtn}
-                accessibilityRole="button"
-                accessibilityLabel="Voir plus de produits"
-              >
-                <Text style={styles.moreText}>Voir plus</Text>
-              </PressableScale>
-            ) : null
+            hasMore ? <QuietButton label="Voir plus" onPress={() => setShown((n) => n + PAGE)} style={styles.more} /> : null
           }
         />
       )}
@@ -207,60 +132,13 @@ export default AdvisorRecommendationsScreen
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
-  topBar: { paddingHorizontal: spacing.base, paddingTop: spacing.sm },
-  backPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    gap: 2,
-    backgroundColor: colors.surface,
-    borderRadius: radius.full,
-    paddingVertical: 6,
-    paddingHorizontal: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  backText: { ...typography.smallSemiBold, color: colors.ink },
-  title: { ...typography.h2, color: colors.ink, paddingHorizontal: spacing.base, marginTop: spacing.sm, marginBottom: spacing.sm },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl },
-  emptyText: { ...typography.small, color: colors.inkMuted, textAlign: 'center' },
-  listContent: { paddingHorizontal: spacing.base, paddingBottom: spacing.xl, gap: spacing.md },
+  emptyText: { ...typography.body, color: colors.inkMuted, textAlign: 'center' },
+  listContent: { paddingHorizontal: spacing.base, paddingBottom: spacing['2xl'], gap: spacing.md },
   column: { gap: spacing.md },
-  // Cellule de grille : le wrapper animé doit garder le flex de la carte.
-  cell: { flex: 1 },
-  card: {
-    flex: 1,
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: spacing.sm,
-    gap: 4,
-  },
-  imageWrap: {
-    height: 120,
-    borderRadius: radius.md,
-    backgroundColor: colors.bg,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-    marginBottom: 4,
-  },
-  image: { width: '100%', height: '100%' },
-  name: { ...typography.smallSemiBold, color: colors.ink },
-  brand: { ...typography.xs, color: colors.inkMuted },
-  scoreRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
-  scoreLabel: { ...typography.xs, color: colors.inkMuted, flexShrink: 1 },
-  moreBtn: {
-    marginTop: spacing.base,
-    alignSelf: 'center',
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.xl,
-    borderRadius: radius.full,
-    borderWidth: 1.5,
-    borderColor: colors.accent,
-  },
-  moreText: { ...typography.smallSemiBold, color: colors.accentDeep },
+  // La moitié de la ligne, même quand la dernière carte est seule.
+  cell: { flex: 1, maxWidth: '50%' },
+  more: { alignSelf: 'center', minWidth: 160, marginTop: spacing.sm },
 })
 
 // Erreur de rendu : seule cette page est remplacée (pas toute l'app).

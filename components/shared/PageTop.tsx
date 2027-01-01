@@ -27,6 +27,28 @@ export const BackPill: FC<{ onPress: () => void }> = ({ onPress }) => (
   </Pressable>
 )
 
+/** Un geste rangé en haut à droite : son dessin, et son mot dessous. */
+export const TopAction: FC<{
+  icon: keyof typeof Ionicons.glyphMap
+  label: string
+  /** Le nom complet, quand le mot seul ne suffit pas. */
+  accessibilityLabel?: string
+  onPress: () => void
+  disabled?: boolean
+}> = ({ icon, label, accessibilityLabel = label, onPress, disabled = false }) => (
+  <Pressable
+    onPress={onPress}
+    disabled={disabled}
+    style={[styles.action, disabled && styles.actionOff]}
+    accessibilityRole="button"
+    accessibilityLabel={accessibilityLabel}
+    accessibilityState={{ disabled }}
+  >
+    <Ionicons name={icon} size={20} color={colors.ink} />
+    <Text style={styles.actionText}>{label}</Text>
+  </Pressable>
+)
+
 interface Props {
   onBack: () => void
   title?: string
@@ -76,6 +98,9 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   pillText: { ...typography.smallSemiBold, fontSize: 14, color: colors.ink },
+  action: { minWidth: 48, minHeight: 44, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  actionOff: { opacity: 0.35 },
+  actionText: { ...typography.caption, fontFamily: fontFamilies.medium, color: colors.ink },
   inlineTitle: { flex: 1, minWidth: 0, fontFamily: fontFamilies.bold, fontSize: 17, lineHeight: 23, color: colors.ink },
   title: { ...typography.h2, color: colors.ink, marginTop: spacing.base },
   subtitle: { ...typography.small, color: colors.inkMuted, marginTop: 4 },

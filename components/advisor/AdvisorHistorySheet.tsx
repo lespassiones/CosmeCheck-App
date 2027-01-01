@@ -1,34 +1,25 @@
 /**
- * AdvisorHistorySheet — liste des conversations passées du Beauty Advisor.
- * Tap sur une conversation → la reprend. Icône corbeille → suppression.
- */
-/**
+ * Mes conversations avec Perle : toucher une ligne la reprend, la corbeille l'efface
+ * après une confirmation (elle ne revient pas).
+ *
  * ⚠️ `SafeAreaView` vient de `react-native-safe-area-context`, JAMAIS de
- * `react-native`. Celui de React Native est iOS uniquement : sur Android il ne
- * fait rien du tout, et l'en-tete de cette feuille passait donc sous la barre
- * de notifications. Constate en production le 31/08/2026.
+ * `react-native` : celui de React Native ne fait rien sur Android, et le haut de la
+ * feuille passait sous la barre de notifications (constaté le 31/08/2026).
  */
 import { useEffect, useState, type FC } from 'react'
-import {
-  ActivityIndicator,
-  Modal,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native'
+import { ActivityIndicator, Modal, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
 
+import { WhiteCard } from '@/components/design/WhiteCard'
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
+import { SheetTop } from '@/components/shared/SheetParts'
 import { colors } from '@/constants/colors'
-import { fontFamilies } from '@/constants/typography'
-import { radius, spacing } from '@/constants/spacing'
-import {
-  deleteConversation,
-  listConversations,
-  type ConversationSummary,
-} from '@/lib/advisor/conversations'
+import { spacing } from '@/constants/spacing'
+import { typography } from '@/constants/typography'
+import { deleteConversation, listConversations, type ConversationSummary } from '@/lib/advisor/conversations'
+import { dayIndex, dayLabel, deviceOffsetAt } from '@/lib/history/days'
 
 interface Props {
   visible: boolean
@@ -36,143 +27,85 @@ interface Props {
   onSelect: (conversationId: string) => void
 }
 
-function formatDate(iso: string): string {
-  try {
-    return new Date(iso).toLocaleDateString('fr-FR', {
-      day: '2-digit',
-      month: 'short',
-      hour: '2-digit',
-      minute: '2-digit',
-    })
-  } catch {
-    return ''
-  }
-}
+const dayOf = (iso: string): string =>
+  dayLabel(dayIndex(Date.parse(iso), deviceOffsetAt), dayIndex(Date.now(), deviceOffsetAt))
 
 export const AdvisorHistorySheet: FC<Props> = ({ visible, onClose, onSelect }) => {
-  const [rows, setRows] = useState<ConversationSummary[]>([])
-  const [loading, setLoading] = useState(false)
+  const [rows, setRows] = useState<ConversationSummary[] | null>(null)
+  const [toDelete, setToDelete] = useState<string | null>(null)
 
   useEffect(() => {
     if (!visible) return
-    setLoading(true)
-    void listConversations()
-      .then(setRows)
-      .finally(() => setLoading(false))
+    void listConversations().then(setRows)
   }, [visible])
 
-  async function handleDelete(id: string) {
-    setRows((prev) => prev.filter((r) => r.id !== id))
-    await deleteConversation(id)
+  const confirmDelete = () => {
+    const id = toDelete
+    setToDelete(null)
+    if (!id) return
+    setRows((prev) => prev?.filter((r) => r.id !== id) ?? null)
+    void deleteConversation(id)
   }
 
   return (
-    <Modal
-      visible={visible}
-      animationType="slide"
-      presentationStyle="pageSheet"
-      onRequestClose={onClose}
-    >
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-        <View style={styles.header}>
-          <Text style={styles.title}>Mes conversations</Text>
-          <Pressable
-            onPress={onClose}
-            hitSlop={10}
-            accessibilityRole="button"
-            accessibilityLabel="Fermer"
-            style={styles.close}
-          >
-            <Ionicons name="close" size={22} color={colors.ink} />
-          </Pressable>
-        </View>
-
-        {loading ? (
+        <SheetTop title="Mes conversations" onClose={onClose} />
+        {rows === null ? (
           <View style={styles.center}>
-            <ActivityIndicator color={colors.accent} />
+            <ActivityIndicator color={colors.rose} />
           </View>
         ) : rows.length === 0 ? (
           <View style={styles.center}>
-            <Text style={styles.empty}>Aucune conversation pour le moment.</Text>
+            <Text style={styles.empty}>Tes questions à Perle se rangeront ici.</Text>
           </View>
         ) : (
           <ScrollView contentContainerStyle={styles.list}>
-            {rows.map((r) => (
-              <View key={r.id} style={styles.row}>
-                <Pressable
-                  style={styles.rowMain}
-                  onPress={() => onSelect(r.id)}
-                  accessibilityRole="button"
-                  accessibilityLabel={r.title ?? 'Conversation'}
-                >
-                  <Ionicons name="chatbubble-ellipses-outline" size={18} color={colors.inkMuted} />
-                  <View style={styles.rowText}>
-                    <Text style={styles.rowTitle} numberOfLines={1}>
+            <WhiteCard padding={0}>
+              {rows.map((r, i) => (
+                <View key={r.id} style={[styles.row, i > 0 && styles.divided]}>
+                  <Pressable onPress={() => onSelect(r.id)} style={styles.open} accessibilityRole="button">
+                    <Text style={styles.title} numberOfLines={2}>
                       {r.title ?? 'Conversation'}
                     </Text>
-                    <Text style={styles.rowDate}>{formatDate(r.updated_at)}</Text>
-                  </View>
-                </Pressable>
-                <Pressable
-                  onPress={() => void handleDelete(r.id)}
-                  haptic="warning"
-                  hitSlop={8}
-                  accessibilityRole="button"
-                  accessibilityLabel="Supprimer la conversation"
-                  style={styles.del}
-                >
-                  <Ionicons name="trash-outline" size={18} color={colors.inkLight} />
-                </Pressable>
-              </View>
-            ))}
+                    <Text style={styles.day}>{dayOf(r.updated_at)}</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => setToDelete(r.id)}
+                    style={styles.delete}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Supprimer « ${r.title ?? 'Conversation'} »`}
+                  >
+                    <Ionicons name="trash-outline" size={20} color={colors.inkMuted} />
+                  </Pressable>
+                </View>
+              ))}
+            </WhiteCard>
           </ScrollView>
         )}
       </SafeAreaView>
+      <ConfirmDialog
+        visible={toDelete !== null}
+        title="Supprimer cette conversation ?"
+        message="Tu ne pourras plus la relire."
+        confirmLabel="Supprimer"
+        destructive
+        onConfirm={confirmDelete}
+        onCancel={() => setToDelete(null)}
+      />
     </Modal>
   )
 }
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.base,
-    paddingVertical: spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderMuted,
-  },
-  title: { fontFamily: fontFamilies.semiBold, fontSize: 17, color: colors.ink },
-  close: {
-    width: 36,
-    height: 36,
-    borderRadius: radius.full,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.gray100,
-  },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl },
-  empty: { fontFamily: fontFamilies.regular, fontSize: 14, color: colors.inkMuted },
-  list: { padding: spacing.base, gap: spacing.sm },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.borderMuted,
-  },
-  rowMain: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.base,
-  },
-  rowText: { flex: 1, minWidth: 0 },
-  rowTitle: { fontFamily: fontFamilies.medium, fontSize: 14, color: colors.ink },
-  rowDate: { fontFamily: fontFamilies.regular, fontSize: 11.5, color: colors.inkLight, marginTop: 2 },
-  del: { padding: spacing.md },
+  empty: { ...typography.small, color: colors.inkMuted, textAlign: 'center' },
+  list: { padding: spacing.base },
+  row: { flexDirection: 'row', alignItems: 'stretch' },
+  divided: { borderTopWidth: 1, borderTopColor: colors.borderMuted },
+  open: { flex: 1, minWidth: 0, minHeight: 64, justifyContent: 'center', gap: 2, paddingLeft: spacing.base, paddingVertical: spacing.md },
+  title: { ...typography.smallMedium, color: colors.ink },
+  day: { ...typography.xs, color: colors.inkMuted },
+  delete: { width: 52, alignItems: 'center', justifyContent: 'center' },
 })

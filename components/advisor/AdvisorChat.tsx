@@ -1,21 +1,18 @@
 /**
- * AdvisorChat — interface de chat avec l'IA Beauty Advisor (twin mobile de
- * CosmetWiki/components/advisor/AdvisorChat.tsx).
+ * La discussion avec Perle.
  *
- * - Bulles user/assistant, avatar ✨, suggestions, points de saisie animés.
- * - Rendu markdown léger (**gras**, *italique*, `code`, puces).
- * - Envoi en STREAMING via expo/fetch (SDK 54) vers l'Edge Function
- *   `advisor-chat` :
- *     POST ${EXPO_PUBLIC_SUPABASE_URL}/functions/v1/advisor-chat
- *     headers: Authorization: Bearer <access_token>, apikey: <anon>
- *     body: { messages: [{ role, content }] }
- *   Les chunks texte sont accumulés dans la dernière bulle assistant.
- * - DÉGRADE EN DOUCEUR : fonction non déployée / erreur réseau / pas de session
- *   → bulle d'erreur FR amicale, jamais de crash.
+ * - Rien d'écrit encore : son visage, une question, quatre exemples à toucher.
+ * - Ensuite, ce que la personne demande à droite, ce que Perle répond à gauche. Son
+ *   visage n'est qu'à côté de sa dernière réponse.
+ * - La vue suit la réponse qui s'écrit, puis s'arrête quand la question arrive en haut :
+ *   une longue réponse se lit depuis son début.
+ * - Envoi en STREAMING (`lib/advisor/agentClient`), repli sur l'appel bloquant.
+ * - Fonction coupée, réseau, pas de session : une bulle le dit, jamais de plantage.
  */
 
 import {
   Fragment,
+  memo,
   useCallback,
   useEffect,
   useRef,
@@ -24,9 +21,9 @@ import {
   type ReactNode,
 } from 'react'
 import {
+  AccessibilityInfo,
   ActivityIndicator,
   DeviceEventEmitter,
-  KeyboardAvoidingView,
   Platform,
   ScrollView,
   StyleSheet,
@@ -41,35 +38,36 @@ import Animated, {
   FadeOut,
   ReduceMotion,
   useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
   withDelay,
   withRepeat,
   withTiming,
 } from 'react-native-reanimated'
 import { Ionicons } from '@expo/vector-icons'
-import MaskedView from '@react-native-masked-view/masked-view'
-import { LinearGradient } from 'expo-linear-gradient'
+import { Image } from 'expo-image'
 import { useRouter } from 'expo-router'
 import { useQueryClient } from '@tanstack/react-query'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { colors } from '@/constants/colors'
 import { radius, spacing } from '@/constants/spacing'
-import { fontFamilies } from '@/constants/typography'
+import { fontFamilies, typography } from '@/constants/typography'
 import { supabase } from '@/lib/supabase/client'
 import { useLaunchAlternative } from '@/hooks/useLaunchAlternative'
 import { AlternativesCarousel } from '@/components/analysis/AlternativesCarousel'
 import { ProcessingOverlay } from '@/components/shared/ProcessingOverlay'
+import { QuietButton } from '@/components/design/QuietButton'
 import { listEntering } from '@/components/design/motion'
+import { PERLE_AVATAR } from '@/components/onboarding/flow/ui'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 import { VoiceMicButton } from '@/components/advisor/VoiceMicButton'
+import { keyboardPadding, useKeyboardAwareScroll } from '@/hooks/useKeyboardHeight'
 import { useNoAnswerLine } from '@/hooks/useNoAnswerLine'
 import { useVoiceDictation } from '@/hooks/useVoiceDictation'
 import {
   askAdvisorAgent,
   askAdvisorAgentStreaming,
-  makeLoadingSequence,
-  advisorLoadingColor,
-  ADVISOR_LOADING_STEPS,
   AdvisorNoCreditsError,
   AdvisorRateLimitError,
   AdvisorUnavailableError,
@@ -87,13 +85,10 @@ import type { AlternativeProduct } from '@/lib/analysis/alternativesFilter'
 type ChatMsg = {
   role: 'user' | 'assistant'
   content: string
-  time?: string
-  /** Message d'accueil : exclu de l'historique envoyé à l'API. */
-  uiOnly?: boolean
   /** Bulle d'erreur locale (auth/réseau/crédits) : pas de bouton reco dessus. */
   errorMsg?: boolean
-  /** Intention produit décidée par l'agent : 'offer' → bouton « Explorer quelques
-   *  pistes » proposé quand aucun produit n'est affiché ; 'none' → aucun bouton. */
+  /** Intention produit décidée par l'agent : 'offer' → bouton « Montre-moi
+   *  des produits » proposé quand aucun produit n'est affiché ; 'none' → aucun bouton. */
   productOffer?: 'none' | 'offer'
   /** Une recommandation produit a été demandée pour ce message. */
   recoTried?: boolean
@@ -113,28 +108,30 @@ type ChatMsg = {
   } | null
 }
 
+/** La saison du moment : en juillet, « pour l'hiver » n'aide personne. */
+const SEASON = ["l'hiver", 'le printemps', "l'été", "l'automne"][Math.floor(((new Date().getMonth() + 1) % 12) / 3)]
+
 const SUGGESTED_PROMPTS = [
   'Que penses-tu de ma routine ?',
-  'Conseille-moi une crème adaptée à ma peau',
+  'Conseille-moi une crème pour ma peau',
   'Quels ingrédients éviter selon mon profil ?',
-  "Comment ajuster ma routine pour l'hiver ?",
+  `Comment ajuster ma routine pour ${SEASON} ?`,
 ]
 
 const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL ?? ''
 
 /**
  * Message envoyé à l'agent quand l'utilisateur tape le bouton « Montre-moi des
- * recommandations » (affiché sous une réponse SANS produits). Il n'apparaît pas
+ * produits » (affiché sous une réponse SANS produits). Il n'apparaît pas
  * comme bulle : seul le carrousel du message concerné se remplit.
  */
 const RECO_REQUEST_PROMPT = 'Montre-moi des produits recommandés adaptés à ma demande.'
 
-function getTime() {
-  return new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
-}
-
 interface AdvisorChatProps {
-  firstName: string
+  firstName: string | null
+  /** Ce que Perle sait d'elle, en deux mots : « Peau mixte · 2 préoccupations ». */
+  profile: string
+  onProfile: () => void
   /** Conversation existante à reprendre (sinon nouvelle conversation). */
   conversationId?: string | null
   /** Messages d'une conversation chargée depuis l'historique. */
@@ -144,8 +141,8 @@ interface AdvisorChatProps {
   /** Une réponse est en cours : le parent bloque « Nouvelle conversation » et « Historique ». */
   onBusyChange?: (busy: boolean) => void
   /**
-   * Rang du chat dans l'entrée échelonnée de la page : la conversation, puis
-   * les suggestions, puis la saisie arrivent à la suite (rangs n, n+1, n+2).
+   * Rang du chat dans l'entrée échelonnée de la page : la conversation, puis la
+   * saisie (rangs n et n+1).
    */
   entranceIndex?: number
 }
@@ -153,15 +150,10 @@ interface AdvisorChatProps {
 /** Pas de l'entrée échelonnée de la page Advisor (ms entre deux éléments). */
 export const ADVISOR_ENTER_STEP = 80
 
-const greeting = (firstName: string): ChatMsg => ({
-  role: 'assistant',
-  content: `Salut ${firstName} 👋\n\n**Que souhaites-tu savoir ?**`,
-  time: getTime(),
-  uiOnly: true,
-})
-
 export const AdvisorChat: FC<AdvisorChatProps> = ({
   firstName,
+  profile,
+  onProfile,
   conversationId = null,
   initialMessages = null,
   onConversationCreated,
@@ -169,15 +161,13 @@ export const AdvisorChat: FC<AdvisorChatProps> = ({
   entranceIndex = 0,
 }) => {
   const [messages, setMessages] = useState<ChatMsg[]>(() =>
-    initialMessages && initialMessages.length > 0
-      ? initialMessages.map((m) => ({
-          role: m.role,
-          content: m.content,
-          products: m.products ?? undefined,
-          recoCriteria: m.recoCriteria ?? undefined,
-          recoTried: !!(m.products && m.products.length > 0) || !!m.recoCriteria,
-        }))
-      : [greeting(firstName)],
+    (initialMessages ?? []).map((m) => ({
+      role: m.role,
+      content: m.content,
+      products: m.products ?? undefined,
+      recoCriteria: m.recoCriteria ?? undefined,
+      recoTried: !!(m.products && m.products.length > 0) || !!m.recoCriteria,
+    })),
   )
   const [input, setInput] = useState('')
   // Dictée vocale : le texte s'écrit dans la saisie pendant qu'on parle.
@@ -191,14 +181,18 @@ export const AdvisorChat: FC<AdvisorChatProps> = ({
     },
   })
   const [streaming, setStreaming] = useState(false)
-  // Statut de progression RÉEL remonté par le flux (« Je cherche… », « J'analyse
-  // N produits… »). Quand il est renseigné, il remplace la phrase rotative.
+  // Ce que Perle est vraiment en train de faire, dit par le serveur (« J'analyse
+  // 12 produits… »).
   const [liveStatus, setLiveStatus] = useState<string | null>(null)
-  // Tick pour faire tourner les messages de chargement pendant l'attente de l'agent.
-  const [loadingTick, setLoadingTick] = useState(0)
-  // Ordre aléatoire des phrases de chargement, régénéré à chaque envoi.
-  const loadingSeqRef = useRef<string[]>(ADVISOR_LOADING_STEPS.slice())
   const scrollRef = useRef<ScrollView>(null)
+  // Où la vue s'arrête quand la conversation s'allonge : la dernière question en haut,
+  // ou tout en bas quand la personne vient de demander des produits.
+  const stop = useRef<number | 'end' | null>(null)
+  // Une conversation reprise s'ouvre directement sur sa dernière question.
+  const opened = useRef(false)
+  const still = useReducedMotion()
+  const insets = useSafeAreaInsets()
+  const { keyboardHeight, prepareTouch } = useKeyboardAwareScroll()
   const { analyze, isAnalyzing } = useLaunchAlternative()
   const router = useRouter()
   const qc = useQueryClient()
@@ -206,49 +200,44 @@ export const AdvisorChat: FC<AdvisorChatProps> = ({
   // Id de la conversation courante (créée à la volée au 1er message).
   const convIdRef = useRef<string | null>(conversationId)
 
-  useEffect(() => {
-    const t = setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 60)
-    return () => clearTimeout(t)
-  }, [messages])
+  const follow = useCallback(() => {
+    const scroll = scrollRef.current
+    if (!scroll || stop.current === null) return
+    const animated = opened.current
+    if (stop.current === 'end') scroll.scrollToEnd({ animated })
+    else scroll.scrollTo({ y: stop.current, animated })
+  }, [])
 
-  // Messages de chargement rotatifs pendant l'attente de l'agent : intervalle
-  // ALÉATOIRE (1,4 s à 3,2 s) pour un rythme naturel, pas mécanique.
   useEffect(() => {
-    if (!streaming) return
-    setLoadingTick(0)
-    let id: ReturnType<typeof setTimeout>
-    const tick = () => {
-      const delay = 1400 + Math.random() * 1800
-      id = setTimeout(() => {
-        setLoadingTick((t) => t + 1)
-        tick()
-      }, delay)
-    }
-    tick()
+    const id = setTimeout(() => {
+      opened.current = true
+    }, 400)
     return () => clearTimeout(id)
-  }, [streaming])
+  }, [])
+
+  // Le clavier s'ouvre : la fin de la conversation reste en vue.
+  const talking = messages.length > 0
+  useEffect(() => {
+    if (keyboardHeight === 0 || !talking) return
+    const id = setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 80)
+    return () => clearTimeout(id)
+  }, [keyboardHeight, talking])
 
   const send = useCallback(
     async (rawText: string) => {
       const text = rawText.trim()
       if (!text || streaming) return
-      // Nouvel ordre aléatoire des phrases de chargement pour cet envoi (fallback
-      // si le flux ne remonte pas de statut réel).
-      loadingSeqRef.current = makeLoadingSequence()
       setLiveStatus(null)
       setStreaming(true)
 
-      const userMsg: ChatMsg = { role: 'user', content: text, time: getTime() }
-      // Historique envoyé à l'agent : plain {role, content}, sans les messages
-      // purement UI (accueil). L'agent ne parse pas de bloc technique : le contenu
-      // visible suffit (le serveur tronque aux 12 derniers tours).
+      // Historique envoyé à l'agent : plain {role, content}. L'agent ne parse pas de
+      // bloc technique : le contenu visible suffit (le serveur tronque aux 12 derniers
+      // tours).
       const apiMessages = [
-        ...messages
-          .filter((m) => !m.uiOnly)
-          .map((m) => ({ role: m.role, content: m.content })),
-        { role: 'user' as const, content: userMsg.content },
+        ...messages.map((m) => ({ role: m.role, content: m.content })),
+        { role: 'user' as const, content: text },
       ]
-      setMessages((prev) => [...prev, userMsg, { role: 'assistant', content: '', time: getTime() }])
+      setMessages((prev) => [...prev, { role: 'user', content: text }, { role: 'assistant', content: '' }])
       setInput('')
 
       // Persistance historique (best-effort) : conversation créée au 1er message.
@@ -271,13 +260,7 @@ export const AdvisorChat: FC<AdvisorChatProps> = ({
       const updateLastAssistant = (patch: Partial<ChatMsg>) =>
         setMessages((prev) => {
           const copy = [...prev]
-          const last = copy[copy.length - 1]
-          copy[copy.length - 1] = {
-            ...last,
-            ...patch,
-            role: 'assistant',
-            time: last?.time ?? getTime(),
-          }
+          copy[copy.length - 1] = { ...copy[copy.length - 1], ...patch, role: 'assistant' }
           return copy
         })
 
@@ -325,15 +308,17 @@ export const AdvisorChat: FC<AdvisorChatProps> = ({
         // Posée avant le typewriter : les updates de contenu la préservent (spread).
         updateLastAssistant({ productOffer: result.productOffer })
 
-        // 1) Dévoilement progressif du texte (~1,2 s max quelle que soit la longueur).
+        // 1) Dévoilement progressif du texte (~1,2 s max quelle que soit la longueur),
+        // d'un coup quand la personne a coupé les animations.
         const full = finalAssistant
-        const steps = Math.min(full.length, 46)
+        const steps = still ? 1 : Math.min(full.length, 46)
         const chunk = Math.max(1, Math.ceil(full.length / steps))
         for (let i = chunk; i < full.length; i += chunk) {
           updateLastAssistant({ content: full.slice(0, i) })
           await new Promise((r) => setTimeout(r, 26))
         }
         updateLastAssistant({ content: full })
+        AccessibilityInfo.announceForAccessibility(full.replace(/[*_`]/g, ''))
 
         // 2) Puis les cartes produit (vérifiées) apparaissent, juste après le texte.
         if (result.products.length > 0) {
@@ -365,7 +350,7 @@ export const AdvisorChat: FC<AdvisorChatProps> = ({
           // Ouvre la feuille « Ton bilan ».
           DeviceEventEmitter.emit(CREDITS_EXHAUSTED_EVENT, { used: err.used, limit: err.limit })
         } else if (err instanceof AdvisorRateLimitError) {
-          failWith('Tu vas un peu vite 😅 Patiente une minute et réessaie.')
+          failWith('Tu vas un peu vite. Attends une minute, puis réessaie.')
         } else if (err instanceof AdvisorUnavailableError) {
           failWith('Je ne peux pas te répondre pour le moment. Réessaie dans un instant.')
         } else {
@@ -378,7 +363,7 @@ export const AdvisorChat: FC<AdvisorChatProps> = ({
         void qc.invalidateQueries({ queryKey: ['credits'] })
       }
     },
-    [messages, streaming, qc, noAnswer],
+    [messages, streaming, qc, noAnswer, still],
   )
 
   // L'utilisateur accepte le compromis : on charge le set relâché dans le carrousel.
@@ -392,7 +377,7 @@ export const AdvisorChat: FC<AdvisorChatProps> = ({
     )
   }, [])
 
-  // Bouton « Montre-moi des recommandations » (sous la dernière réponse sans
+  // Bouton « Montre-moi des produits » (sous la dernière réponse sans
   // produits) : relance l'agent avec l'historique + une demande de reco explicite.
   // Le texte de la bulle ne change pas ; seul le carrousel du message se remplit.
   const [recoRequesting, setRecoRequesting] = useState(false)
@@ -407,6 +392,7 @@ export const AdvisorChat: FC<AdvisorChatProps> = ({
   const requestReco = useCallback(
     async (index: number) => {
       if (streaming || recoRequesting) return
+      stop.current = 'end'
       setRecoRequesting(true)
       setMessages((prev) =>
         prev.map((m, i) => (i === index ? { ...m, recoTried: true, recoLoading: true } : m)),
@@ -419,7 +405,7 @@ export const AdvisorChat: FC<AdvisorChatProps> = ({
         const apiMessages = [
           ...messages
             .slice(0, index + 1)
-            .filter((m) => !m.uiOnly && !m.errorMsg)
+            .filter((m) => !m.errorMsg)
             .map((m) => ({ role: m.role, content: m.content })),
           { role: 'user' as const, content: RECO_REQUEST_PROMPT },
         ]
@@ -462,8 +448,6 @@ export const AdvisorChat: FC<AdvisorChatProps> = ({
     [messages, streaming, recoRequesting, qc],
   )
 
-  const showSuggestions = messages.filter((m) => !m.uiOnly).length === 0
-
   // Envoi depuis la saisie : si la dictée tourne encore, on l'arrête et on
   // envoie tout ce qui a été dit (corrigé localement), sans attendre le moteur.
   const submitInput = useCallback(() => {
@@ -471,149 +455,142 @@ export const AdvisorChat: FC<AdvisorChatProps> = ({
     void send(dictated ?? input)
   }, [dictation, send, input])
 
+  const lastAsked = messages.map((m) => m.role).lastIndexOf('user')
+  const lastIndex = messages.length - 1
+
   return (
-    <KeyboardAvoidingView
-      style={styles.flex}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
-    >
-      {/* La conversation arrive d'un bloc (message d'accueil ou historique repris) ;
+    <View style={[styles.flex, { paddingBottom: keyboardPadding(keyboardHeight, insets.bottom, true) }]}>
+      {/* La conversation arrive d'un bloc (premier écran ou conversation reprise) ;
           les messages envoyés ensuite ne rejouent pas cette entrée. */}
-      <Animated.View
-        entering={listEntering(entranceIndex, ADVISOR_ENTER_STEP)}
-        style={styles.flex}
-      >
+      <Animated.View entering={listEntering(entranceIndex, ADVISOR_ENTER_STEP)} style={styles.flex}>
         <ScrollView
           ref={scrollRef}
-          style={styles.flex}
-          contentContainerStyle={styles.listContent}
+          style={styles.scroll}
+          contentContainerStyle={talking ? styles.conversation : styles.welcome}
+          onContentSizeChange={follow}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
+          {talking ? null : (
+            <>
+              <Image source={PERLE_AVATAR} style={styles.face} contentFit="contain" />
+              <Text style={styles.hello} accessibilityRole="header">
+                {firstName ? `Salut ${firstName}.` : 'Salut.'}
+                {'\n'}Que souhaites-tu savoir ?
+              </Text>
+              <View style={styles.asks}>
+                {SUGGESTED_PROMPTS.map((p) => (
+                  <Pressable
+                    key={p}
+                    onPress={() => {
+                      dictation.finishNow()
+                      void send(p)
+                    }}
+                    style={styles.ask}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Demander : ${p}`}
+                  >
+                    <Text style={styles.askText}>{p}</Text>
+                    <Ionicons name="arrow-forward" size={18} color={colors.inkLight} />
+                  </Pressable>
+                ))}
+              </View>
+              <Pressable
+                onPress={onProfile}
+                style={styles.profile}
+                accessibilityRole="button"
+                accessibilityLabel={`Ton profil beauté : ${profile}. Modifier`}
+              >
+                <Text style={styles.profileText} numberOfLines={1}>
+                  {profile}
+                </Text>
+                <Text style={styles.profileEdit}>Modifier</Text>
+              </Pressable>
+            </>
+          )}
           {messages.map((m, i) => (
             <Fragment key={i}>
-              <MessageBubble
-                msg={m}
-                isLast={i === messages.length - 1}
-                streaming={streaming}
-                loadingLabel={
-                  liveStatus ?? loadingSeqRef.current[loadingTick % loadingSeqRef.current.length]
-                }
-                loadingColor={advisorLoadingColor(loadingTick)}
-              />
-              {/* Bouton « Montre-moi des recommandations » : uniquement sous la
-                  DERNIÈRE réponse de l'assistant quand aucune reco n'a été faite. */}
+              {m.role === 'user' ? (
+                <View
+                  style={styles.asked}
+                  onLayout={
+                    i === lastAsked
+                      ? (e) => {
+                          stop.current = Math.max(0, e.nativeEvent.layout.y - spacing.base)
+                          follow()
+                        }
+                      : undefined
+                  }
+                >
+                  <Text style={styles.askedText}>{m.content}</Text>
+                </View>
+              ) : (
+                <Answer
+                  content={m.content}
+                  face={i === lastIndex}
+                  doing={streaming && i === lastIndex ? (liveStatus ?? 'Je lis ta demande…') : null}
+                />
+              )}
+              {/* « Montre-moi des produits » : uniquement sous la DERNIÈRE réponse, et
+                  quand aucun produit n'a encore été demandé. */}
               {m.role === 'assistant' &&
               m.productOffer === 'offer' &&
               !m.recoTried &&
-              !m.uiOnly &&
               !m.errorMsg &&
               m.content.length > 0 &&
-              i === messages.length - 1 &&
+              i === lastIndex &&
               !streaming ? (
-                <View style={styles.recoAskWrap}>
-                  <Pressable
-                    onPress={() => void requestReco(i)}
-                    disabled={recoRequesting}
-                    haptic="primary"
-                    style={({ pressed }) => [
-                      styles.recoAskBtn,
-                      pressed && styles.recoAskBtnPressed,
-                      recoRequesting && styles.recoAskBtnDisabled,
-                    ]}
-                    accessibilityRole="button"
-                    accessibilityLabel="Explorer quelques pistes"
-                  >
-                    <Text style={styles.recoAskEmoji}>✨</Text>
-                    <Text style={styles.recoAskText}>Explorer quelques pistes</Text>
-                  </Pressable>
-                </View>
+                <QuietButton
+                  label="Montre-moi des produits"
+                  onPress={() => void requestReco(i)}
+                  disabled={recoRequesting}
+                  style={styles.showMe}
+                />
               ) : null}
               {m.role === 'assistant' && m.recoTried ? (
-                <View style={styles.recoWrap}>
-                  {m.recoRelaxation && !m.recoLoading && (m.products?.length ?? 0) === 0 ? (
-                    <View style={styles.relaxBox}>
-                      <Text style={styles.relaxText}>
-                        {m.recoRelaxation.keptLabels.length > 0
-                          ? `Aucun produit ne coche tout. J'en ai ${m.recoRelaxation.products.length} ${m.recoRelaxation.keptLabels.join(' et ')}, mais je ne peux pas garantir : ${m.recoRelaxation.droppedLabels.join(', ')}.`
-                          : `Aucun produit ne respecte toutes ces contraintes dans notre base. J'ai ${m.recoRelaxation.products.length} produits du bon type (compatibles avec ton profil), mais je ne peux pas garantir : ${m.recoRelaxation.droppedLabels.join(', ')}.`}
-                      </Text>
-                      <Pressable
-                        onPress={() => acceptRelaxation(i)}
-                        style={({ pressed }) => [styles.relaxBtn, pressed && styles.relaxBtnPressed]}
-                        accessibilityRole="button"
-                      >
-                        <Text style={styles.relaxBtnText}>
-                          Voir ces {m.recoRelaxation.products.length} produits
-                        </Text>
-                      </Pressable>
-                    </View>
-                  ) : (
-                    <AlternativesCarousel
-                      products={m.products ?? []}
-                      isInitialLoading={!!m.recoLoading}
-                      isEmpty={!m.recoLoading && (m.products?.length ?? 0) === 0}
-                      analyzing={isAnalyzing}
-                      showSeeAll={(m.products?.length ?? 0) >= 10 && !!m.recoCriteria}
-                      onSelect={(p) => void analyze(p)}
-                      onSeeAll={() => {
-                        if (!m.recoCriteria) return
-                        router.push({
-                          pathname: '/advisor/recommendations',
-                          params: {
-                            ingredients: m.recoCriteria.ingredients.join(','),
-                            form: m.recoCriteria.form ?? '',
-                            exclude: m.recoCriteria.exclude?.join(',') ?? '',
-                          },
-                        })
-                      }}
-                      title="Quelques pistes à considérer"
-                      emptyText={
-                        m.recoEmptyReason === 'restrictions'
-                          ? "Des produits correspondaient, mais aucun ne respecte tes restrictions actuelles. Assouplis-les dans ton profil pour voir des suggestions."
-                          : "Je n'ai pas trouvé de produit qui colle vraiment à ce besoin. Précise un peu et je recherche autrement."
-                      }
+                m.recoRelaxation && !m.recoLoading && (m.products?.length ?? 0) === 0 ? (
+                  <View style={styles.relaxBox}>
+                    <Text style={styles.answerText}>
+                      {m.recoRelaxation.keptLabels.length > 0
+                        ? `Aucun produit ne coche tout. J'en ai ${m.recoRelaxation.products.length} ${m.recoRelaxation.keptLabels.join(' et ')}, mais je ne peux pas garantir : ${m.recoRelaxation.droppedLabels.join(', ')}.`
+                        : `Aucun produit ne respecte toutes ces contraintes dans notre base. J'ai ${m.recoRelaxation.products.length} produits du bon type (compatibles avec ton profil), mais je ne peux pas garantir : ${m.recoRelaxation.droppedLabels.join(', ')}.`}
+                    </Text>
+                    <QuietButton
+                      label={`Voir ces ${m.recoRelaxation.products.length} produits`}
+                      onPress={() => acceptRelaxation(i)}
                     />
-                  )}
-                </View>
+                  </View>
+                ) : (
+                  <AlternativesCarousel
+                    products={m.products ?? []}
+                    isInitialLoading={!!m.recoLoading}
+                    isEmpty={!m.recoLoading && (m.products?.length ?? 0) === 0}
+                    analyzing={isAnalyzing}
+                    showSeeAll={(m.products?.length ?? 0) >= 10 && !!m.recoCriteria}
+                    onSelect={(p) => void analyze(p)}
+                    onSeeAll={() => {
+                      if (!m.recoCriteria) return
+                      router.push({
+                        pathname: '/advisor/recommendations',
+                        params: {
+                          ingredients: m.recoCriteria.ingredients.join(','),
+                          form: m.recoCriteria.form ?? '',
+                          exclude: m.recoCriteria.exclude?.join(',') ?? '',
+                        },
+                      })
+                    }}
+                    emptyText={
+                      m.recoEmptyReason === 'restrictions'
+                        ? 'Des produits vont avec ta demande, mais chacun contient un ingrédient que tu évites.'
+                        : "Je n'ai pas trouvé de produit qui colle vraiment à ce besoin. Précise un peu et je recherche autrement."
+                    }
+                  />
+                )
               ) : null}
             </Fragment>
           ))}
         </ScrollView>
       </Animated.View>
-
-      {showSuggestions && (
-        <Animated.View
-          entering={listEntering(entranceIndex + 1, ADVISOR_ENTER_STEP)}
-          style={styles.suggestionsWrap}
-        >
-          <Text style={styles.suggestionsLabel}>SUGGESTIONS</Text>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.suggestionsRow}
-          >
-            {SUGGESTED_PROMPTS.map((p) => (
-              <Pressable
-                key={p}
-                onPress={() => {
-                  dictation.finishNow()
-                  void send(p)
-                }}
-                disabled={streaming}
-                style={({ pressed }) => [
-                  styles.chip,
-                  pressed && styles.chipPressed,
-                  streaming && styles.chipDisabled,
-                ]}
-                accessibilityRole="button"
-              >
-                <Text style={styles.chipText}>{p}</Text>
-              </Pressable>
-            ))}
-          </ScrollView>
-        </Animated.View>
-      )}
 
       {dictation.listening || dictation.status === 'correcting' || dictation.notice ? (
         <Animated.View
@@ -623,38 +600,30 @@ export const AdvisorChat: FC<AdvisorChatProps> = ({
           accessibilityLiveRegion="polite"
         >
           {dictation.notice ? (
-            <Text style={styles.dictationNotice}>{dictation.notice}</Text>
+            <Text style={[styles.dictationText, styles.dictationNotice]}>{dictation.notice}</Text>
           ) : dictation.listening ? (
             <>
               <View style={styles.dictationDot} />
-              <Text style={styles.dictationText}>
-                Je t'écoute… touche le carré pour terminer
-              </Text>
+              <Text style={styles.dictationText}>Je t'écoute… touche le carré pour terminer</Text>
             </>
           ) : (
             <>
               <ActivityIndicator size="small" color={colors.inkMuted} />
-              <Text style={styles.dictationText}>Correction automatique du texte…</Text>
+              <Text style={styles.dictationText}>Je corrige les fautes…</Text>
             </>
           )}
         </Animated.View>
       ) : null}
 
-      <Animated.View
-        entering={listEntering(entranceIndex + 2, ADVISOR_ENTER_STEP)}
-        style={styles.inputBar}
-      >
+      <Animated.View entering={listEntering(entranceIndex + 1, ADVISOR_ENTER_STEP)} style={styles.inputBar}>
         <TextInput
           value={input}
           onChangeText={setInput}
+          onPressIn={streaming || dictation.listening ? undefined : prepareTouch}
           placeholder={
-            streaming
-              ? 'Génération en cours…'
-              : dictation.listening
-                ? 'Parle, je t’écris…'
-                : 'Pose ta question…'
+            streaming ? 'Perle te répond…' : dictation.listening ? 'Parle, je t’écris…' : 'Pose ta question…'
           }
-          placeholderTextColor={colors.inkLight}
+          placeholderTextColor={colors.inkMuted}
           // Pendant la dictée, le moteur écrit dans la saisie : pas de frappe
           // en même temps (les deux se marcheraient dessus).
           editable={!streaming && !dictation.listening}
@@ -665,6 +634,7 @@ export const AdvisorChat: FC<AdvisorChatProps> = ({
           onSubmitEditing={submitInput}
           blurOnSubmit
           returnKeyType="send"
+          accessibilityLabel="Ta question à Perle"
           testID="advisor-input"
         />
         {dictation.available ? (
@@ -679,71 +649,55 @@ export const AdvisorChat: FC<AdvisorChatProps> = ({
           onPress={submitInput}
           disabled={streaming || input.trim().length === 0}
           haptic="primary"
-          style={({ pressed }) => [
-            styles.sendBtn,
-            (streaming || input.trim().length === 0) && styles.sendBtnDisabled,
-            pressed && styles.sendBtnPressed,
-          ]}
+          style={[styles.sendBtn, (streaming || input.trim().length === 0) && styles.sendBtnDisabled]}
           accessibilityRole="button"
           accessibilityLabel="Envoyer"
+          accessibilityState={{ disabled: streaming || input.trim().length === 0, busy: streaming }}
         >
           {streaming ? (
             <ActivityIndicator color={colors.surface} size="small" />
           ) : (
-            <Ionicons name="send" size={16} color={colors.surface} />
+            <Ionicons name="arrow-up" size={22} color={colors.surface} />
           )}
         </Pressable>
       </Animated.View>
 
       <ProcessingOverlay visible={isAnalyzing} />
-    </KeyboardAvoidingView>
-  )
-}
-
-// ─── Bulle de message ────────────────────────────────────────────────────────
-
-const MessageBubble: FC<{
-  msg: ChatMsg
-  isLast: boolean
-  streaming: boolean
-  loadingLabel?: string
-  loadingColor?: string
-}> = ({ msg, isLast, streaming, loadingLabel, loadingColor }) => {
-  const isUser = msg.role === 'user'
-  const showDots = !isUser && msg.content.length === 0 && streaming && isLast
-
-  return (
-    <View style={[styles.bubbleRow, isUser ? styles.rowEnd : styles.rowStart]}>
-      <View style={[styles.bubbleCol, isUser ? styles.colEnd : styles.colStart]}>
-        {!isUser && (
-          <View style={styles.avatar}>
-            <Text style={styles.avatarEmoji}>✨</Text>
-          </View>
-        )}
-        <View style={[styles.bubble, isUser ? styles.bubbleUser : styles.bubbleAssistant]}>
-          {isUser ? (
-            <Text style={styles.userText}>{msg.content}</Text>
-          ) : showDots ? (
-            <View style={styles.loadingRow}>
-              <TypingDots />
-              {loadingLabel ? (
-                <ShimmerText text={loadingLabel} color={loadingColor ?? colors.gray500} />
-              ) : null}
-            </View>
-          ) : (
-            <MarkdownMessage content={msg.content} />
-          )}
-        </View>
-        {msg.time ? (
-          <Text style={styles.time}>
-            {msg.time}
-            {isUser ? <Text style={styles.ticks}>{'  ✓✓'}</Text> : null}
-          </Text>
-        ) : null}
-      </View>
     </View>
   )
 }
+
+// ─── Une réponse de Perle ────────────────────────────────────────────────────
+
+const Answer = memo(function Answer({
+  content,
+  face,
+  doing,
+}: {
+  content: string
+  /** Sa dernière réponse : son visage est à côté. */
+  face: boolean
+  /** Elle cherche encore : ce qu'elle fait. */
+  doing: string | null
+}) {
+  return (
+    <View style={styles.answer}>
+      <View style={styles.gutter}>
+        {face ? <Image source={PERLE_AVATAR} style={styles.smallFace} contentFit="contain" /> : null}
+      </View>
+      <View style={styles.answerBubble}>
+        {content.length === 0 && doing ? (
+          <View style={styles.doing} accessibilityLiveRegion="polite">
+            <TypingDots />
+            <Text style={styles.doingText}>{doing}</Text>
+          </View>
+        ) : (
+          <MarkdownMessage content={content} />
+        )}
+      </View>
+    </View>
+  )
+})
 
 // ─── Markdown léger ──────────────────────────────────────────────────────────
 
@@ -802,8 +756,8 @@ const MarkdownMessage: FC<{ content: string }> = ({ content }) => {
       <View key={`ul-${key++}`} style={styles.mdList}>
         {items.map((it, idx) => (
           <View key={idx} style={styles.mdListItem}>
-            <Text style={styles.mdBullet}>{'•  '}</Text>
-            <Text style={styles.assistantText}>{renderInline(it, `li-${idx}`)}</Text>
+            <Text style={styles.answerText}>{'•  '}</Text>
+            <Text style={[styles.answerText, styles.mdItem]}>{renderInline(it, `li-${idx}`)}</Text>
           </View>
         ))}
       </View>,
@@ -823,7 +777,7 @@ const MarkdownMessage: FC<{ content: string }> = ({ content }) => {
       blocks.push(<View key={`sp-${key++}`} style={styles.mdSpacer} />)
     } else {
       blocks.push(
-        <Text key={`p-${key++}`} style={styles.assistantText}>
+        <Text key={`p-${key++}`} style={styles.answerText}>
           {renderInline(line, `p-${idx}`)}
         </Text>,
       )
@@ -865,184 +819,79 @@ const Dot: FC<{ delay: number }> = ({ delay }) => {
   return <Animated.View style={[styles.dot, style, delay > 0 && { marginLeft: 4 }]} />
 }
 
-// Texte de chargement coloré avec un BALAYAGE LUMINEUX qui passe sur les lettres
-// (MaskedView = forme des lettres, LinearGradient blanc animé en translation).
-const SHIMMER_BAND = 56
-const ShimmerText: FC<{ text: string; color: string }> = ({ text, color }) => {
-  const [w, setW] = useState(0)
-  const tx = useSharedValue(-SHIMMER_BAND)
-  useEffect(() => {
-    if (w <= 0) return
-    tx.value = -SHIMMER_BAND
-    tx.value = withRepeat(
-      withTiming(w + SHIMMER_BAND, { duration: 1300, easing: Easing.linear }),
-      -1,
-      false,
-    )
-  }, [w, text, tx])
-  const sweep = useAnimatedStyle(() => ({ transform: [{ translateX: tx.value }] }))
-  return (
-    <MaskedView
-      style={styles.shimmerBox}
-      maskElement={
-        <Text style={[styles.loadingLabel, styles.shimmerMask]} numberOfLines={1}>
-          {text}
-        </Text>
-      }
-    >
-      {/* Sizer invisible : donne au MaskedView la largeur exacte du texte. */}
-      <Text
-        style={[styles.loadingLabel, styles.shimmerSizer]}
-        numberOfLines={1}
-        onLayout={(e) => setW(e.nativeEvent.layout.width)}
-      >
-        {text}
-      </Text>
-      {/* Remplissage couleur des lettres. */}
-      <View style={[StyleSheet.absoluteFill, { backgroundColor: color }]} />
-      {/* Bande blanche qui balaie. */}
-      <Animated.View style={[StyleSheet.absoluteFill, sweep]}>
-        <LinearGradient
-          colors={['transparent', 'rgba(255,255,255,0.95)', 'transparent']}
-          start={{ x: 0, y: 0.5 }}
-          end={{ x: 1, y: 0.5 }}
-          style={styles.shimmerBand}
-        />
-      </Animated.View>
-    </MaskedView>
-  )
-}
+const FACE = 32
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  recoWrap: { paddingHorizontal: spacing.xs, marginTop: -spacing.sm },
-  // ── Bouton « Montre-moi des recommandations » ──
-  recoAskWrap: { paddingHorizontal: spacing.xs, marginTop: -spacing.sm },
-  recoAskBtn: {
+  // D'un bord à l'autre de l'écran : les produits glissent sans être coupés net.
+  scroll: { flex: 1, marginHorizontal: -spacing.base },
+
+  // Premier écran : au milieu de la place libre, et il défile sur un petit téléphone.
+  welcome: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', padding: spacing.base },
+  face: { width: 96, height: 96 },
+  hello: { ...typography.h3, color: colors.ink, textAlign: 'center', marginTop: spacing.md },
+  asks: { alignSelf: 'stretch', gap: spacing.sm, marginTop: spacing.xl },
+  ask: {
+    minHeight: 52,
     flexDirection: 'row',
     alignItems: 'center',
-    alignSelf: 'flex-start',
-    gap: 6,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: radius.full,
-    borderWidth: 1,
-    borderColor: '#FECDD3',
-    backgroundColor: '#FFF1F2',
-  },
-  recoAskBtnPressed: { opacity: 0.8 },
-  recoAskBtnDisabled: { opacity: 0.5 },
-  recoAskEmoji: { fontSize: 12 },
-  recoAskText: {
-    fontFamily: fontFamilies.semiBold,
-    fontSize: 12.5,
-    color: '#BE123C',
-  },
-  relaxBox: {
-    backgroundColor: colors.surface,
+    gap: spacing.md,
+    paddingHorizontal: spacing.base,
+    paddingVertical: spacing.md,
     borderRadius: radius.lg,
     borderWidth: 1,
-    borderColor: '#E7E2EC',
-    padding: spacing.md,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  askText: { ...typography.smallMedium, flex: 1, color: colors.ink },
+  profile: {
+    minHeight: 48,
+    maxWidth: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: spacing.sm,
     marginTop: spacing.sm,
   },
-  relaxText: {
-    fontFamily: fontFamilies.regular,
-    fontSize: 13,
-    lineHeight: 19,
-    color: colors.ink,
-  },
-  relaxBtn: {
-    alignSelf: 'flex-start',
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: radius.md,
-    backgroundColor: colors.rose,
-  },
-  relaxBtnPressed: { opacity: 0.85 },
-  relaxBtnText: {
-    fontFamily: fontFamilies.semiBold,
-    fontSize: 13,
-    color: '#FFFFFF',
-  },
-  listContent: {
-    paddingHorizontal: spacing.xs,
-    paddingTop: spacing.base,
-    paddingBottom: spacing.base,
-    gap: spacing.base,
-  },
+  profileText: { ...typography.xs, flexShrink: 1, color: colors.inkMuted },
+  profileEdit: { ...typography.xsSemiBold, color: colors.roseDeep },
 
-  // Bulles
-  bubbleRow: {
-    flexDirection: 'row',
-  },
-  rowEnd: { justifyContent: 'flex-end' },
-  rowStart: { justifyContent: 'flex-start' },
-  bubbleCol: {
+  // Conversation
+  conversation: { padding: spacing.base, gap: spacing.base },
+  asked: {
+    alignSelf: 'flex-end',
     maxWidth: '84%',
-  },
-  colEnd: { alignItems: 'flex-end' },
-  colStart: { alignItems: 'flex-start' },
-  avatar: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: colors.roseSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 6,
-  },
-  avatarEmoji: { fontSize: 14 },
-  bubble: {
     borderRadius: radius.xl,
+    borderBottomRightRadius: radius.sm,
     paddingHorizontal: spacing.base,
     paddingVertical: spacing.md,
+    backgroundColor: colors.ink,
   },
-  bubbleUser: {
-    backgroundColor: '#111111',
-    borderBottomRightRadius: radius.sm,
-  },
-  bubbleAssistant: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.gray100,
+  askedText: { ...typography.small, color: colors.surface },
+  answer: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.sm },
+  gutter: { width: FACE, height: FACE },
+  smallFace: { width: FACE, height: FACE },
+  answerBubble: {
+    flexShrink: 1,
+    borderRadius: radius.xl,
     borderBottomLeftRadius: radius.sm,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: spacing.base,
+    paddingVertical: spacing.md,
+    backgroundColor: colors.surface,
   },
-  loadingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
+  answerText: { ...typography.small, lineHeight: 23, color: colors.ink },
+  doing: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  doingText: { ...typography.small, flexShrink: 1, color: colors.inkMuted },
+  showMe: { alignSelf: 'flex-start', marginLeft: FACE + spacing.sm, paddingHorizontal: spacing.base },
+  relaxBox: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.base,
+    gap: spacing.md,
   },
-  loadingLabel: {
-    fontFamily: fontFamilies.medium,
-    fontSize: 12.5,
-    color: colors.gray500,
-  },
-  shimmerBox: { height: 18, justifyContent: 'center' },
-  shimmerMask: { color: '#000', backgroundColor: 'transparent' },
-  shimmerSizer: { opacity: 0 },
-  shimmerBand: { width: SHIMMER_BAND, height: 18 },
-  userText: {
-    fontFamily: fontFamilies.regular,
-    fontSize: 14,
-    lineHeight: 21,
-    color: colors.surface,
-  },
-  assistantText: {
-    fontFamily: fontFamilies.regular,
-    fontSize: 14,
-    lineHeight: 21,
-    color: colors.ink,
-  },
-  time: {
-    fontFamily: fontFamilies.regular,
-    fontSize: 10,
-    color: colors.inkLight,
-    marginTop: 4,
-    paddingHorizontal: 4,
-  },
-  ticks: { color: '#FB7185' },
 
   // Markdown
   mdRoot: { gap: 2 },
@@ -1051,100 +900,44 @@ const styles = StyleSheet.create({
   mdUnderline: { textDecorationLine: 'underline' },
   mdCode: {
     fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
-    fontSize: 12.5,
-    backgroundColor: 'rgba(0,0,0,0.06)',
+    fontSize: 13,
+    backgroundColor: colors.bg,
   },
   mdList: { gap: 2, marginVertical: 2 },
   mdListItem: { flexDirection: 'row' },
-  mdBullet: {
-    fontFamily: fontFamilies.regular,
-    fontSize: 14,
-    lineHeight: 21,
-    color: colors.ink,
-  },
+  mdItem: { flexShrink: 1 },
   mdSpacer: { height: 8 },
 
-  // Typing dots
+  // Elle réfléchit
   dotsRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 2 },
-  dot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: colors.inkLight,
-  },
+  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.rose },
 
-  // Suggestions
-  suggestionsWrap: {
-    borderTopWidth: 1,
-    borderTopColor: colors.gray100,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.sm,
-  },
-  suggestionsLabel: {
-    fontFamily: fontFamilies.medium,
-    fontSize: 10,
-    letterSpacing: 0.8,
-    color: colors.inkMuted,
-    marginBottom: spacing.sm,
-  },
-  suggestionsRow: {
-    gap: spacing.sm,
-    paddingRight: spacing.base,
-  },
-  chip: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: radius.md,
-    borderWidth: 2,
-    borderColor: '#111111',
-    backgroundColor: colors.surface,
-  },
-  chipPressed: { backgroundColor: '#111111' },
-  chipDisabled: { opacity: 0.5 },
-  chipText: {
-    fontFamily: fontFamilies.medium,
-    fontSize: 12,
-    color: colors.ink,
-  },
-
-  // Input bar
-  inputBar: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: spacing.sm,
-    borderTopWidth: 1,
-    borderTopColor: colors.gray100,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.sm,
-  },
+  // Saisie
+  inputBar: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.sm, paddingVertical: spacing.sm },
   input: {
     flex: 1,
-    minHeight: 44,
+    minHeight: 48,
     maxHeight: 120,
-    borderRadius: radius.xl,
+    borderRadius: 24,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.gray200,
     backgroundColor: colors.surface,
     paddingHorizontal: spacing.base,
-    paddingTop: 10,
-    paddingBottom: 10,
+    paddingVertical: 12,
     fontFamily: fontFamilies.regular,
-    fontSize: 14,
+    fontSize: 16,
     color: colors.ink,
   },
+  inputListening: { borderColor: colors.rose },
   sendBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     backgroundColor: colors.rose,
     alignItems: 'center',
     justifyContent: 'center',
   },
   sendBtnDisabled: { opacity: 0.4 },
-  sendBtnPressed: { opacity: 0.85 },
-  inputListening: {
-    borderColor: colors.rose,
-  },
   dictationRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1152,22 +945,7 @@ const styles = StyleSheet.create({
     paddingTop: spacing.sm,
     paddingHorizontal: spacing.xs,
   },
-  dictationDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: colors.rose,
-  },
-  dictationText: {
-    flex: 1,
-    fontFamily: fontFamilies.medium,
-    fontSize: 12,
-    color: colors.inkMuted,
-  },
-  dictationNotice: {
-    flex: 1,
-    fontFamily: fontFamilies.medium,
-    fontSize: 12,
-    color: colors.roseDeep,
-  },
+  dictationDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.rose },
+  dictationText: { ...typography.xsMedium, flex: 1, color: colors.inkMuted },
+  dictationNotice: { color: colors.roseDeep },
 })

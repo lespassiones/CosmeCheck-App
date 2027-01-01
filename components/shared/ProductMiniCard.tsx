@@ -1,48 +1,45 @@
 /**
- * ProductMiniCard — carte produit compacte (image bord à bord, marque, nom, pastille +
- * libellé). Extraite telle quelle de l'AltCard d'AlternativesCarousel pour être
- * réutilisée par les Pépites de la semaine (et rester l'unique rendu de carte
- * produit du catalogue). JAMAIS de note chiffrée : pastille + label seulement.
+ * Un produit du catalogue en petite carte : sa photo en grand, sa marque, son nom, ses
+ * étoiles. La même dans « Tout le rayon » et dans les propositions de Perle. Jamais de
+ * chiffre : le produit n'est pas encore vérifié pour la personne.
  */
 import { type FC } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { Image } from 'expo-image'
 import { Ionicons } from '@expo/vector-icons'
 
+import { PressableScale } from '@/components/design/motion'
+import { HistoryStars, starsLabel } from '@/components/history/HistoryStars'
 import { colors } from '@/constants/colors'
+import { cardEdge } from '@/constants/shadows'
 import { radius, spacing } from '@/constants/spacing'
-import { typography } from '@/constants/typography'
-import { CatalogPastille } from '@/components/shared/CatalogPastille'
-import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
+import { fontFamilies, typography } from '@/constants/typography'
 import type { AlternativeProduct } from '@/lib/analysis/alternativesFilter'
-import { applyColorCap, scoreLabelFromScore } from '@/lib/analysis/scoreCap'
+import { applyColorCap } from '@/lib/analysis/scoreCap'
 
 interface Props {
   product: AlternativeProduct
   disabled?: boolean
   onPress: () => void
-  /** Largeur de la carte (défaut 150). */
+  /** Sans largeur, elle remplit sa case (grille à deux colonnes). */
   width?: number
 }
 
-export const ProductMiniCard: FC<Props> = ({ product, disabled = false, onPress, width = 150 }) => {
-  // Plancher couleur : la note affichée = celle qu'on verra au clic (cohérence).
-  const displayScore =
-    product.score != null
-      ? applyColorCap(product.score, product.countOrange, product.countRouge)
-      : null
-  const displayLabel =
-    displayScore != null ? scoreLabelFromScore(displayScore) : product.scoreLabel
+export const ProductMiniCard: FC<Props> = ({ product, disabled = false, onPress, width }) => {
+  // Plafond couleur : la note affichée = celle qu'on verra en ouvrant le produit.
+  const score =
+    product.score === null ? null : applyColorCap(product.score, product.countOrange, product.countRouge)
+  const name = product.name ?? 'Produit'
   return (
-    <Pressable
+    <PressableScale
       onPress={onPress}
       disabled={disabled}
-      style={({ pressed }) => [styles.card, { width }, pressed && !disabled && styles.cardPressed]}
+      haptic="secondary"
+      style={[styles.card, width ? { width } : styles.fill]}
       accessibilityRole="button"
-      accessibilityLabel={`${product.name ?? 'Produit'}${product.brand ? `, ${product.brand}` : ''}`}
+      accessibilityLabel={[product.brand, name, starsLabel(score)].filter(Boolean).join(', ')}
     >
-      {/* Photo bord à bord (cover) : aucune bande blanche ajoutée par le cadrage. */}
-      <View style={styles.imageWrap}>
+      <View style={styles.photo}>
         {product.imageUrl ? (
           <Image
             source={{ uri: product.imageUrl }}
@@ -52,7 +49,7 @@ export const ProductMiniCard: FC<Props> = ({ product, disabled = false, onPress,
             transition={120}
           />
         ) : (
-          <Ionicons name="image-outline" size={28} color={colors.inkLight} />
+          <Ionicons name="flask-outline" size={40} color={colors.inkLight} />
         )}
       </View>
       <View style={styles.body}>
@@ -62,40 +59,28 @@ export const ProductMiniCard: FC<Props> = ({ product, disabled = false, onPress,
           </Text>
         ) : null}
         <Text style={styles.name} numberOfLines={2}>
-          {product.name ?? 'Produit'}
+          {name}
         </Text>
-        <View style={styles.scoreRow}>
-          <CatalogPastille score={displayScore} size={18} />
-          {displayLabel ? (
-            <Text style={styles.scoreLabel} numberOfLines={1}>
-              {displayLabel}
-            </Text>
-          ) : null}
-        </View>
+        <HistoryStars score={score} style={styles.stars} />
       </View>
-    </Pressable>
+    </PressableScale>
   )
 }
 
 const styles = StyleSheet.create({
   card: {
     backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
+    borderRadius: radius.card,
     overflow: 'hidden',
+    ...cardEdge,
   },
-  cardPressed: { opacity: 0.7 },
-  imageWrap: {
-    height: 120,
-    backgroundColor: colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  fill: { flex: 1 },
+  // La photo touche les bords de la carte : jamais de bande blanche autour.
+  photo: { height: 132, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
   image: { width: '100%', height: '100%' },
-  body: { padding: spacing.sm, gap: 4 },
-  name: { ...typography.smallSemiBold, color: colors.ink },
-  brand: { ...typography.xs, color: colors.inkMuted },
-  scoreRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
-  scoreLabel: { ...typography.xs, color: colors.inkMuted, flexShrink: 1 },
+  body: { flex: 1, paddingHorizontal: spacing.md, paddingTop: 10, paddingBottom: spacing.md },
+  brand: { ...typography.xsMedium, color: colors.inkMuted },
+  name: { fontFamily: fontFamilies.semiBold, fontSize: 15, lineHeight: 20, color: colors.ink },
+  // Toujours en bas de la carte, que le nom tienne sur une ligne ou deux.
+  stars: { marginTop: 'auto', paddingTop: spacing.sm },
 })

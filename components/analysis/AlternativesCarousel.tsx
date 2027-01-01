@@ -1,28 +1,18 @@
 /**
- * AlternativesCarousel — recommandations « produits similaires » (présentationnel).
+ * Les produits que Perle a trouvés, côte à côte sous sa réponse. Toucher une carte
+ * ouvre sa fiche ; « Voir plus » ouvre la page complète.
  *
- * Carrousel horizontal façon Yuka : image produit, nom, marque, pastille + label
- * (toujours la MÊME pastille que la recherche, via CatalogPastille). Le tap lance
- * l'analyse du produit ; « Voir tout » ouvre la page paginée.
- *
- * Composant « bête » : les données (produits filtrés restrictions/profil) et les
- * actions arrivent en props — la logique vit dans le conteneur (panel / page).
+ * Composant « bête » : les produits, déjà filtrés, et les actions arrivent en props.
  */
 import { type FC } from 'react'
-import {
-  ActivityIndicator,
-  FlatList,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native'
-import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
+import { ActivityIndicator, FlatList, StyleSheet, Text, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 
-import { colors } from '@/constants/colors'
-import { radius, spacing } from '@/constants/spacing'
-import { typography } from '@/constants/typography'
+import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 import { ProductMiniCard } from '@/components/shared/ProductMiniCard'
+import { colors } from '@/constants/colors'
+import { spacing } from '@/constants/spacing'
+import { typography } from '@/constants/typography'
 import type { AlternativeProduct } from '@/lib/analysis/alternativesFilter'
 
 interface Props {
@@ -33,11 +23,11 @@ interface Props {
   showSeeAll: boolean
   onSelect: (product: AlternativeProduct) => void
   onSeeAll: () => void
-  /** Titre de section (défaut « Alternatives »). */
-  title?: string
   /** Texte affiché quand la liste est vide (état isEmpty). */
-  emptyText?: string
+  emptyText: string
 }
+
+const CARD = 156
 
 export const AlternativesCarousel: FC<Props> = ({
   products,
@@ -47,88 +37,52 @@ export const AlternativesCarousel: FC<Props> = ({
   showSeeAll,
   onSelect,
   onSeeAll,
-  title = 'Alternatives',
-  emptyText = 'Aucune alternative sans tes restrictions dans cette catégorie pour le moment.',
+  emptyText,
 }) => {
-  // Pas de match catalogue (ni produits, ni état vide explicite) → on n'affiche rien.
-  if (!isInitialLoading && !isEmpty && products.length === 0) return null
-
-  return (
-    <View style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.title}>{title}</Text>
+  if (isInitialLoading) {
+    return (
+      <View style={styles.loading}>
+        <ActivityIndicator color={colors.rose} accessibilityLabel="Je cherche des produits" />
       </View>
-
-      {isInitialLoading ? (
-        <View style={styles.loading}>
-          <ActivityIndicator color={colors.rose} />
-        </View>
-      ) : isEmpty ? (
-        <Text style={styles.emptyText}>{emptyText}</Text>
-      ) : (
-        <FlatList
-          horizontal
-          data={products}
-          keyExtractor={(p) => p.ean}
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.listContent}
-          renderItem={({ item }) => (
-            <ProductMiniCard product={item} disabled={analyzing} onPress={() => onSelect(item)} />
-          )}
-          ListFooterComponent={
-            showSeeAll && products.length > 0 ? (
-              <Pressable
-                onPress={onSeeAll}
-                style={({ pressed }) => [styles.seeAllTile, pressed && styles.cardPressed]}
-                accessibilityRole="button"
-                accessibilityLabel="Voir plus de produits"
-              >
-                <View style={styles.seeAllCircle}>
-                  <Ionicons name="arrow-forward" size={22} color="#FFFFFF" />
-                </View>
-                <Text style={styles.seeAllTileText}>Voir plus</Text>
-              </Pressable>
-            ) : null
-          }
-        />
+    )
+  }
+  if (isEmpty) return <Text style={styles.empty}>{emptyText}</Text>
+  return (
+    <FlatList
+      horizontal
+      data={products}
+      keyExtractor={(p) => p.ean}
+      showsHorizontalScrollIndicator={false}
+      // Les cartes glissent jusqu'aux bords de l'écran.
+      style={styles.bleed}
+      contentContainerStyle={styles.row}
+      renderItem={({ item }) => (
+        <ProductMiniCard product={item} disabled={analyzing} onPress={() => onSelect(item)} width={CARD} />
       )}
-    </View>
+      ListFooterComponentStyle={styles.footer}
+      ListFooterComponent={
+        showSeeAll && products.length > 0 ? (
+          <Pressable
+            onPress={onSeeAll}
+            style={styles.more}
+            accessibilityRole="button"
+            accessibilityLabel="Voir plus de produits"
+          >
+            <Text style={styles.moreText}>Voir plus</Text>
+            <Ionicons name="chevron-forward" size={18} color={colors.ink} />
+          </Pressable>
+        ) : null
+      }
+    />
   )
 }
 
 const styles = StyleSheet.create({
-  container: { marginTop: spacing.lg, gap: spacing.sm },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.xs,
-  },
-  title: { ...typography.h4, color: colors.ink },
-  seeAllTile: {
-    width: 112,
-    minHeight: 190,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingHorizontal: spacing.sm,
-  },
-  seeAllCircle: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: colors.ink,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  seeAllTileText: { ...typography.smallSemiBold, color: colors.ink },
   loading: { height: 140, alignItems: 'center', justifyContent: 'center' },
-  emptyText: {
-    ...typography.xs,
-    color: colors.inkMuted,
-    paddingHorizontal: spacing.xs,
-    paddingVertical: spacing.md,
-  },
-  listContent: { gap: spacing.md, paddingHorizontal: spacing.xs, paddingVertical: spacing.xs },
-  cardPressed: { opacity: 0.7 },
+  empty: { ...typography.small, color: colors.inkMuted },
+  bleed: { marginHorizontal: -spacing.base },
+  row: { gap: spacing.md, paddingHorizontal: spacing.base },
+  footer: { justifyContent: 'center' },
+  more: { minWidth: 110, minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
+  moreText: { ...typography.smallSemiBold, color: colors.ink },
 })

@@ -1,53 +1,40 @@
 /**
- * AdvisorScreen — Beauty Advisor (twin mobile de CosmetWiki/app/advisor/page.tsx).
+ * Perle : lui poser une question.
  *
- * - En-tête « ✨ Beauty Advisor » + sous-titre.
- * - Gate profil : tant qu'aucun signal de profil n'est rempli
- *   (isProfileStarted === false), on invite l'utilisateur à compléter son
- *   profil beauté (CTA → /profile). Sinon : résumé repliable du profil +
- *   AdvisorChat (chat IA streaming).
+ * Une seule question par écran : sans profil, on propose de le remplir ; sinon, la
+ * discussion. Ce que Perle sait déjà tient en une ligne sous les exemples, et le détail
+ * est dans le profil beauté.
  *
- * Le chat dégrade en douceur si l'Edge Function `advisor-chat` n'est pas
- * déployée (cf. AdvisorChat).
- *
- * Entrée échelonnée (fondu + légère montée, sans rebond) : en-tête, sous-titre,
- * résumé profil, puis conversation, suggestions et saisie (rangs 1 à 6, pas
- * ADVISOR_ENTER_STEP). Depuis Perle, elle prend le relais du cercle d'ouverture
- * (`components/navigation/AdvisorReveal`).
+ * Entrée échelonnée (fondu, légère montée, sans rebond) : le haut de page, la
+ * discussion, puis la saisie (pas ADVISOR_ENTER_STEP). Depuis la bulle de Perle, elle
+ * prend le relais du cercle d'ouverture (`components/navigation/AdvisorReveal`).
  */
 
 import { useState, type FC } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import Animated from 'react-native-reanimated'
-import { Ionicons } from '@expo/vector-icons'
 import { router } from 'expo-router'
 import { SafeAreaView } from 'react-native-safe-area-context'
 
-import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 import { ADVISOR_ENTER_STEP, AdvisorChat } from '@/components/advisor/AdvisorChat'
 import { AdvisorHistorySheet } from '@/components/advisor/AdvisorHistorySheet'
-import { loadConversationMessages, type StoredMessage } from '@/lib/advisor/conversations'
-import { BackgroundGlow } from '@/components/design/BackgroundGlow'
-import { GlassCard } from '@/components/design/GlassCard'
-import { Reveal } from '@/components/design/Reveal'
-import { listEntering, PressableScale, StaggerItem } from '@/components/design/motion'
+import { WhiteCard } from '@/components/design/WhiteCard'
+import { listEntering } from '@/components/design/motion'
+import { PrimaryButton } from '@/components/onboarding/flow/ui'
+import { PageTop, TopAction } from '@/components/shared/PageTop'
 import { colors } from '@/constants/colors'
 import { ROUTES } from '@/constants/routes'
-import { radius, spacing } from '@/constants/spacing'
-import { fontFamilies, typography } from '@/constants/typography'
-import { useProfile } from '@/hooks/useProfile'
+import { spacing } from '@/constants/spacing'
+import { typography } from '@/constants/typography'
 import { useAppConfig } from '@/hooks/useAppConfig'
-import {
-  isProfileStarted,
-  SKIN_CONCERN_LABEL,
-  SKIN_TYPE_BODY_LABEL,
-  SKIN_TYPE_FACE_LABEL,
-} from '@/lib/skin/profile'
+import { useProfile } from '@/hooks/useProfile'
+import { loadConversationMessages, type StoredMessage } from '@/lib/advisor/conversations'
+import { isProfileStarted } from '@/lib/skin/profile'
+import { beautyProfileSummary } from '@/lib/skin/profileSummary'
 
 const AdvisorScreen: FC = () => {
   const { skin, firstName, isLoading } = useProfile()
   const { config } = useAppConfig()
-  const [summaryOpen, setSummaryOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
   // Réponse en cours : pas de changement de conversation (voir AdvisorChat).
   const [chatBusy, setChatBusy] = useState(false)
@@ -69,142 +56,81 @@ const AdvisorScreen: FC = () => {
     setActiveConv((c) => ({ id: conversationId, messages, chatKey: c.chatKey + 1 }))
   }
 
-  // Le chat s'affiche dès qu'un signal de profil est rempli (parité web).
-  const started = isProfileStarted(skin)
-
-  // Résumé textuel du profil (visage / corps · préoccupations · sans …).
-  const summaryParts: string[] = []
-  const face = skin.skinTypeFace ? SKIN_TYPE_FACE_LABEL[skin.skinTypeFace] : skin.otherSkinTypeFace
-  const body = skin.skinTypeBody ? SKIN_TYPE_BODY_LABEL[skin.skinTypeBody] : skin.otherSkinTypeBody
-  if (face) summaryParts.push(`visage : ${face}`)
-  if (body) summaryParts.push(`corps : ${body}`)
-  const summaryHead = summaryParts.join(' · ')
-  const concernsText =
-    skin.concerns && skin.concerns.length > 0
-      ? skin.concerns.map((c) => SKIN_CONCERN_LABEL[c]).join(', ')
-      : null
+  const open = config.flag_advisor && isProfileStarted(skin)
+  const toProfile = () => router.push(ROUTES.PROFILE.BEAUTY)
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-      <BackgroundGlow />
-
-      {/* Header UNE ligne : retour + ✨ titre à gauche, crayon + historique à droite
-          (le titre n'occupe plus sa propre ligne → plus de place pour le chat). */}
-      <Animated.View entering={listEntering(1, ADVISOR_ENTER_STEP)} style={styles.topBar}>
-        <Pressable
-          onPress={() => router.back()}
-          hitSlop={12}
-          style={styles.backBtn}
-          accessibilityRole="button"
-          accessibilityLabel="Retour"
-        >
-          <Ionicons name="chevron-back" size={22} color={colors.ink} />
-        </Pressable>
-        <Text style={styles.h1} numberOfLines={1}>
-          Perle
-        </Text>
-        {started ? (
-          <View style={styles.topActions}>
-            <Pressable
-              onPress={startNewConversation}
-              disabled={chatBusy}
-              hitSlop={10}
-              style={[styles.backBtn, chatBusy && styles.actionDisabled]}
-              accessibilityRole="button"
-              accessibilityLabel="Nouvelle conversation"
-              accessibilityState={{ disabled: chatBusy }}
-            >
-              <Ionicons name="create-outline" size={22} color={colors.ink} />
-            </Pressable>
-            <Pressable
-              onPress={() => setHistoryOpen(true)}
-              disabled={chatBusy}
-              hitSlop={10}
-              style={[styles.backBtn, chatBusy && styles.actionDisabled]}
-              accessibilityRole="button"
-              accessibilityLabel="Historique des conversations"
-              accessibilityState={{ disabled: chatBusy }}
-            >
-              <Ionicons name="time-outline" size={22} color={colors.ink} />
-            </Pressable>
-          </View>
-        ) : null}
+      <Animated.View entering={listEntering(1, ADVISOR_ENTER_STEP)}>
+        <PageTop
+          inline
+          onBack={() => (router.canGoBack() ? router.back() : router.replace(ROUTES.TABS.HOME))}
+          title="Perle"
+          subtitle="Une IA qui connaît ton profil et ta routine."
+          right={
+            open ? (
+              <>
+                {activeConv.id ? (
+                  <TopAction
+                    icon="create-outline"
+                    label="Nouvelle"
+                    accessibilityLabel="Nouvelle conversation"
+                    onPress={startNewConversation}
+                    disabled={chatBusy}
+                  />
+                ) : null}
+                <TopAction
+                  icon="time-outline"
+                  label="Historique"
+                  accessibilityLabel="Mes conversations avec Perle"
+                  onPress={() => setHistoryOpen(true)}
+                  disabled={chatBusy}
+                />
+              </>
+            ) : null
+          }
+        />
       </Animated.View>
 
-      <View style={styles.content}>
-        <Animated.View entering={listEntering(2, ADVISOR_ENTER_STEP)}>
-          <Text style={styles.subtitle} numberOfLines={1}>
-            Une IA qui connaît ton profil et ta routine.
-          </Text>
-        </Animated.View>
-
-        {isLoading ? null : !config.flag_advisor ? (
-          <Reveal delay={3 * ADVISOR_ENTER_STEP}>
-            <GlassCard style={styles.gateCard} padding={spacing.xl}>
-              <Text style={styles.gateTitle}>Bientôt de retour</Text>
-              <Text style={styles.gateText}>
-                Perle ne peut pas te répondre pour le moment. Reviens un peu plus tard.
-              </Text>
-            </GlassCard>
-          </Reveal>
-        ) : !started ? (
-          <Reveal delay={3 * ADVISOR_ENTER_STEP}>
-            <GlassCard style={styles.gateCard} padding={spacing.xl}>
-              <Text style={styles.gateTitle}>Complète ton profil beauté</Text>
-              <Text style={styles.gateText}>
-                Type de peau, préoccupations, cheveux, allergies : on utilise ces informations pour
-                adapter les conseils. Tu peux modifier à tout moment.
-              </Text>
-              <PressableScale
-                onPress={() => router.push(ROUTES.PROFILE.BEAUTY)}
-                haptic="primary"
-                style={styles.gateCta}
-                accessibilityRole="button"
-              >
-                <Text style={styles.gateCtaText}>Compléter mon profil</Text>
-              </PressableScale>
-            </GlassCard>
-          </Reveal>
-        ) : (
-          <View style={styles.chatWrap}>
-            {/* Résumé profil repliable (parité du <details> web), rang 3 de l'entrée. */}
-            {(summaryHead || concernsText || skin.allergiesFreeform) && (
-              <StaggerItem index={3} step={ADVISOR_ENTER_STEP}>
-                <Pressable
-                  onPress={() => setSummaryOpen((v) => !v)}
-                  style={styles.summaryBar}
-                  accessibilityRole="button"
-                  accessibilityLabel="Voir mon profil"
-                >
-                  <Text style={styles.summaryEmoji}>🧬</Text>
-                  <Text style={styles.summaryText} numberOfLines={summaryOpen ? undefined : 1}>
-                    {summaryHead ? <Text style={styles.summaryStrong}>{summaryHead}</Text> : null}
-                    {concernsText ? `${summaryHead ? ' · ' : ''}${concernsText}` : ''}
-                    {skin.allergiesFreeform ? ` · sans : ${skin.allergiesFreeform}` : ''}
-                  </Text>
-                  <Pressable
-                    onPress={() => router.push(ROUTES.PROFILE.BEAUTY)}
-                    hitSlop={8}
-                    accessibilityRole="button"
-                  >
-                    <Text style={styles.summaryEdit}>Modifier</Text>
-                  </Pressable>
-                </Pressable>
-              </StaggerItem>
+      {isLoading ? null : open ? (
+        <View style={styles.chat}>
+          <AdvisorChat
+            key={activeConv.chatKey}
+            firstName={firstName}
+            profile={beautyProfileSummary(skin)}
+            onProfile={toProfile}
+            conversationId={activeConv.id}
+            initialMessages={activeConv.messages}
+            onConversationCreated={(id) => setActiveConv((c) => ({ ...c, id }))}
+            onBusyChange={setChatBusy}
+            entranceIndex={2}
+          />
+        </View>
+      ) : (
+        <Animated.View entering={listEntering(2, ADVISOR_ENTER_STEP)} style={styles.gate}>
+          <WhiteCard>
+            {config.flag_advisor ? (
+              <>
+                <Text style={styles.gateTitle}>Complète ton profil beauté</Text>
+                <Text style={styles.gateText}>
+                  Ta peau, tes cheveux, tes allergies : Perle s'en sert pour te répondre. Tu peux les changer à tout
+                  moment.
+                </Text>
+                <View style={styles.gateButton}>
+                  <PrimaryButton label="Compléter mon profil" onPress={toProfile} />
+                </View>
+              </>
+            ) : (
+              <>
+                <Text style={styles.gateTitle}>Bientôt de retour</Text>
+                <Text style={styles.gateText}>
+                  Perle ne peut pas te répondre pour le moment. Reviens un peu plus tard.
+                </Text>
+              </>
             )}
-
-            <AdvisorChat
-              key={activeConv.chatKey}
-              firstName={firstName ?? 'toi'}
-              conversationId={activeConv.id}
-              initialMessages={activeConv.messages}
-              onConversationCreated={(id) => setActiveConv((c) => ({ ...c, id }))}
-              onBusyChange={setChatBusy}
-              entranceIndex={4}
-            />
-          </View>
-        )}
-      </View>
+          </WhiteCard>
+        </Animated.View>
+      )}
 
       <AdvisorHistorySheet
         visible={historyOpen}
@@ -218,96 +144,12 @@ const AdvisorScreen: FC = () => {
 export default AdvisorScreen
 
 const styles = StyleSheet.create({
-  safe: {
-    flex: 1,
-    backgroundColor: colors.bg,
-  },
-  topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.base,
-    paddingTop: spacing.sm,
-  },
-  backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: radius.full,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  topActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  actionDisabled: { opacity: 0.35 },
-  content: {
-    flex: 1,
-    paddingHorizontal: spacing.base,
-  },
-  h1: {
-    ...typography.h4,
-    color: colors.ink,
-    flex: 1,
-    marginLeft: spacing.xs,
-  },
-  subtitle: {
-    fontFamily: fontFamilies.regular,
-    fontSize: 12,
-    color: colors.inkMuted,
-    marginTop: spacing.xs,
-    marginBottom: spacing.md,
-  },
-  gateCard: {},
-  gateTitle: {
-    ...typography.h4,
-    color: colors.ink,
-    marginBottom: spacing.sm,
-  },
-  gateText: {
-    fontFamily: fontFamilies.regular,
-    fontSize: 14,
-    lineHeight: 21,
-    color: colors.inkMuted,
-    marginBottom: spacing.xl,
-  },
-  gateCta: {
-    backgroundColor: colors.accent,
-    borderRadius: radius.full,
-    paddingVertical: 14,
-    alignItems: 'center',
-  },
-  gateCtaText: {
-    ...typography.button,
-    color: colors.surface,
-  },
-  chatWrap: {
-    flex: 1,
-  },
-  summaryBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    backgroundColor: '#FFF1F2',
-    borderRadius: radius.lg,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.md,
-    marginBottom: spacing.sm,
-  },
-  summaryEmoji: { fontSize: 14 },
-  summaryText: {
-    flex: 1,
-    fontFamily: fontFamilies.regular,
-    fontSize: 12,
-    lineHeight: 17,
-    color: '#9F1239',
-  },
-  summaryStrong: {
-    fontFamily: fontFamilies.semiBold,
-    color: '#9F1239',
-  },
-  summaryEdit: {
-    fontFamily: fontFamilies.medium,
-    fontSize: 12,
-    color: '#F43F5E',
-  },
+  safe: { flex: 1, backgroundColor: colors.bg },
+  chat: { flex: 1, paddingHorizontal: spacing.base },
+  gate: { paddingHorizontal: spacing.base },
+  gateTitle: { ...typography.cardTitle, color: colors.ink },
+  gateText: { ...typography.small, color: colors.inkMuted, marginTop: spacing.sm },
+  gateButton: { marginTop: spacing.lg },
 })
 
 // Erreur de rendu : seule cette page est remplacée (pas toute l'app).

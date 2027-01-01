@@ -14,10 +14,10 @@ interface Props {
   onPress: () => void
 }
 
-const SIZE = 44
+const SIZE = 48
 
 /**
- * Bouton micro de la saisie Advisor. Au repos : micro blanc bordé. En écoute :
+ * Bouton micro de la saisie de Perle. Au repos : micro blanc bordé. En écoute :
  * pastille rose avec un carré « stop » et un anneau qui suit la voix (pas de
  * boucle d'animation : l'anneau ne bouge que sur les variations de volume).
  */
@@ -34,12 +34,7 @@ export const VoiceMicButton: FC<Props> = ({ listening, disabled, level, onPress 
         onPress={onPress}
         disabled={disabled}
         haptic={listening ? 'secondary' : 'primary'}
-        style={({ pressed }) => [
-          styles.btn,
-          listening ? styles.btnListening : styles.btnIdle,
-          disabled && styles.btnDisabled,
-          pressed && styles.btnPressed,
-        ]}
+        style={[styles.btn, listening ? styles.btnListening : styles.btnIdle, disabled && styles.btnDisabled]}
         accessibilityRole="button"
         accessibilityLabel={listening ? 'Arrêter la dictée' : 'Dicter ma question'}
         accessibilityState={{ disabled: !!disabled }}
@@ -79,13 +74,12 @@ const styles = StyleSheet.create({
   btnIdle: {
     backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.gray200,
   },
   btnListening: {
     backgroundColor: colors.rose,
   },
   btnDisabled: { opacity: 0.4 },
-  btnPressed: { opacity: 0.85 },
   stopSquare: {
     width: 14,
     height: 14,
