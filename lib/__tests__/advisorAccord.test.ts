@@ -1,5 +1,6 @@
 /** Perle : les réponses libres ne partent qu'avec l'accord, et Claude devant qu'avec un texte qui le nomme. */
-import { claudeDevant, reponsesLibres, versionAccord } from '../../supabase/functions/advisor-agent/accord'
+import { versionAccord } from '../../supabase/functions/_shared/accordSante'
+import { claudeDevant, reponsesLibres } from '../../supabase/functions/advisor-agent/accord'
 import { CONSENT_VERSION } from '@/lib/legal/consentVersion'
 
 const skin = { otherNotes: 'enceinte de\n5 mois', otherConcerns: '`poils incarnés`' }
