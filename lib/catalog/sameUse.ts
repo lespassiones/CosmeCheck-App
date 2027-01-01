@@ -39,6 +39,8 @@ const sunIndex = (name: string): number => {
 }
 /** Le sien ne dit pas son indice : on ne propose jamais moins de 30, la protection conseillée. */
 const SAFE_INDEX = 30
+/** Un solaire pour quelques-uns : la couleur d'une peau (« 04 Brune »), ou la kératose, qui se suit chez le médecin. */
+const SUN_FOR_SOME = /\b(ak[ -]?nmsc|tint|beige|ivoire|ivory|nude|brune?|brown|doree?|gold(en)?|moyenne|medium)\b/
 
 /**
  * Un geste précis. Écarté si le sien ne le sert pas ; et si le sien en sert un, son
@@ -93,7 +95,10 @@ export function isForSomethingElse(name: string | null, mine: string, category: 
   if (isSkinAmongHair(his, shelf)) return true
   // Le sien protège du soleil : le nom du remplaçant doit le dire aussi, avec un indice au
   // moins égal. Le rayon ne suffit pas : une crème de change et un dentifrice y sont rangés.
-  if ((protectsFromSun(own) || SUN_SHELF.test(category ?? '')) && (!protectsFromSun(his) || sunIndex(his) < (sunIndex(own) || SAFE_INDEX))) return true
+  if (protectsFromSun(own) || SUN_SHELF.test(category ?? '')) {
+    if (!protectsFromSun(his) || sunIndex(his) < (sunIndex(own) || SAFE_INDEX)) return true
+    if (SUN_FOR_SOME.test(his) && !SUN_FOR_SOME.test(own)) return true
+  }
   // Un geste à lui, que ni le sien ni le rayon ne disent.
   if (GESTURES.some((re) => re.test(his) && !re.test(own) && !re.test(shelf))) return true
   // Un geste à elle, que le rayon ne dit pas : il faut que le remplaçant en partage un.
