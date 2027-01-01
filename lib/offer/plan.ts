@@ -29,6 +29,17 @@ export interface Plan {
   analysisId: string | null
 }
 
+/**
+ * Sous le titre de l'accueil : ce qu'elle va savoir tant que rien n'est vérifié, puis son
+ * souci dans ses mots. `null` sans l'accord santé : Perle ne juge alors rien « pour elle ».
+ */
+export const underTitle = (p: {
+  bilan: Bilan
+  personal: boolean
+  mine: string | null
+  concerns: string | null
+}): string | null => (!p.personal ? null : p.bilan.checked.length === 0 ? PLAN.scanThem(p.bilan) : PLAN.mind(p))
+
 export function planFor(p: {
   bilan: Bilan
   /** Accord santé donné. */

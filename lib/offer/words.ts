@@ -700,15 +700,23 @@ export const PLAN = {
     if (b.total !== null && b.total > 1) {
       return { text: `Tu utilises ${b.atLeast ? 'plus de ' : ''}${products(b.atLeast ? b.total - 1 : b.total)}. ${strong}`, strong }
     }
-    return personal
-      ? { text: 'Tes produits sont-ils faits pour toi ?', strong: 'faits pour toi' }
-      : { text: "Que vaut vraiment ce que tu utilises ?", strong: 'vraiment' }
+    if (!personal) return { text: 'Que vaut vraiment ce que tu utilises ?', strong: 'vraiment' }
+    return b.total === 1
+      ? { text: 'Ton produit est-il fait pour toi ?', strong: 'fait pour toi' }
+      : { text: 'Tes produits sont-ils faits pour toi ?', strong: 'faits pour toi' }
   },
   /** La même question, quand elle ne tient pas sur une ligne. */
   startShort: (b: Bilan, personal: boolean): Said => {
-    const mine = b.total !== null && b.total > 1 && !b.atLeast ? `Tes ${products(b.total)}` : 'Tes produits'
-    return personal ? { text: `${mine} te vont-ils ?`, strong: 'te vont-ils' } : { text: 'Que valent tes produits ?', strong: 'valent' }
+    if (!personal) return { text: 'Que valent tes produits ?', strong: 'valent' }
+    if (b.total === 1) return { text: 'Ton produit te va-t-il ?', strong: 'te va-t-il' }
+    const mine = b.total !== null && !b.atLeast ? `Tes ${products(b.total)}` : 'Tes produits'
+    return { text: `${mine} te vont-ils ?`, strong: 'te vont-ils' }
   },
+  /** Rien de vérifié : ce qu'elle va savoir, si elle commence (validé par Brian, 01/01/2027). « par quoi » ne se coupe pas. */
+  scanThem: (b: Bilan): string =>
+    b.total === 1
+      ? `Scanne-le : Perle te dit si tu peux le garder, ou${NB}par${NB}quoi le remplacer.`
+      : `Scanne-les : Perle te dit lesquels garder, et${NB}par${NB}quoi remplacer les autres.`,
   /** « 1 produit vérifié sur 5 ». */
   progress: (b: Bilan): Said => ({
     text: progressLine(b) ?? '',

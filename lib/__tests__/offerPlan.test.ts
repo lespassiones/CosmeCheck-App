@@ -1,6 +1,6 @@
 /** La suite, une seule chose à la fois : jamais un nombre qu'elle n'a pas donné. */
 import { buildBilan, type CheckedProduct } from '@/lib/offer/bilan'
-import { planFor } from '@/lib/offer/plan'
+import { planFor, underTitle } from '@/lib/offer/plan'
 import { bilanSlots } from '@/lib/offer/view'
 import { AFTER_PURCHASE, PLAN } from '@/lib/offer/words'
 
@@ -64,6 +64,32 @@ describe('ce qu il reste à faire', () => {
       expect(`${p.title} ${p.short}`).not.toMatch(/pour toi|te vont|ta peau/)
     }
     expect(plan([], 11).title).toBe('Tu utilises plus de 10 produits. Lesquels te vont ?')
+  })
+})
+
+describe('sous le titre de l accueil', () => {
+  const under = (scores: number[], perDay: number | null, more: { personal?: boolean; mine?: null; concerns?: null } = {}) => {
+    const text = underTitle({ bilan: bilan(scores, perDay), personal: true, mine: 'ta peau mixte', concerns: 'tes boutons', ...more })
+    return text && plain(text)
+  }
+  const THEM = 'Scanne-les : Perle te dit lesquels garder, et par quoi remplacer les autres.'
+
+  it('rien de vérifié : ce qu elle va savoir, et le titre parle bien de plusieurs produits', () => {
+    for (const perDay of [null, 2, 5, 11]) {
+      expect(under([], perDay)).toBe(THEM)
+      expect(`${plan([], perDay).title} ${plan([], perDay).short}`).not.toMatch(/ton produit/i)
+    }
+    expect(under([], 5, { mine: null, concerns: null })).toBe(THEM)
+  })
+  it('un seul produit : le titre et la phrase au singulier', () => {
+    expect(plan([], 1)).toMatchObject({ title: 'Ton produit est-il fait pour toi ?', short: 'Ton produit te va-t-il ?' })
+    expect(under([], 1)).toBe('Scanne-le : Perle te dit si tu peux le garder, ou par quoi le remplacer.')
+  })
+  it('dès le premier produit vérifié : son souci, dans ses mots', () => {
+    expect(under([84], 5)).toBe('Perle lit chaque liste pour ta peau mixte et tes boutons.')
+  })
+  it('sans l accord santé : rien', () => {
+    for (const scores of [[], [84]]) expect(under(scores, 5, { personal: false })).toBeNull()
   })
 })
 
