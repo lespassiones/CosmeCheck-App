@@ -13,13 +13,16 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
 }))
 
 import {
+  RETIRED_STEPS,
   STEP_ORDER,
   HEALTH_STEPS,
   nextStep,
   previousStep,
   progressPercent,
+  resumeStep,
   visibleSteps,
   type StepContext,
+  type StepId,
 } from '@/lib/onboarding/steps'
 import {
   buildOnboardingPreferences,
@@ -43,6 +46,8 @@ import {
   truthBubble,
   withoutLabel,
   montageLines,
+  skinReaction,
+  volumeReaction,
 } from '@/lib/onboarding/content'
 import {
   buildQuickVerdict,
@@ -68,39 +73,96 @@ function draft(patch: Partial<OnboardingDraft> = {}): OnboardingDraft {
 const NOW = '2026-09-28T10:05:00.000Z'
 
 describe('étapes visibles', () => {
-  it('parcours invité complet : accroche, consentement, questions, scan, montage, paywall avant le compte', () => {
-    const steps = visibleSteps({ ...guest, consentGranted: true, hasScannedProduct: true, hasProductScore: true, hasGoalBasis: true, hasConcerns: true, hasAbandoned: true })
-    expect(steps[0]).toBe('hook1')
-    expect(steps).toContain('consent')
-    expect(steps).toContain('bodySkin')
-    expect(steps).toContain('goals')
-    // Score de compatibilité juste après le montage ; paywall sans sortie en
-    // dernier, AVANT le compte (12/12/2026).
-    // Engagement en dernier, juste avant le compte (12/12/2026).
-    expect(steps.slice(-5)).toEqual(['montage', 'compat', 'goalsCoverage', 'commit', 'paywall'])
-    expect(steps).toEqual([...STEP_ORDER])
+  /** Un produit du visage, noté, avec une promesse et un vrai mieux. */
+  const scanned: StepContext = {
+    ...guest,
+    consentGranted: true,
+    hasScannedProduct: true,
+    productPart: 'visage',
+    asksPromise: true,
+    hasProductScore: true,
+    hasAlternative: true,
+    hasConcerns: true,
+    hasAbandoned: true,
+  }
+
+  it('parcours invité complet : 18 écrans, le scan au 4e, l’accord santé au 7e, l’offre avant le compte', () => {
+    const steps = visibleSteps(scanned)
+    expect(steps).toEqual([
+      'hook1', 'name', 'pain', 'scan', 'promise', 'verdict', 'consent', 'skinTest', 'concerns', 'tried',
+      'restrictions', 'volume', 'abandoned', 'price', 'montage', 'compat', 'alternative', 'paywall',
+    ])
     // Déjà payé sur cet appareil : on ne redemande pas.
-    expect(visibleSteps({ ...guest, consentGranted: true, hasPaid: true })).not.toContain('paywall')
+    expect(visibleSteps({ ...scanned, hasPaid: true })).not.toContain('paywall')
+  })
+
+  it('les questions suivent le produit : cheveux, corps ou visage', () => {
+    const asked = (part: 'visage' | 'corps' | 'cheveux') =>
+      visibleSteps({ ...scanned, productPart: part }).filter((s) =>
+        ['hair', 'bodySkin', 'skinTest', 'concerns', 'tried'].includes(s),
+      )
+    expect(asked('visage')).toEqual(['skinTest', 'concerns', 'tried'])
+    expect(asked('corps')).toEqual(['bodySkin', 'concerns', 'tried'])
+    expect(asked('cheveux')).toEqual(['hair', 'skinTest'])
+  })
+
+  it('sans produit : ni promesse, ni verdict, ni score, ni remplaçant ; un parfum n’a pas de promesse', () => {
+    const none = visibleSteps({ ...guest, consentGranted: true, hasConcerns: true })
+    for (const s of ['promise', 'verdict', 'compat', 'alternative'] as const) expect(none).not.toContain(s)
+    expect(none).toContain('skinTest')
+    const perfume = visibleSteps({ ...scanned, asksPromise: false })
+    expect(perfume).not.toContain('promise')
+    expect(perfume).toContain('verdict')
+  })
+
+  it('une étape sortie du parcours ne s’affiche plus et mène à une étape qui existe', () => {
+    for (const [gone, target] of Object.entries(RETIRED_STEPS) as [StepId, StepId][]) {
+      expect(STEP_ORDER).not.toContain(gone)
+      expect(STEP_ORDER).toContain(target)
+    }
+  })
+
+  it('reprise : personne ne passe à côté du scan, une étape masquée mène à la suivante', () => {
+    const steps = visibleSteps({ ...guest, consentGranted: true })
+    // Brouillon d'avant la mise à jour, arrêté aux objectifs, jamais venu au scan.
+    expect(resumeStep('goals', steps, { scanAnswered: false })).toBe('scan')
+    expect(resumeStep('goals', steps, { scanAnswered: true })).toBe('restrictions')
+    expect(resumeStep('hook2', steps, { scanAnswered: false })).toBe('name')
+    expect(resumeStep('pain', steps, { scanAnswered: false })).toBe('pain')
+    // « Et tu as déjà essayé quoi ? » masqué (aucun souci) : la question d'après.
+    expect(resumeStep('tried', steps, { scanAnswered: true })).toBe('restrictions')
+    // L'offre en dernier, et un parcours neuf au début.
+    expect(resumeStep('paywall', steps, { scanAnswered: true })).toBe('paywall')
+    expect(resumeStep(null, steps, { scanAnswered: false })).toBe('hook1')
   })
 
   it("le score de compatibilité n'apparaît qu'avec un produit noté", () => {
     expect(visibleSteps({ ...guest, consentGranted: true })).not.toContain('compat')
     expect(visibleSteps({ ...guest, consentGranted: true, hasScannedProduct: true })).not.toContain('compat')
-    const member = visibleSteps({ ...guest, mode: 'member', consentGranted: true, hasScannedProduct: true, hasProductScore: true })
-    expect(member.slice(-3)).toEqual(['montage', 'compat', 'commit'])
+    const member = visibleSteps({ ...scanned, mode: 'member' })
+    expect(member.slice(-3)).toEqual(['montage', 'compat', 'alternative'])
+  })
+
+  it('le remplaçant seulement quand il y a quelque chose à dire', () => {
+    expect(visibleSteps({ ...scanned, hasAlternative: false })).not.toContain('alternative')
+    expect(visibleSteps({ ...scanned, hasProductScore: false })).not.toContain('alternative')
   })
 
   it('connecté : pas de paywall dans le parcours (il vient après, via /offre)', () => {
     const steps = visibleSteps({ ...guest, mode: 'member', consentGranted: true })
     expect(steps).not.toContain('paywall')
-    expect(steps[steps.length - 1]).toBe('commit')
+    expect(steps[steps.length - 1]).toBe('montage')
   })
 
-  it('consentement refusé : aucune question de santé', () => {
-    const steps = visibleSteps({ ...guest, consentGranted: false })
-    for (const s of HEALTH_STEPS) expect(steps).not.toContain(s)
-    expect(steps).toContain('volume')
-    expect(steps).toContain('scan')
+  it('consentement refusé : aucune question de santé, 14 écrans, le score et le remplaçant restent', () => {
+    for (const part of ['visage', 'corps', 'cheveux'] as const) {
+      const steps = visibleSteps({ ...scanned, consentGranted: false, productPart: part })
+      for (const s of HEALTH_STEPS) expect(steps).not.toContain(s)
+      expect(steps).toEqual([
+        'hook1', 'name', 'pain', 'scan', 'promise', 'verdict', 'consent',
+        'volume', 'abandoned', 'price', 'montage', 'compat', 'alternative', 'paywall',
+      ])
+    }
   })
 
   it("le verdict n'apparaît qu'avec un produit choisi", () => {
@@ -123,23 +185,25 @@ describe('étapes visibles', () => {
     expect(steps[0]).toBe('pain')
   })
 
-  it('la barre avance vite au début et finit à 100 % aux notifications', () => {
-    const steps = visibleSteps({ ...guest, consentGranted: true, hasScannedProduct: true })
+  it('la barre avance vite au début et finit à 100 % à la dernière question', () => {
+    const steps = visibleSteps(scanned)
     const first = progressPercent('name', steps)
     expect(first).toBeGreaterThan(0)
-    expect(first).toBeLessThan(15)
-    expect(progressPercent('notifications', steps)).toBe(100)
+    expect(first).toBeLessThan(20)
+    expect(progressPercent('price', steps)).toBe(100)
     expect(progressPercent('hook1', steps)).toBe(0)
     expect(progressPercent('volume', steps)).toBeGreaterThan(50)
+    // Elle ne recule jamais.
+    const shown = steps.map((s) => progressPercent(s, steps)).filter((v) => v > 0)
+    expect([...shown].sort((a, b) => a - b)).toEqual(shown)
   })
 
   it('navigation avant / arrière', () => {
     const steps = visibleSteps(guest)
-    expect(nextStep('hook1', steps)).toBe('hook2')
-    expect(previousStep('hook2', steps)).toBe('hook1')
+    expect(nextStep('hook1', steps)).toBe('name')
+    expect(previousStep('name', steps)).toBe('hook1')
     expect(previousStep('hook1', steps)).toBeNull()
-    expect(nextStep('montage', steps)).toBe('commit')
-    expect(nextStep('commit', steps)).toBe('paywall')
+    expect(nextStep('montage', steps)).toBe('paywall')
     expect(nextStep('paywall', steps)).toBeNull()
   })
 })
@@ -341,13 +405,38 @@ describe('réactions', () => {
     )
   })
 
-  it('montage : reprend la peau et les restrictions', () => {
-    expect(montageLines({ skin: 'mixte', restrictionShorts: ['parfum', 'sulfates'] })).toEqual([
-      'Je lis tes réponses…',
-      'Je note ta peau mixte…',
-      "J'ajoute le parfum et les sulfates à ta liste…",
-      'Je prépare tes alternatives…',
-    ])
+  it('montage : trois lignes, chacune une vraie étape du calcul', () => {
+    const face = { ingredients: 21, kind: 'creme', part: 'visage' as const }
+    const base = { skin: 'mixte' as const, restrictionShorts: [], avoids: false, personal: true, product: face, searching: true }
+    const lines = montageLines(base)
+    expect(lines).toHaveLength(3)
+    expect(lines[0]).toBe('Je relis les 21 ingrédients de ta crème.')
+    expect(lines[1]).toContain('peau mixte')
+    // Une ligne n'annonce que ce qui est vraiment fait : sans recherche, pas de « je cherche mieux ».
+    expect(lines[2]).toMatch(/cherche mieux/)
+    expect(montageLines({ ...base, searching: false })[2]).not.toMatch(/cherche mieux/)
+    // Sans accord santé, sa peau n'est jamais citée.
+    expect(montageLines({ ...base, personal: false }).join(' ')).not.toMatch(/ta peau|tes cheveux|pour toi/)
+    // Un shampooing parle de ses cheveux.
+    expect(montageLines({ ...base, skin: null, product: { ...face, part: 'cheveux' } }).join(' ')).not.toMatch(/ta peau/)
+    for (const l of [...lines, ...montageLines({ ...base, product: null })]) expect(l).not.toMatch(/[\u2013\u2014]/)
+  })
+
+  it('petit test : une réaction par réponse, toujours deux choses vérifiées', () => {
+    expect(skinReaction('mixte')).toBe(
+      'Peau mixte. Je vérifierai deux choses sur chaque produit : ce qui assèche les joues, ce qui décape trop fort.',
+    )
+    expect(skinReaction('seche', true)).toContain('Peau sèche et sensible.')
+    expect(skinReaction('inconnu')).toContain('Pas grave.')
+    expect(skinReaction(null)).toBeNull()
+    for (const k of ['grasse', 'mixte', 'seche', 'sensible', 'normale', 'inconnu'] as const)
+      for (const s of [false, true]) expect(skinReaction(k, s)?.split(' : ')[1].split(', ')).toHaveLength(2)
+  })
+
+  it('volume : le compte d’ingrédients suit sa réponse', () => {
+    expect(volumeReaction(5)).toBe("5 produits, c'est environ 125 ingrédients sur ta peau chaque jour.")
+    expect(volumeReaction(12)).toBe("Plus de 10 produits, c'est plus de 250 ingrédients sur ta peau chaque jour.")
+    expect(volumeReaction(undefined)).toBeNull()
   })
 })
 

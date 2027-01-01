@@ -290,6 +290,29 @@ export function skinRevealFor(
   }
 }
 
+/** Ce que Perle regardera sur chaque produit, dit avec ses mots à elle (`watch` ci-dessus). */
+const SKIN_CHECKS: Record<SkinTestAnswer, [string, string]> = {
+  grasse: ['ce qui peut boucher les pores', 'ce qui peut relancer la brillance'],
+  mixte: ['ce qui assèche les joues', 'ce qui décape trop fort'],
+  seche: ["ce qui l'assèche encore plus", 'ce qui abîme sa barrière'],
+  sensible: ['le parfum', 'les conservateurs très allergisants'],
+  normale: ['le parfum', "l'alcool asséchant"],
+  inconnu: ['le parfum', "l'alcool asséchant"],
+}
+
+/**
+ * Réaction du petit test (31/12/2026) : elle remplace l'ancien écran « Ce que ça
+ * dit de ta peau ». « Peau mixte. Je vérifierai deux choses sur chaque produit : ce
+ * qui assèche les joues, ce qui décape trop fort. »
+ */
+export function skinReaction(primary: SkinTestAnswer | null | undefined, sensitive = false): string | null {
+  if (!primary) return null
+  const [first, second] = SKIN_CHECKS[primary]
+  const both = sensitive && primary !== 'sensible' && primary !== 'normale' && primary !== 'inconnu'
+  const title = primary === 'inconnu' ? 'Pas grave.' : `Peau ${SKIN_TYPE_SHORT[primary]}${both ? ' et sensible' : ''}.`
+  return `${title} Je vérifierai deux choses sur chaque produit : ${first}, ${both ? 'ce qui la fait réagir' : second}.`
+}
+
 // ── A9 : soucis ──────────────────────────────────────────────────────────
 export type ConcernIconKey =
   | 'boutons'
@@ -492,6 +515,13 @@ export function ingredientsPerDay(productsPerDay: number): number {
   return Math.max(0, Math.round(productsPerDay)) * INGREDIENTS_PER_PRODUCT
 }
 
+/** « 5 produits, c'est environ 125 ingrédients sur ta peau chaque jour. » */
+export function volumeReaction(productsPerDay: number | null | undefined): string | null {
+  if (!productsPerDay) return null
+  if (productsPerDay > 10) return `Plus de 10 produits, c'est plus de ${ingredientsPerDay(10)} ingrédients sur ta peau chaque jour.`
+  return `${productsPerDay} produits, c'est environ ${ingredientsPerDay(productsPerDay)} ingrédients sur ta peau chaque jour.`
+}
+
 export type AbandonedKey = 'aucun' | 'un_deux' | 'trois_cinq' | 'plus_cinq'
 
 export const ABANDONED_OPTIONS: { key: AbandonedKey; label: string; reaction: string }[] = [
@@ -591,18 +621,64 @@ export const HAIR_OPTIONS: { key: HairConcern | 'ok'; label: string }[] = [
 ]
 
 // ── A20 : le montage ─────────────────────────────────────────────────────
-export function montageLines(p: {
+//
+// Une attente qui montre son travail est mieux acceptée, à condition que le
+// travail soit vrai (31/12/2026) : chaque ligne est une étape réelle, faite
+// pendant qu'elle la lit (voir `MontageStep`).
+
+/** « de ta crème », selon ce qu'est le produit (`kindOf`). */
+const KIND_OF_YOURS: Record<string, string> = {
+  'apres-shampooing': 'de ton après-shampooing',
+  shampooing: 'de ton shampooing',
+  micellaire: 'de ton eau micellaire',
+  serum: 'de ton sérum',
+  masque: 'de ton masque',
+  deodorant: 'de ton déodorant',
+  dentifrice: 'de ton dentifrice',
+  nettoyant: 'de ton nettoyant',
+  baume: 'de ton baume',
+  huile: 'de ton huile',
+  lait: 'de ton lait',
+  creme: 'de ta crème',
+}
+
+export interface MontageInput {
   skin: SkinTestAnswer | null
   restrictionShorts: readonly string[]
-}): string[] {
-  const lines = ['Je lis tes réponses…']
-  if (p.skin && p.skin !== 'inconnu') lines.push(`Je note ta peau ${SKIN_TYPE_SHORT[p.skin]}…`)
-  else lines.push('Je prépare ta carte de peau…')
-  if (p.restrictionShorts.length > 0) {
-    lines.push(`J'ajoute ${joinAnd(p.restrictionShorts.map(withArticle))} à ta liste…`)
-  } else {
-    lines.push('Je règle tes alertes ingrédients…')
+  /** Elle veut éviter quelque chose : une famille cochée ou un ingrédient nommé. */
+  avoids: boolean
+  /** Accord santé donné : on peut parler de sa peau. */
+  personal: boolean
+  /** Le produit scanné, s'il a une note. */
+  product: { ingredients: number; kind: string | null; part: 'visage' | 'corps' | 'cheveux' } | null
+  /** On va lui chercher mieux (score sous 70). */
+  searching: boolean
+}
+
+export function montageLines(p: MontageInput): string[] {
+  const skin = p.personal && p.skin && p.skin !== 'inconnu' ? SKIN_TYPE_SHORT[p.skin] : null
+  if (!p.product) {
+    return [
+      'Je lis tes réponses.',
+      skin ? `Je retiens ta peau ${skin}.` : 'Je prépare ton appli.',
+      p.restrictionShorts.length > 0
+        ? `J'ajoute ${joinAnd(p.restrictionShorts.map(withArticle))} à tes alertes.`
+        : 'Je règle tes alertes.',
+    ]
   }
-  lines.push('Je prépare tes alternatives…')
-  return lines
+  const { ingredients, kind, part } = p.product
+  const yours = (kind && KIND_OF_YOURS[kind]) || 'de ton produit'
+  const second =
+    p.personal && p.avoids
+      ? "J'enlève ce que tu veux éviter."
+      : p.personal && part === 'cheveux'
+        ? 'Je pense à tes cheveux.'
+        : skin
+          ? `Je pense à ta peau ${skin}.`
+          : 'Je calcule sa note.'
+  return [
+    `Je relis les ${ingredients} ingrédients ${yours}.`,
+    second,
+    p.searching ? 'Je cherche mieux dans le même rayon.' : 'Je regarde si tu peux le garder.',
+  ]
 }

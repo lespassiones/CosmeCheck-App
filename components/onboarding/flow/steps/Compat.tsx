@@ -1,5 +1,5 @@
 /**
- * « Ton score de compatibilité » : après le montage, juste avant le paywall.
+ * « Ton score de compatibilité » : après le calcul, juste avant le remplaçant.
  *
  * Le profil est complet (peau, soucis, objectifs, cheveux, ingrédients à
  * éviter) : on rend le produit scanné noté POUR la personne. C'est le moment
@@ -10,7 +10,8 @@
  *      et que le besoin se sente au moment où l'attention est la plus forte ;
  *   3. « Ce qui va bien » : l'écran reste juste, pas alarmiste (une app qui ne
  *      dit que du mal ne serait pas crue) ;
- *   4. la promesse : je te trouve mieux (ou, dès 70 %, je vérifie le reste).
+ *   4. la suite : « Et s'il y avait mieux ? », seulement quand le calcul a
+ *      vraiment trouvé mieux (`draft.better`).
  * Chaque ligne cite un fait vérifié dans la liste du produit.
  *
  * Tout est monté dès l'arrivée (place réservée), puis entre à son heure : rien
@@ -30,13 +31,14 @@ import { colors } from '@/constants/colors'
 import { fontFamilies } from '@/constants/typography'
 import { useCountUp } from '@/components/design/motion'
 import { haptic } from '@/lib/haptics'
-import { buildOnboardingCompat, type OnboardingCompat } from '@/lib/onboarding/compat'
+import { compatFor } from '@/lib/onboarding/alternative'
+import type { OnboardingCompat } from '@/lib/onboarding/compat'
 import { SKIN_TYPE_SHORT } from '@/lib/onboarding/content'
-import { matchIngredients } from '@/lib/onboarding/productLookup'
-import { prefetchGoalsCoverage } from '@/lib/onboarding/goalsCoverageFetch'
-import type { MatchedIngredient } from '@/lib/onboarding/verdict'
+import { productPart, skinFor } from '@/lib/onboarding/product'
+import { myConcerns } from '@/lib/onboarding/promiseVerdict'
 import type { ScannedProduct } from '@/lib/onboarding/draft'
 import { RM, fade, fadeUp, softScaleIn } from '@/components/onboarding/flow/motion'
+import { useIngredientRead } from '@/components/onboarding/flow/useIngredientRead'
 import {
   Eyebrow,
   Gap,
@@ -232,49 +234,15 @@ const Closing: FC<{ children: ReactNode }> = ({ children }) => {
 
 export const CompatStep: FC<StepProps> = ({ draft, next, update, firstName }) => {
   const p = draft.scanned
-  const [read, setRead] = useState<{ matches: MatchedIngredient[]; count: number; ok: boolean } | null>(null)
+  // Déjà lue au verdict : réponse immédiate (cache).
+  const { read } = useIngredientRead(p)
+  // Les réponses ne changent plus : on calcule une fois, sur celles de l'arrivée.
+  const [answers] = useState(draft)
+  // Liste illisible : on ne cite rien, le score est celui de la formule seule.
+  const compat = useMemo(() => (p && read ? compatFor(answers, p, read) : null), [answers, p, read])
 
-  // L'écran suivant (couverture des objectifs) se prépare pendant celui-ci.
-  useEffect(() => {
-    if (p && (draft.consent?.granted === true)) prefetchGoalsCoverage(draft)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  useEffect(() => {
-    if (!p) return
-    let alive = true
-    void (async () => {
-      // Déjà lue au verdict : réponse immédiate (cache), sinon une relance.
-      let r = await matchIngredients(p.ingredientsText)
-      if (!r.ok) r = await matchIngredients(p.ingredientsText)
-      if (alive) setRead(r)
-    })()
-    return () => {
-      alive = false
-    }
-  }, [p])
-
-  const compat = useMemo(() => {
-    if (!p || !read) return null
-    // Liste illisible : on ne cite rien, le score est celui de la formule seule.
-    const usable = read.ok
-    return buildOnboardingCompat({
-      productName: p.name,
-      score: p.score,
-      scoreLabel: p.scoreLabel,
-      ingredientCount: read.count,
-      matches: usable ? read.matches : [],
-      skin: draft.skinTest ?? null,
-      restrictions: draft.restrictions,
-      avoidIngredients: draft.restrictionIngredients,
-      sensitive: draft.skinSensitive,
-      goals: draft.goals,
-      personalized: usable && draft.consent?.granted === true,
-    })
-  }, [p, read, draft.skinTest, draft.restrictions, draft.restrictionIngredients, draft.skinSensitive, draft.goals, draft.consent?.granted])
-
-  // Le paywall reprend ce score : écrit une fois, dès qu'il est calculé.
-  const saved = useRef(false)
+  // Écrit par le calcul ; repris ici si l'app a été rouverte sur cet écran.
+  const saved = useRef(Boolean(draft.compatSummary))
   useEffect(() => {
     if (!compat || saved.current) return
     saved.current = true
@@ -298,11 +266,15 @@ export const CompatStep: FC<StepProps> = ({ draft, next, update, firstName }) =>
   const bad = compat.badPoints
   const good = compat.goodPoints
   const { badAt, goodAt, closingAt } = timeline(bad.length, good.length)
-  const skin = draft.skinTest && draft.skinTest !== 'inconnu' ? SKIN_TYPE_SHORT[draft.skinTest] : null
+  const part = productPart(p)
+  const own = skinFor(draft, part)
+  const skin = own.skin && own.skin !== 'inconnu' ? SKIN_TYPE_SHORT[own.skin] : null
+  const hasBetter = Boolean(draft.better?.length)
+  const concerns = part === 'cheveux' ? null : myConcerns(draft.concerns)
   const forWho = !compat.personal
     ? 'Sur sa composition seule'
     : skin
-      ? `Pour ta peau ${skin}${draft.skinSensitive && draft.skinTest !== 'sensible' ? ' et sensible' : ''}`
+      ? `Pour ta peau ${skin}${own.sensitive && own.skin !== 'sensible' ? ' et sensible' : ''}`
       : 'Pour ton profil'
 
   return (
@@ -310,7 +282,7 @@ export const CompatStep: FC<StepProps> = ({ draft, next, update, firstName }) =>
       key="score"
       animate={false}
       footerDelay={closingAt + 500}
-      footer={<PrimaryButton label="Continuer" onPress={next} />}
+      footer={<PrimaryButton label={hasBetter ? "Et s'il y avait mieux ?" : 'Continuer'} onPress={next} />}
     >
       <Gap h={12} />
       <RevealAt delay={0}>
@@ -354,32 +326,15 @@ export const CompatStep: FC<StepProps> = ({ draft, next, update, firstName }) =>
       <Animated.View entering={fadeUp(closingAt, 10, 480)}>
         <Closing>
           {compat.personal ? (
-            bad.length > 0 ? (
-              // Court : la carte dit déjà pour qui le score est calculé, la promesse finit l'écran.
+            concerns ? (
               <>
-                Ce score n'existe que pour toi.{'\n'}
-                {/* Bonne note : « mieux » sonnerait faux, la promesse passe au reste de la routine. */}
-                <Text style={styles.promise}>
-                  {compat.score >= 70
-                    ? 'Et je vérifie le reste de ta routine.'
-                    : 'Et je te trouve mieux pour ta peau.'}
-                </Text>
+                Je l'ai regardé en pensant à <Text style={styles.promise}>{concerns}</Text>.
               </>
             ) : (
-              <>
-                Ce score n'existe que pour toi : il dépend de ta peau, de tes objectifs et de ce que tu évites. C'est ça,{' '}
-                <Text style={styles.brandWord}>CosmeCheck</Text>.
-              </>
+              "Ce score n'existe que pour toi : il dépend de tes réponses."
             )
-          ) : bad.length > 0 ? (
-            <>
-              Avec ton profil, <Text style={styles.brandWord}>CosmeCheck</Text> calcule ce score pour ta peau à toi.{'\n'}
-              <Text style={styles.promise}>Et je te trouve des produits mieux notés.</Text>
-            </>
           ) : (
-            <>
-              Avec ton profil, <Text style={styles.brandWord}>CosmeCheck</Text> calcule ce score pour ta peau à toi.
-            </>
+            'C\'est la note de sa composition. Pour savoir s\'il te va, il me faut ton accord : tu peux le donner dans ton profil.'
           )}
         </Closing>
       </Animated.View>
@@ -423,5 +378,4 @@ const styles = StyleSheet.create({
   pointText: { flex: 1, fontFamily: fontFamilies.medium, color: colors.ink },
   closing: { fontFamily: fontFamilies.regular, color: colors.inkMuted, textAlign: 'center' },
   promise: { fontFamily: fontFamilies.bold, color: colors.rose },
-  brandWord: { fontFamily: fontFamilies.bold, color: colors.rose },
 })

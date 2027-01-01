@@ -64,7 +64,9 @@ import {
   preselectedGoals,
   resolveBodySkin,
   resolveFaceSkin,
+  skinReaction,
   toggleAnswer,
+  volumeReaction,
   type ConcernIconKey,
   type MotivationKey,
   type RestrictionKey,
@@ -78,7 +80,6 @@ import {
   PRICE_PROMISE,
   PRICE_QUESTION,
   SINCE_OPTIONS,
-  TRIED_MISSING,
   TRIED_OPTIONS,
   TRIED_QUESTION,
   WASTE_STAMP,
@@ -505,6 +506,9 @@ export const MotivationStep: FC<StepProps> = ({ draft, update, next }) => {
 
 // ── A7 : petit test ──────────────────────────────────────────────────────
 
+/** Toutes les réactions possibles : la plus longue réserve la place. */
+const SKIN_REACTIONS = SKIN_TEST_OPTIONS.flatMap((o) => [skinReaction(o.key) ?? '', skinReaction(o.key, true) ?? ''])
+
 export const SkinTestStep: FC<StepProps> = ({ draft, update, next }) => {
   const [describe, setDescribe] = useState(Boolean(draft.skinOther))
   const choose = (key: SkinTestAnswer) => {
@@ -513,17 +517,18 @@ export const SkinTestStep: FC<StepProps> = ({ draft, update, next }) => {
     update({ skinTests: list, skinTest: r.primary ?? undefined, skinSensitive: r.sensitive })
   }
   const ok = draft.skinTests.length > 0 || Boolean(draft.skinOther?.trim())
+  const reaction = skinReaction(draft.skinTest, draft.skinSensitive)
   return (
     <StepLayout footer={<PrimaryButton label="Continuer" onPress={next} disabled={!ok} />}>
       <Eyebrow>PETIT TEST</Eyebrow>
       <PerleBubble>Vers midi, sans retouche, ta peau du visage ressemble à quoi ?</PerleBubble>
-      <Gap h={14} />
-      <Cascade from="left" step={60} gap={10}>
+      <Gap h={12} />
+      <Cascade from="left" step={60} gap={8}>
         {SKIN_TEST_OPTIONS.map((o) => (
           <OptionCard
             key={o.key}
             label={o.label}
-            minHeight={62}
+            minHeight={58}
             multi
             selected={draft.skinTests.includes(o.key)}
             onPress={() => choose(o.key)}
@@ -531,7 +536,6 @@ export const SkinTestStep: FC<StepProps> = ({ draft, update, next }) => {
           />
         ))}
       </Cascade>
-      <Hint>Tu peux en choisir plusieurs.</Hint>
       {describe ? (
         <>
           <Gap h={12} />
@@ -541,9 +545,17 @@ export const SkinTestStep: FC<StepProps> = ({ draft, update, next }) => {
             onChange={(t) => update({ skinOther: t })}
           />
         </>
-      ) : (
-        <TextLink label="Je préfère la décrire avec mes mots" onPress={() => setDescribe(true)} />
-      )}
+      ) : null}
+      {/* L'aide laisse sa place à la réaction de Perle : rien ne bouge à la réponse. */}
+      <View>
+        <ReactionSlot text={reaction} candidates={SKIN_REACTIONS} />
+        {!reaction && !describe ? (
+          <View style={StyleSheet.absoluteFill}>
+            <Hint>Tu peux en choisir plusieurs.</Hint>
+            <TextLink label="Je préfère la décrire avec mes mots" onPress={() => setDescribe(true)} />
+          </View>
+        ) : null}
+      </View>
     </StepLayout>
   )
 }
@@ -557,8 +569,8 @@ export const BodySkinStep: FC<StepProps> = ({ draft, update, next, firstName }) 
   }
   return (
     <StepLayout footer={<PrimaryButton label="Continuer" onPress={next} disabled={draft.bodySkins.length === 0} />}>
-      <Eyebrow>ET TON CORPS ?</Eyebrow>
-      <PerleBubble>{`Et la peau de ton corps${firstName ? `, ${firstName}` : ''}, elle est comment ?`}</PerleBubble>
+      <Eyebrow>TA PEAU</Eyebrow>
+      <PerleBubble>{`La peau de ton corps${firstName ? `, ${firstName}` : ''}, elle est comment ?`}</PerleBubble>
       <Gap h={14} />
       <Cascade from="down" step={60} gap={10}>
         {BODY_SKIN_OPTIONS.map((o) => (
@@ -571,7 +583,7 @@ export const BodySkinStep: FC<StepProps> = ({ draft, update, next, firstName }) 
           />
         ))}
       </Cascade>
-      <Hint>Tu peux en choisir plusieurs. Gel douche, crème, déodorant : je vérifierai aussi ceux-là.</Hint>
+      <Hint>Tu peux en choisir plusieurs.</Hint>
     </StepLayout>
   )
 }
@@ -943,6 +955,10 @@ export const VolumeStep: FC<StepProps> = ({ draft, update, next }) => (
         />
       ))}
     </Cascade>
+    <ReactionSlot
+      text={volumeReaction(draft.productsPerDay)}
+      candidates={VOLUME_OPTIONS.map((o) => volumeReaction(o.value) ?? '')}
+    />
   </StepLayout>
 )
 
@@ -1247,9 +1263,9 @@ export const PriceStep: FC<StepProps> = ({ draft, update, next }) => {
 //
 // Une frise du temps : quatre points reliés par un rail. Choisir une durée
 // remplit le rail en rose depuis le haut jusqu'à elle ; plus ça dure, plus le
-// trait est long, et chaque point franchi donne un petit tap. Perle réagit
-// quand le rose arrive. Les positions des points sont MESURÉES (onLayout) :
-// une ligne qui passe sur deux lignes de texte ne décale rien.
+// trait est long, et chaque point franchi donne un petit tap. Les positions des
+// points sont MESURÉES (onLayout) : une ligne qui passe sur deux lignes de texte
+// ne décale rien.
 
 const SINCE_RAIL_W = 3
 const SINCE_ROW_STEP = 70
@@ -1404,32 +1420,11 @@ const SinceTimeline = selfAnimated<FC<{ selected: SinceKey | undefined; onPick: 
   },
 )
 
-export const SinceStep: FC<StepProps> = ({ draft, update, next, firstName }) => {
-  const chosen = SINCE_OPTIONS.find((o) => o.key === draft.since)
-  const idx = chosen ? SINCE_OPTIONS.indexOf(chosen) : -1
-  // Ses soucis à elle ou lui, dans l'ordre de « La vérité » : « Tes boutons, ça dure depuis quand ? »
-  const mines = CONCERN_OPTIONS.filter((c) => draft.concerns.includes(c.key)).map((c) => c.mine)
-  return (
-    <StepLayout footer={<PrimaryButton label="Continuer" onPress={next} disabled={!chosen} />}>
-      <PerleBubble>{sinceQuestion(mines, firstName)}</PerleBubble>
-      <Gap h={16} />
-      <SinceTimeline selected={draft.since} onPick={(k) => update({ since: k })} />
-      {/* Perle réagit quand le rose arrive au point choisi. */}
-      <ReactionSlot
-        text={chosen?.reaction ?? null}
-        candidates={SINCE_OPTIONS.map((o) => o.reaction)}
-        delay={sinceFillMs(idx) + 60}
-      />
-    </StepLayout>
-  )
-}
-
 // ── C : déjà essayé (12/12/2026) ─────────────────────────────────────────
 //
-// Tout ce qui a été tenté, en tuiles. Dès la première réponse, une tuile en
-// pointillés se pose dessous : « Lire la composition, la piste qui manque ».
-// C'est le pont vers « La vérité » (écran suivant) : tu as tout essayé, sauf
-// lire ce qu'il y a dedans.
+// « Depuis quand » et « déjà essayé » sur un seul écran depuis le 31/12/2026 :
+// la première réponse se replie sur une ligne, la suite arrive dessous. Les deux
+// donnent la phrase la plus forte de l'offre (`storyLine`).
 
 const TRIED_ICONS: Record<TriedKey, IconName> = {
   pharmacie: 'medkit-outline',
@@ -1475,44 +1470,64 @@ const TriedTile: FC<{ label: string; icon: IconName; selected: boolean; onPress:
   )
 }
 
-type MissingState = 'hidden' | 'tried' | 'none'
-
-/** La tuile « Lire la composition » : invisible (place réservée) tant que rien n'est coché. */
-const MissingPiece = selfAnimated<FC<{ state: MissingState }>>(({ state }) => {
-  const base = useRevealDelay()
+/** La première réponse, repliée : une ligne, qu'on peut rouvrir. */
+const SinceFolded: FC<{ label: string; onChange: () => void }> = ({ label, onChange }) => {
   const fit = useFit()
-  const icon = fitSize(36, fit)
-  const title = fitFont(15.5, fit)
-  const sub = fitFont(13.5, fit)
-  const subStyle = [styles.missingSub, { fontSize: sub, lineHeight: Math.round(sub * 1.3) }]
-  const body = (subNode: ReactNode) => (
-    <View style={[styles.missing, { marginTop: fitSize(12, fit), paddingVertical: fitSize(10, fit) }]}>
-      <View style={[styles.missingIcon, { width: icon, height: icon, borderRadius: icon / 2 }]}>
-        <Ionicons name="search" size={Math.round(icon * 0.5)} color={SURFACE} />
-      </View>
-      <View style={styles.flex}>
-        <Text style={[styles.missingTitle, { fontSize: title, lineHeight: Math.round(title * 1.3) }]}>{TRIED_MISSING.title}</Text>
-        {subNode}
-      </View>
+  const size = fitFont(15.5, fit)
+  return (
+    <View style={[styles.folded, { paddingVertical: fitSize(12, fit) }]}>
+      <Ionicons name="time-outline" size={Math.round(size * 1.35)} color={ROSE} />
+      <Text style={[styles.foldedLabel, { fontSize: size }]} numberOfLines={1}>
+        {label.charAt(0).toUpperCase() + label.slice(1)}
+      </Text>
+      <HapticPressable
+        haptic="selection"
+        onPress={onChange}
+        hitSlop={12}
+        accessibilityRole="button"
+        accessibilityLabel="Changer ma réponse"
+      >
+        <Text style={[styles.foldedChange, { fontSize: fitFont(14.5, fit) }]}>Changer</Text>
+      </HapticPressable>
     </View>
   )
-  if (state === 'hidden') {
-    return <Reserved>{body(<Text style={subStyle}>{longest([TRIED_MISSING.tried, TRIED_MISSING.none])}</Text>)}</Reserved>
-  }
-  const subText = state === 'none' ? TRIED_MISSING.none : TRIED_MISSING.tried
-  return (
-    <Animated.View entering={fadeUp(base, 14, 400)} accessible accessibilityLabel={`${TRIED_MISSING.title}. ${subText}`}>
-      {body(
-        <Animated.Text key={subText} entering={fade(0, 260)} style={subStyle}>
-          {subText}
-        </Animated.Text>,
-      )}
-    </Animated.View>
-  )
-})
+}
 
-export const TriedStep: FC<StepProps> = ({ draft, update, next }) => {
+/** Le temps de voir le rose arriver au point choisi, puis la question se replie. */
+const FOLD_AFTER = 380
+
+export const TriedStep: FC<StepProps> = ({ draft, update, next, firstName }) => {
   const tried = draft.tried ?? []
+  const since = SINCE_OPTIONS.find((o) => o.key === draft.since)
+  const [folded, setFolded] = useState(Boolean(since))
+  const folding = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(
+    () => () => {
+      if (folding.current) clearTimeout(folding.current)
+    },
+    [],
+  )
+
+  if (!folded || !since) {
+    // Ses soucis à elle ou lui : « Tes boutons, ça dure depuis quand ? »
+    const mines = CONCERN_OPTIONS.filter((c) => draft.concerns.includes(c.key)).map((c) => c.mine)
+    return (
+      <StepLayout key="depuis" footer={<PrimaryButton label="Continuer" onPress={() => setFolded(true)} disabled={!since} />}>
+        <PerleBubble>{sinceQuestion(mines, firstName)}</PerleBubble>
+        <Gap h={16} />
+        <SinceTimeline
+          selected={draft.since}
+          onPick={(k) => {
+            update({ since: k })
+            if (folding.current) clearTimeout(folding.current)
+            const idx = SINCE_OPTIONS.findIndex((o) => o.key === k)
+            folding.current = setTimeout(() => setFolded(true), sinceFillMs(idx) + FOLD_AFTER)
+          }}
+        />
+      </StepLayout>
+    )
+  }
+
   const pick = (key: TriedKey) => {
     if (key === 'rien') {
       update({ tried: tried.includes('rien') ? [] : ['rien'] })
@@ -1520,17 +1535,13 @@ export const TriedStep: FC<StepProps> = ({ draft, update, next }) => {
     }
     update({ tried: toggle(tried.filter((k) => k !== 'rien'), key) })
   }
-  // Première réponse : la tuile « Lire la composition » se pose, PUIS Perle parle.
-  const firstAnswer = useRef(tried.length === 0)
-  useEffect(() => {
-    if (tried.length > 0) firstAnswer.current = false
-  }, [tried.length])
   const candidates = [triedReaction(['rien']), triedReaction(['avis']), triedReaction(['avis', 'cher'])].filter(
     (t): t is string => Boolean(t),
   )
-  const missing: MissingState = tried.length === 0 ? 'hidden' : tried.includes('rien') ? 'none' : 'tried'
   return (
-    <StepLayout footer={<PrimaryButton label="Continuer" onPress={next} disabled={tried.length === 0} />}>
+    <StepLayout key="essaye" footer={<PrimaryButton label="Continuer" onPress={next} disabled={tried.length === 0} />}>
+      <SinceFolded label={since.since} onChange={() => setFolded(false)} />
+      <Gap h={14} />
       <PerleBubble>{TRIED_QUESTION}</PerleBubble>
       <Gap h={14} />
       <Cascade from="pop" step={45} style={styles.grid} itemStyle={styles.gridItem}>
@@ -1544,8 +1555,7 @@ export const TriedStep: FC<StepProps> = ({ draft, update, next }) => {
           />
         ))}
       </Cascade>
-      <MissingPiece state={missing} />
-      <ReactionSlot text={triedReaction(tried)} candidates={candidates} delay={firstAnswer.current ? 320 : 0} />
+      <ReactionSlot text={triedReaction(tried)} candidates={candidates} />
     </StepLayout>
   )
 }
@@ -1553,8 +1563,8 @@ export const TriedStep: FC<StepProps> = ({ draft, update, next }) => {
 // ── A18 : cheveux ────────────────────────────────────────────────────────
 
 const HAIR_NOTED = {
-  ok: 'Parfait. Je garderai un œil sur ton shampoing quand même.',
-  concerns: 'Noté. Ton shampoing aussi passera au crible.',
+  ok: 'Parfait. Je le garde dans ton profil.',
+  concerns: 'Noté. Je le garde dans ton profil.',
 } as const
 
 export const HairStep: FC<StepProps> = ({ draft, update, next, firstName }) => {
@@ -1575,8 +1585,8 @@ export const HairStep: FC<StepProps> = ({ draft, update, next, firstName }) => {
         </>
       }
     >
-      <Eyebrow>UNE DERNIÈRE CHOSE</Eyebrow>
-      <PerleBubble>{`Et tes cheveux${firstName ? `, ${firstName}` : ''}, ils sont plutôt comment ?`}</PerleBubble>
+      <Eyebrow>TES CHEVEUX</Eyebrow>
+      <PerleBubble>{`Tes cheveux${firstName ? `, ${firstName}` : ''}, ils sont plutôt comment ?`}</PerleBubble>
       <Gap h={16} />
       <Cascade from="pop" step={45} style={styles.chips}>
         {HAIR_OPTIONS.map((h) => (
@@ -1749,20 +1759,16 @@ const styles = StyleSheet.create({
   },
   triedLabel: { flex: 1, fontFamily: fontFamilies.regular, color: colors.ink },
   triedLabelOn: { fontFamily: fontFamilies.medium, color: colors.roseDeep },
-  missing: {
+  folded: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 10,
     borderRadius: 18,
-    borderWidth: 1.5,
-    borderStyle: 'dashed',
-    borderColor: colors.rose,
-    backgroundColor: colors.surface,
-    paddingHorizontal: 14,
+    backgroundColor: colors.roseSoft,
+    paddingHorizontal: 16,
   },
-  missingIcon: { backgroundColor: colors.rose, alignItems: 'center', justifyContent: 'center' },
-  missingTitle: { fontFamily: fontFamilies.semiBold, color: colors.ink },
-  missingSub: { fontFamily: fontFamilies.medium, color: colors.roseDeep },
+  foldedLabel: { flex: 1, fontFamily: fontFamilies.semiBold, color: colors.ink },
+  foldedChange: { fontFamily: fontFamilies.semiBold, color: colors.roseDeep },
   goalSection: { marginTop: 18, gap: 10 },
   sectionLabel: {
     fontFamily: fontFamilies.semiBold,

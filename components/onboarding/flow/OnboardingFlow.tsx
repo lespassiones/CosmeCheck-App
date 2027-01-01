@@ -49,15 +49,20 @@ import {
   getDraft,
   loadDraft,
   saveDraft,
+  withProduct,
   type OnboardingDraft,
 } from '@/lib/onboarding/draft'
+import { GOOD_FOR_YOU } from '@/lib/onboarding/alternative'
+import { asksPromise, productPart } from '@/lib/onboarding/product'
 import { guestResume } from '@/lib/onboarding/resume'
 import {
   NO_CHROME,
+  NO_WAY_BACK,
   STEP_ORDER,
   nextStep,
   previousStep,
   progressPercent,
+  resumeStep,
   visibleSteps,
   type FlowMode,
   type StepContext,
@@ -76,7 +81,6 @@ import {
   NameStep,
   PainStep,
   PriceStep,
-  SinceStep,
   TriedStep,
   RestrictionsStep,
   SkinTestStep,
@@ -84,13 +88,14 @@ import {
 } from '@/components/onboarding/flow/steps/Questions'
 import { PlanStep, ProjectionStep, SkinRevealStep, TruthStep } from '@/components/onboarding/flow/steps/Reveals'
 import { ScanStep } from '@/components/onboarding/flow/steps/Scan'
+import { PromiseStep } from '@/components/onboarding/flow/steps/Promise'
 import { VerdictStep } from '@/components/onboarding/flow/steps/Verdict'
 import { MontageStep, NotificationsStep } from '@/components/onboarding/flow/steps/Final'
 import { CompatStep } from '@/components/onboarding/flow/steps/Compat'
+import { AlternativeStep } from '@/components/onboarding/flow/steps/Alternative'
 import { GoalsCoverageStep } from '@/components/onboarding/flow/steps/GoalsCoverage'
 import { PaywallStep } from '@/components/onboarding/flow/steps/Paywall'
 import { CommitStep } from '@/components/onboarding/flow/steps/Commit'
-import { hasGoalBasis } from '@/lib/onboarding/goalsCoverage'
 import type { StepProps } from '@/components/onboarding/flow/types'
 
 type Direction = 'forward' | 'back'
@@ -136,8 +141,10 @@ export const OnboardingFlow: FC<{ mode: FlowMode }> = ({ mode }) => {
       consentAlreadyGiven,
       hasKnownName: Boolean(knownName),
       hasScannedProduct: Boolean(d.scanned),
+      productPart: d.scanned ? productPart(d.scanned) : null,
+      asksPromise: d.scanned ? asksPromise(d.scanned) : false,
       hasProductScore: typeof d.scanned?.score === 'number',
-      hasGoalBasis: hasGoalBasis(d),
+      hasAlternative: Boolean(d.compatSummary && (d.compatSummary.score >= GOOD_FOR_YOU || d.better?.length)),
       hasPaid: Boolean(d.purchased || getPendingPurchase()),
       hasConcerns: d.concerns.length > 0,
       hasAbandoned: Boolean(d.abandoned && d.abandoned !== 'aucun'),
@@ -188,9 +195,9 @@ export const OnboardingFlow: FC<{ mode: FlowMode }> = ({ mode }) => {
       draftRef.current = d
       setDraft(d)
       const steps = visibleSteps(contextFor(d))
-      const resume = d.step && steps.includes(d.step) ? d.step : steps[0]
-      stepRef.current = resume ?? null
-      setStep(resume ?? null)
+      const resume = resumeStep(d.step, steps, { scanAnswered: d.scanned !== undefined })
+      stepRef.current = resume
+      setStep(resume)
       setReady(true)
     })()
     return () => {
@@ -248,8 +255,9 @@ export const OnboardingFlow: FC<{ mode: FlowMode }> = ({ mode }) => {
     const steps = visibleSteps(contextFor(draftRef.current))
     const target = nextStep(current, steps)
     // Mesure publicitaire Meta : demandée après le premier scan réel (la
-    // personne a vu ce que fait l'app), une seule fois, jamais bloquante.
-    if (current === 'verdict') void askAdsConsentOnce()
+    // personne a vu ce que fait l'app), une seule fois, jamais bloquante. Bien
+    // après l'accord santé : deux demandes d'autorisation ne se suivent pas.
+    if (current === 'volume') void askAdsConsentOnce()
     if (target) goTo(target, 'forward')
     else void finish()
   }, [contextFor, goTo, finish])
@@ -257,8 +265,8 @@ export const OnboardingFlow: FC<{ mode: FlowMode }> = ({ mode }) => {
   const back = useCallback((): boolean => {
     const current = stepRef.current
     if (!current) return false
-    // Montage et score ne se rejouent pas en arrière.
-    if (current === 'montage' || current === 'compat' || current === 'goalsCoverage' || current === 'commit') return true
+    // Le calcul, son résultat et le remplaçant ne se rejouent pas en arrière.
+    if (NO_WAY_BACK.has(current)) return true
     // Paywall : le retour Android vaut « Plus tard », comme sur /offre.
     if (current === 'paywall') {
       if (!paywallLeft.current) trackPaywall('paywall_dismissed', { source: 'onboarding' })
@@ -290,6 +298,12 @@ export const OnboardingFlow: FC<{ mode: FlowMode }> = ({ mode }) => {
         <ActivityIndicator color={colors.rose} />
       </View>
     )
+  }
+
+  // Produit à écarter (ingrédient interdit) : on repart du scan, sans lui.
+  const scanAnother = () => {
+    update(withProduct(undefined))
+    goTo('scan', 'back')
   }
 
   const props: StepProps = { draft, update, next, mode, firstName }
@@ -328,14 +342,7 @@ export const OnboardingFlow: FC<{ mode: FlowMode }> = ({ mode }) => {
       case 'hook2':
         return <HookTranslator onStart={next} onSignIn={signIn} />
       case 'consent':
-        return mode === 'guest' ? (
-          <View style={styles.flex}>
-            <HookTranslator onStart={() => {}} onSignIn={() => {}} inert />
-            <ConsentStep {...props} asSheet />
-          </View>
-        ) : (
-          <ConsentStep {...props} asSheet={false} />
-        )
+        return <ConsentStep {...props} asSheet={false} />
       case 'name':
         return <NameStep {...props} />
       case 'pain':
@@ -350,8 +357,6 @@ export const OnboardingFlow: FC<{ mode: FlowMode }> = ({ mode }) => {
         return <BodySkinStep {...props} />
       case 'concerns':
         return <ConcernsStep {...props} />
-      case 'since':
-        return <SinceStep {...props} />
       case 'tried':
         return <TriedStep {...props} />
       case 'truth':
@@ -372,8 +377,10 @@ export const OnboardingFlow: FC<{ mode: FlowMode }> = ({ mode }) => {
         return <PlanStep {...props} />
       case 'scan':
         return <ScanStep {...props} />
+      case 'promise':
+        return <PromiseStep {...props} />
       case 'verdict':
-        return <VerdictStep {...props} />
+        return <VerdictStep {...props} onOther={scanAnother} />
       case 'hair':
         return <HairStep {...props} />
       case 'notifications':
@@ -382,6 +389,8 @@ export const OnboardingFlow: FC<{ mode: FlowMode }> = ({ mode }) => {
         return <MontageStep {...props} />
       case 'compat':
         return <CompatStep {...props} />
+      case 'alternative':
+        return <AlternativeStep {...props} />
       case 'goalsCoverage':
         return <GoalsCoverageStep {...props} />
       case 'commit':

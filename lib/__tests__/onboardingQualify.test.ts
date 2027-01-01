@@ -11,7 +11,10 @@ import {
   PAIN_KEYS,
   commitLines,
   readPaywallRecap,
+  storyLine,
+  triedReaction,
   wastedEuros,
+  type TriedKey,
 } from '@/lib/onboarding/qualify'
 
 const guest: StepContext = {
@@ -21,7 +24,7 @@ const guest: StepContext = {
   hasKnownName: false,
   hasScannedProduct: true,
   hasProductScore: true,
-  hasGoalBasis: true,
+  productPart: 'visage',
 }
 
 const draft = (patch: Partial<OnboardingDraft> = {}): OnboardingDraft => ({
@@ -30,25 +33,54 @@ const draft = (patch: Partial<OnboardingDraft> = {}): OnboardingDraft => ({
 })
 
 describe('écrans conditionnels', () => {
-  it('« depuis quand » et « déjà essayé » seulement avec un souci, juste avant la vérité', () => {
-    expect(visibleSteps(guest)).not.toContain('since')
+  it('« depuis quand » et « déjà essayé », un seul écran, seulement avec un souci', () => {
+    expect(visibleSteps(guest)).not.toContain('tried')
     const s = visibleSteps({ ...guest, hasConcerns: true })
-    expect(s.slice(s.indexOf('concerns'), s.indexOf('concerns') + 4)).toEqual(['concerns', 'since', 'tried', 'truth'])
+    expect(s.slice(s.indexOf('concerns'), s.indexOf('concerns') + 3)).toEqual(['concerns', 'tried', 'restrictions'])
   })
   it('ce sont des données de santé : cachées sans consentement', () => {
     const s = visibleSteps({ ...guest, consentGranted: false, hasConcerns: true })
-    expect(s).not.toContain('since')
     expect(s).not.toContain('tried')
   })
   it('le prix seulement si un produit a été arrêté', () => {
     expect(visibleSteps(guest)).not.toContain('price')
     const s = visibleSteps({ ...guest, hasAbandoned: true })
     expect(s[s.indexOf('abandoned') + 1]).toBe('price')
-    expect(s[s.indexOf('price') + 1]).toBe('plan')
+    expect(s[s.indexOf('price') + 1]).toBe('montage')
   })
-  it("l'engagement est toujours le dernier écran avant le paywall, même sans scan", () => {
+  it("l'offre est toujours le dernier écran, même sans scan", () => {
     const s = visibleSteps({ ...guest, hasScannedProduct: false })
-    expect(s.slice(-2)).toEqual(['commit', 'paywall'])
+    expect(s.slice(-2)).toEqual(['montage', 'paywall'])
+  })
+})
+
+describe('la phrase forte, faite de ses réponses', () => {
+  const mine = 'tes boutons'
+  it('souci, durée, ce qui a été essayé, puis la piste qui reste', () => {
+    expect(storyLine({ mine, since: 'an', tried: ['pharmacie', 'avis', 'cher'] })).toBe(
+      "Tes boutons, depuis plus d'un an. Tu as essayé la pharmacie, les avis en ligne et des produits plus chers. Il te reste une piste : savoir ce que tu mets sur ta peau.",
+    )
+    expect(storyLine({ mine, since: 'mois', tried: ['avis'] })).toContain('Tu as essayé les avis en ligne. ')
+  })
+  it("jamais contre un médecin, et « Rien encore » commence par le plus simple", () => {
+    expect(storyLine({ mine, since: 'an', tried: ['dermato', 'cher'] })).toBe(
+      "Tes boutons, depuis plus d'un an. En plus de ton suivi, une piste simple : savoir ce que tu mets sur ta peau.",
+    )
+    expect(storyLine({ mine, since: 'mois', tried: ['rien'] })).toBe(
+      'Tes boutons, depuis quelques mois. On commence par le plus simple : savoir ce que tu mets sur ta peau.',
+    )
+  })
+  it('une réponse pas donnée : la phrase saute', () => {
+    expect(storyLine({ mine: null, since: 'an', tried: ['avis'] })).toBeNull()
+    expect(storyLine({ mine, since: undefined, tried: ['avis'] })).toBeNull()
+    expect(storyLine({ mine, since: 'an', tried: [] })).toBeNull()
+  })
+  it("aucune réponse n'annonce une cause", () => {
+    for (const since of ['semaines', 'mois', 'an', 'toujours'] as const)
+      for (const tried of [['rien'], ['dermato'], ['avis', 'cher'], ['reseaux']] as TriedKey[][]) {
+        const said = `${storyLine({ mine, since, tried })} ${triedReaction(tried)}`
+        expect(said).not.toMatch(/coupable|cause|à cause|y était pour|[\u2013\u2014]/i)
+      }
   })
 })
 

@@ -40,7 +40,7 @@ import Animated, {
 
 import { colors } from '@/constants/colors'
 import { fontFamilies } from '@/constants/typography'
-import type { ScannedProduct } from '@/lib/onboarding/draft'
+import { withProduct, type ScannedProduct } from '@/lib/onboarding/draft'
 import { useKeyboardHeight } from '@/hooks/useKeyboardHeight'
 import { useScanHelp } from '@/hooks/useScanHelp'
 import { phCapture } from '@/lib/analytics/posthog'
@@ -422,8 +422,8 @@ export const ScanStep: FC<StepProps> = ({ update, next, firstName }) => {
       haptic.success()
       setCamera(false)
       setPicker(null)
-      update({ scanned: p })
-      // Laisse les modales se fermer avant d'afficher le verdict.
+      update(withProduct(p))
+      // Laisse les modales se fermer avant d'afficher l'écran suivant.
       setTimeout(next, 250)
     },
     [update, next],
@@ -434,7 +434,7 @@ export const ScanStep: FC<StepProps> = ({ update, next, firstName }) => {
   const skip = () => {
     phCapture('onboarding_product_chosen', { how: 'skip' })
     setPicker(null)
-    update({ scanned: null })
+    update(withProduct(null))
     setTimeout(next, 250)
   }
 

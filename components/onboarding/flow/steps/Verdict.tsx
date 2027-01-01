@@ -1,376 +1,331 @@
 /**
- * A17 : « La différence ». Ce que dit l'étiquette, ce que dit la formule.
+ * Le verdict (refait le 31/12/2026) : le moment où l'appli montre ce qu'elle vaut,
+ * sur SON produit, avant toute question sur elle et avant tout prix.
  *
- * Le verdict est composé par `buildQuickVerdict` (pur, testé) à partir de la
- * note du catalogue, du détail de chaque ingrédient, et des réponses. Il ne
- * cite que des ingrédients réellement présents, et sait aussi dire « bonne
- * pioche » : une app qui ne dit que du mal ne serait pas crue.
+ * Raconté en trois temps, comme on retourne un flacon :
+ *   1. DEVANT : ce qu'il promet (sa réponse à l'écran d'avant) ;
+ *   2. DERRIÈRE : la notice se déplie, et dit s'il a de quoi le faire ;
+ *   3. la pépite : une phrase vraie et surprenante, dite par Perle.
+ * Puis la preuve : ses étoiles, et sa liste dans l'ordre, où les places citées
+ * dépassent. « Comment je le sais ? » ouvre la source.
+ *
+ * Toutes les phrases viennent de `lib/onboarding/promise.ts`, par `readProduct`
+ * (pur, testé). Aucune IA, aucun crédit, aucun compte. Tout est monté dès
+ * l'arrivée, puis entre à son heure : rien ne bouge, et le bouton est là tout de
+ * suite pour qui a déjà compris.
  */
 
 import { useEffect, useMemo, useRef, useState, type FC } from 'react'
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
-import { Image } from 'expo-image'
 import { Ionicons } from '@expo/vector-icons'
-import Animated, { FadeIn } from 'react-native-reanimated'
-import Svg, { Path } from 'react-native-svg'
+import Animated, { interpolate, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated'
 
 import { colors } from '@/constants/colors'
 import { fontFamilies } from '@/constants/typography'
-import { matchIngredients } from '@/lib/onboarding/productLookup'
+import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
+import { HowSheet } from '@/components/shared/HowSheet'
+import { applyColorCap } from '@/lib/analysis/scoreCap'
+import { phCapture } from '@/lib/analytics/posthog'
 import { haptic } from '@/lib/haptics'
-import { fadeUp } from '@/components/onboarding/flow/motion'
-import { Star3D } from '@/components/analysis/Star3D'
-import { STARS_BY_TONE, STAR_PALETTE_BY_TONE, STAR_EMPTY_PALETTE } from '@/lib/analysis/qualityStars'
+import type { ScannedProduct } from '@/lib/onboarding/draft'
+import type { ReadIngredient } from '@/lib/onboarding/productLookup'
+import { BANNED_ADVICE, BANNED_TITLE, HOW_LINK, type Gem, type PromiseAnswer } from '@/lib/onboarding/promise'
+import { readProduct, type ProductReading } from '@/lib/onboarding/promiseVerdict'
+import { buildQuickVerdict, type QuickVerdict } from '@/lib/onboarding/verdict'
+import { EASE_OUT, RM, fade, fadeUp } from '@/components/onboarding/flow/motion'
+import { InciStrip, ProductHead, QualityStars } from '@/components/onboarding/flow/product'
+import { useIngredientRead } from '@/components/onboarding/flow/useIngredientRead'
 import {
-  buildQuickVerdict,
-  type MatchedIngredient,
-  type QuickVerdict,
-  type VerdictTone,
-} from '@/lib/onboarding/verdict'
-import {
-  Eyebrow,
+  Body,
   Gap,
   PerleBubble,
   PrimaryButton,
+  RevealAt,
   StepLayout,
+  TextLink,
   Title,
+  fitFont,
+  fitSize,
+  useFit,
 } from '@/components/onboarding/flow/ui'
 import type { StepProps } from '@/components/onboarding/flow/types'
 
-const TONE_COLORS: Record<VerdictTone, { fg: string; bg: string }> = {
-  vert: { fg: colors.rating.vert.DEFAULT, bg: colors.rating.vert.bg },
-  jaune: { fg: colors.rating.jaune.DEFAULT, bg: colors.rating.jaune.bg },
-  orange: { fg: colors.rating.orange.DEFAULT, bg: colors.rating.orange.bg },
-  rouge: { fg: colors.rating.rouge.DEFAULT, bg: colors.rating.rouge.bg },
+// Déroulé, en ms depuis l'arrivée sur l'écran. Court : tout est dit en 2,5 secondes.
+const FRONT_AT = 120
+const BACK_AT = 620
+const UNFOLD_MS = 520
+const GEM_AFTER = 750
+const LIST_AFTER = 750
+const ASK_AFTER = 700
+
+/** Une place citée (« 2e sur 21 ») : elle ressort dans la phrase et ne se coupe pas. */
+const CITED = /(\d{1,3}(?:er|e)(?: ingrédient)? sur \d{1,3})/
+
+const Cited: FC<{ text: string; color: string }> = ({ text, color }) => (
+  <>
+    {text.split(CITED).map((part, i) =>
+      i % 2 === 1 ? (
+        <Text key={i} style={{ color, fontFamily: fontFamilies.bold }}>
+          {part.replace(/ /g, '\u00a0')}
+        </Text>
+      ) : (
+        part
+      ),
+    )}
+  </>
+)
+
+const LEVEL: Record<PromiseAnswer['level'], { icon: keyof typeof Ionicons.glyphMap; color: string }> = {
+  oui: { icon: 'checkmark-circle', color: colors.rating.vert.DEFAULT },
+  moyen: { icon: 'remove-circle', color: colors.halfDonut.orange },
+  rien: { icon: 'help-circle', color: colors.inkLight },
 }
 
-const SEG = 12
-
-/**
- * Répartit 12 segments entre vert, jaune, orange et rouge, au prorata des
- * ingrédients reconnus (plus fort reste). Une couleur présente a toujours au
- * moins un segment : un seul ingrédient rouge doit se voir.
- */
-function segmentColors(counts: QuickVerdict['counts']): string[] {
-  const parts: [number, string][] = [
-    [counts.vert, colors.halfDonut.vert],
-    [counts.jaune, colors.halfDonut.jaune],
-    [counts.orange, colors.halfDonut.orange],
-    [counts.rouge, colors.halfDonut.rouge],
-  ]
-  const known = parts.reduce((s, [n]) => s + n, 0)
-  if (known === 0) return Array.from({ length: SEG }, () => colors.halfDonut.empty)
-  const raw = parts.map(([n]) => (n / known) * SEG)
-  const alloc = raw.map((r, i) => (parts[i][0] > 0 ? Math.max(1, Math.floor(r)) : 0))
-  let sum = alloc.reduce((s, n) => s + n, 0)
-  while (sum < SEG) {
-    let best = 0
-    for (let i = 1; i < 4; i += 1) if (raw[i] - alloc[i] > raw[best] - alloc[best]) best = i
-    alloc[best] += 1
-    sum += 1
-  }
-  while (sum > SEG) {
-    let best = 0
-    for (let i = 1; i < 4; i += 1) if (alloc[i] > alloc[best]) best = i
-    alloc[best] -= 1
-    sum -= 1
-  }
-  return parts.flatMap(([, c], i) => Array.from({ length: alloc[i] }, () => c))
-}
-
-/** Demi-jauge en segments, de gauche (vert) à droite (rouge). */
-const SegmentGauge: FC<{ counts: QuickVerdict['counts']; size?: number }> = ({ counts, size = 96 }) => {
-  const palette = segmentColors(counts)
-  const r = size / 2 - 8
-  const cx = size / 2
-  const cy = size / 2
-  const gap = 0.05
-  const arcs = Array.from({ length: SEG }, (_, i) => {
-    const a0 = Math.PI - (i / SEG) * Math.PI - gap / 2
-    const a1 = Math.PI - ((i + 1) / SEG) * Math.PI + gap / 2
-    const x0 = cx + r * Math.cos(a0)
-    const y0 = cy - r * Math.sin(a0)
-    const x1 = cx + r * Math.cos(a1)
-    const y1 = cy - r * Math.sin(a1)
-    return `M ${x0.toFixed(2)} ${y0.toFixed(2)} A ${r} ${r} 0 0 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`
-  })
+/** La notice : devant, puis le dos qui se déplie dessous. */
+const Leaflet: FC<{ says: string; answer: PromiseAnswer; onHow: () => void }> = ({ says, answer, onHow }) => {
+  const fit = useFit()
+  const open = useSharedValue(0)
+  useEffect(() => {
+    open.value = withDelay(BACK_AT, withTiming(1, { duration: UNFOLD_MS, easing: EASE_OUT, reduceMotion: RM }))
+    const t = setTimeout(haptic.tick, BACK_AT + UNFOLD_MS * 0.7)
+    return () => clearTimeout(t)
+  }, [open])
+  const unfold = useAnimatedStyle(() => ({
+    opacity: interpolate(open.value, [0, 0.2, 1], [0, 1, 1]),
+    transform: [{ perspective: 900 }, { rotateX: `${-86 * (1 - open.value)}deg` }],
+  }))
+  const title = fitFont(19, fit)
+  const detail = fitFont(15.5, fit)
+  const level = LEVEL[answer.level]
+  const pad = { paddingVertical: fitSize(12, fit) }
   return (
-    <View style={{ width: size, alignItems: 'center' }} accessible accessibilityLabel={`${counts.total} ingrédients`}>
-      <Svg width={size} height={size / 2 + 6} viewBox={`0 0 ${size} ${size / 2 + 6}`}>
-        {arcs.map((d, i) => (
-          <Path key={i} d={d} stroke={palette[i]} strokeWidth={9} strokeLinecap="round" fill="none" />
-        ))}
-      </Svg>
-      <Text style={styles.gaugeNum}>{counts.total}</Text>
-      <Text style={styles.gaugeLabel}>ingrédients</Text>
+    <View>
+      <Animated.View entering={fadeUp(FRONT_AT, 10, 380)} style={[styles.front, pad]}>
+        <Text style={[styles.side, { fontSize: fitFont(12, fit) }]}>DEVANT</Text>
+        <Text style={[styles.says, { fontSize: fitFont(17, fit) }]}>{says}</Text>
+      </Animated.View>
+      <Animated.View style={[styles.back, pad, unfold]}>
+        <Text style={[styles.side, styles.sideBack, { fontSize: fitFont(12, fit) }]}>DERRIÈRE</Text>
+        <View style={styles.answer}>
+          <Ionicons name={level.icon} size={Math.round(title * 1.4)} color={level.color} />
+          <Text style={[styles.answerTitle, { fontSize: title, lineHeight: Math.round(title * 1.28) }]}>{answer.title}</Text>
+        </View>
+        <Text style={[styles.answerDetail, { fontSize: detail, lineHeight: Math.round(detail * 1.42), marginTop: fitSize(6, fit) }]}>
+          <Cited text={answer.detail} color={colors.ink} />
+        </Text>
+        <Pressable onPress={onHow} hitSlop={10} accessibilityRole="button" style={[styles.how, { marginTop: fitSize(6, fit) }]}>
+          <Text style={[styles.howText, { fontSize: fitFont(14, fit) }]}>{HOW_LINK}</Text>
+        </Pressable>
+      </Animated.View>
     </View>
   )
 }
 
-export const VerdictStep: FC<StepProps> = ({ draft, next }) => {
-  const p = draft.scanned
-  const [matches, setMatches] = useState<MatchedIngredient[] | null>(null)
-  const [count, setCount] = useState(0)
-  const [failed, setFailed] = useState(false)
-
+/** La phrase de Perle. Verte quand c'est une bonne nouvelle, rose quand ça surprend. */
+const GemBubble: FC<{ gem: Gem; at: number }> = ({ gem, at }) => {
+  const fit = useFit()
+  const size = fitFont(17.5, fit)
   useEffect(() => {
-    if (!p) return
-    let alive = true
-    void (async () => {
-      // Une seconde tentative : sur base froide, le premier appel peut expirer.
-      let r = await matchIngredients(p.ingredientsText)
-      if (!r.ok) r = await matchIngredients(p.ingredientsText)
-      if (!alive) return
-      setFailed(!r.ok)
-      setMatches(r.matches)
-      setCount(r.count)
-    })()
-    return () => {
-      alive = false
-    }
-  }, [p])
-
-  const verdict = useMemo(() => {
-    if (!p || matches === null) return null
-    return buildQuickVerdict({
-      productName: p.name,
-      score: p.score,
-      scoreLabel: p.scoreLabel,
-      ingredientCount: count,
-      matches,
-      skin: draft.skinTest ?? null,
-      restrictions: draft.restrictions,
-      avoidIngredients: draft.restrictionIngredients,
-      sensitive: draft.skinSensitive,
-      personalized: draft.consent?.granted === true,
-    })
-  }, [
-    p,
-    matches,
-    count,
-    draft.skinTest,
-    draft.skinSensitive,
-    draft.restrictions,
-    draft.restrictionIngredients,
-    draft.consent?.granted,
-  ])
-
-  // Le verdict tombe : une alerte se sent (avertissement), une bonne pioche aussi (réussite).
-  const felt = useRef(false)
-  useEffect(() => {
-    if (!verdict || felt.current) return
-    felt.current = true
-    const t = setTimeout(verdict.alerts.length > 0 ? haptic.warning : haptic.success, 380)
+    const feel = gem.mood === 'bon' ? haptic.success : gem.mood === 'surprise' ? haptic.warning : haptic.tick
+    const t = setTimeout(feel, at + 260)
     return () => clearTimeout(t)
-  }, [verdict])
-
-  if (!p) return null
-
-  const clean = verdict?.kind === 'clean' && !failed
-  // Sans consentement, Perle ne connaît pas la peau : elle juge la formule,
-  // jamais « ce produit te convient ».
-  const personalized = draft.consent?.granted === true
-  const bubble = !verdict
-    ? null
-    : failed
-      ? "Je n'ai pas pu lire sa liste en détail cette fois. Tu le retrouveras analysé dans l'app."
-      : verdict.kind === 'alerts'
-        ? personalized
-          ? "Voilà ce que personne ne t'avait dit sur ce produit."
-          : 'Voilà ce que sa composition cache. Complète ton profil beauté pour une lecture faite pour ta peau.'
-        : clean
-          ? personalized
-            ? 'Ce produit te convient. Tu vois, je ne dis pas que du mal des produits.'
-            : "Sa composition est plutôt propre. Complète ton profil beauté et je te dirai s'il convient à ta peau."
-          : personalized
-            ? "Rien de ce que tu évites, mais sa composition reste moyenne. Je t'aiderai à trouver mieux."
-            : "Rien d'alarmant, mais sa composition reste moyenne. Je t'aiderai à trouver mieux."
-  const title = clean
-    ? personalized
-      ? 'Bonne pioche !'
-      : 'Plutôt une bonne composition.'
-    : "Ce que dit l'étiquette.\nCe que dit la composition."
-
+  }, [gem.mood, at])
   return (
-    // Le verdict arrive après la lecture de la liste : l'écran se remet en page
-    // (et se resserre) avec lui, pour tout garder au-dessus du bouton.
-    <StepLayout key={verdict ? 'verdict' : 'lecture'} footer={<PrimaryButton label="Continuer" onPress={next} disabled={!verdict} />}>
-      <Eyebrow>LA DIFFÉRENCE</Eyebrow>
-      <Title size={28}>{title}</Title>
-      <Gap h={18} />
+    <RevealAt delay={at}>
+      <PerleBubble size={58} highlight>
+        <Text style={[styles.gem, { fontSize: size, lineHeight: Math.round(size * 1.36) }]}>
+          <Cited text={gem.text} color={gem.mood === 'bon' ? colors.rating.vert.text : colors.roseDeep} />
+        </Text>
+      </PerleBubble>
+    </RevealAt>
+  )
+}
 
-      {verdict && verdict.claims.length > 0 ? (
-        <Animated.View entering={FadeIn.duration(300)}>
-          <Text style={styles.label}>DEVANT DU FLACON</Text>
-          <View style={styles.claims}>
-            {verdict.claims.map((c) => (
-              <View key={c} style={styles.claim}>
-                <Text style={styles.claimText}>{c}</Text>
-              </View>
-            ))}
-          </View>
-          <Ionicons name="arrow-down" size={22} color={colors.inkLight} style={styles.arrow} />
-        </Animated.View>
-      ) : null}
-
-      <Text style={[styles.label, styles.labelRose]}>CE QUE JE VOIS POUR TOI</Text>
-      <View style={styles.card}>
-        <View style={styles.head}>
-          <View style={styles.thumb}>
-            {p.imageUrl ? (
-              <Image source={{ uri: p.imageUrl }} style={styles.thumbImg} contentFit="contain" cachePolicy="memory-disk" />
-            ) : (
-              <Ionicons name="flask-outline" size={26} color={colors.inkLight} />
-            )}
-          </View>
-          <View style={styles.headTexts}>
-            {p.brand ? <Text style={styles.brand} numberOfLines={1}>{p.brand}</Text> : null}
-            <Text style={styles.name} numberOfLines={3}>{p.name}</Text>
-            {verdict?.scoreLabel && verdict.tone ? (
-              <View style={styles.scoreRow} accessible accessibilityLabel={`Qualité de la composition : ${verdict.scoreLabel}`}>
-                <View style={styles.stars}>
-                  {[0, 1, 2, 3, 4].map((i) => (
-                    <Star3D
-                      key={i}
-                      gradientId={`onb-star-${i}`}
-                      size={17}
-                      palette={
-                        i < STARS_BY_TONE[verdict.starTone]
-                          ? STAR_PALETTE_BY_TONE[verdict.starTone]
-                          : STAR_EMPTY_PALETTE
-                      }
-                    />
-                  ))}
-                </View>
-                <View style={[styles.scorePill, { backgroundColor: TONE_COLORS[verdict.tone].bg }]}>
-                  <Text style={[styles.scoreText, { color: TONE_COLORS[verdict.tone].fg }]}>{verdict.scoreLabel}</Text>
-                </View>
-              </View>
-            ) : null}
-          </View>
-          {verdict ? <SegmentGauge counts={verdict.counts} /> : null}
-        </View>
-
-        {!verdict ? (
-          <View style={styles.loading}>
-            <ActivityIndicator color={colors.rose} />
-            <Text style={styles.loadingText}>Je lis sa liste d'ingrédients…</Text>
-          </View>
-        ) : (
-          <>
-            {verdict.alerts.map((a) => (
-              <Animated.View key={a.title} entering={fadeUp(0, 12, 360)} style={styles.line}>
-                <Ionicons name="warning-outline" size={26} color={colors.rating.orange.DEFAULT} />
-                <View style={styles.lineTexts}>
-                  <Text style={styles.lineTitle}>{a.title}</Text>
-                  <Text style={styles.lineDetail}>{a.detail}</Text>
-                </View>
-              </Animated.View>
-            ))}
-            {verdict.positives.map((a) => (
-              <Animated.View key={a.title} entering={fadeUp(160, 12, 360)} style={styles.line}>
-                <Ionicons name="checkmark-circle-outline" size={26} color={colors.success} />
-                <View style={styles.lineTexts}>
-                  <Text style={styles.lineTitle}>{a.title}</Text>
-                  <Text style={styles.lineDetail}>{a.detail}</Text>
-                </View>
-              </Animated.View>
-            ))}
-            {failed ? (
-              <View style={styles.line}>
-                <Ionicons name="cloud-offline-outline" size={26} color={colors.inkMuted} />
-                <View style={styles.lineTexts}>
-                  <Text style={styles.lineTitle}>Lecture détaillée indisponible</Text>
-                  <Text style={styles.lineDetail}>La connexion a coupé pendant que je lisais sa liste.</Text>
-                </View>
-              </View>
-            ) : verdict.alerts.length === 0 && verdict.positives.length === 0 ? (
-              <View style={styles.line}>
-                <Ionicons name="information-circle-outline" size={26} color={colors.inkMuted} />
-                <View style={styles.lineTexts}>
-                  <Text style={styles.lineTitle}>Rien à signaler pour toi</Text>
-                  <Text style={styles.lineDetail}>Aucun des ingrédients que tu évites.</Text>
-                </View>
-              </View>
-            ) : null}
-          </>
-        )}
-      </View>
-      <Gap h={20} />
-      {bubble ? (
-        <Animated.View entering={FadeIn.delay(250).duration(300)}>
-          <PerleBubble size={50}>{bubble}</PerleBubble>
-        </Animated.View>
-      ) : null}
+/** Un ingrédient interdit : l'écran s'arrête là. Rien à vendre, un avis à demander. */
+const Banned: FC<{ product: ScannedProduct; gem: Gem; onOther: () => void }> = ({ product, gem, onOther }) => {
+  useEffect(() => haptic.warning(), [])
+  return (
+    <StepLayout key="interdit" footer={<PrimaryButton label="Vérifier un autre produit" onPress={onOther} />}>
+      <ProductHead product={product} />
+      <Gap h={26} />
+      <Title size={28} align="left">
+        {BANNED_TITLE}
+      </Title>
+      <Gap h={12} />
+      <Body align="left" size={17} style={styles.ink}>
+        {gem.text}
+      </Body>
+      <Gap h={12} />
+      <Body align="left" size={17} style={styles.inkStrong}>
+        {BANNED_ADVICE}
+      </Body>
     </StepLayout>
   )
 }
 
+const Reading: FC<{
+  product: ScannedProduct
+  reading: ProductReading
+  quality: QuickVerdict
+  list: readonly ReadIngredient[]
+  next: () => void
+}> = ({ product, reading, quality, list, next }) => {
+  const [how, setHow] = useState(false)
+  const { says, answer, gem } = reading
+  const leaflet = says !== null && answer !== null
+  const gemAt = leaflet ? BACK_AT + GEM_AFTER : 450
+  const listAt = gem ? gemAt + LIST_AFTER : gemAt
+  const askAt = listAt + ASK_AFTER
+
+  return (
+    <StepLayout
+      key="verdict"
+      animate={false}
+      footerDelay={300}
+      footer={<PrimaryButton label="Est-il fait pour moi ?" onPress={next} iconRight="arrow-forward" />}
+    >
+      <ProductHead product={product} />
+      <Gap h={14} />
+      {leaflet ? (
+        <Leaflet
+          says={says}
+          answer={answer}
+          onHow={() => {
+            phCapture('how_opened', { where: 'onboarding' })
+            setHow(true)
+          }}
+        />
+      ) : (
+        <Animated.View entering={fadeUp(FRONT_AT, 10, 380)}>
+          <Title size={24} align="left">
+            Voilà ce qu'il y a dedans.
+          </Title>
+        </Animated.View>
+      )}
+      <Gap h={16} />
+      {gem ? <GemBubble gem={gem} at={gemAt} /> : null}
+      <Gap h={16} />
+      <Animated.View entering={fade(listAt - 100, 260)}>
+        <QualityStars quality={quality} delay={listAt} />
+        <InciStrip list={list} marks={[reading.gemPlace, reading.answerPlace]} delay={listAt + 80} />
+      </Animated.View>
+      <Gap h={14} />
+      <Animated.View entering={fadeUp(askAt, 10, 420)}>
+        <Ask />
+      </Animated.View>
+      <HowSheet visible={how} onClose={() => setHow(false)} source={reading.source} />
+    </StepLayout>
+  )
+}
+
+/** Ce qui amène l'écran suivant : l'accord santé arrive avec sa raison. */
+const Ask: FC = () => {
+  const size = fitFont(15.5, useFit())
+  return (
+    <Text style={[styles.ask, { fontSize: size, lineHeight: Math.round(size * 1.4) }]}>
+      Ça, c'est ce qu'il y a dedans.{'\n'}
+      <Text style={styles.askStrong}>Maintenant, la vraie question : est-ce qu'il est fait pour toi ?</Text>
+    </Text>
+  )
+}
+
+export const VerdictStep: FC<StepProps & { onOther: () => void }> = ({ draft, next, onOther }) => {
+  const p = draft.scanned
+  const { read, retry } = useIngredientRead(p)
+
+  const found = useMemo(() => {
+    if (!p || !read?.ok) return null
+    const quality = buildQuickVerdict({
+      productName: p.name,
+      score: p.score,
+      scoreLabel: p.scoreLabel,
+      ingredientCount: read.count,
+      matches: read.matches,
+      skin: null,
+      restrictions: [],
+      personalized: false,
+    })
+    // Même note que ses étoiles : une bonne nouvelle ne tombe pas sur un « Moyen ».
+    const score = p.score === null ? null : applyColorCap(p.score, quality.counts.orange, quality.counts.rouge)
+    return { quality, reading: readProduct({ product: { ...p, score }, promise: draft.promise, list: read.list }) }
+  }, [p, read, draft.promise])
+
+  const told = useRef(false)
+  useEffect(() => {
+    if (!found || told.current) return
+    told.current = true
+    phCapture('verdict_shown', found.reading.measure)
+  }, [found])
+
+  if (!p) return null
+
+  if (!read) {
+    return (
+      <StepLayout key="lecture" footer={<PrimaryButton label="Est-il fait pour moi ?" onPress={next} disabled />}>
+        <ProductHead product={p} />
+        <Gap h={34} />
+        <View style={styles.loading}>
+          <ActivityIndicator color={colors.rose} />
+          <Body>Je lis sa liste d'ingrédients…</Body>
+        </View>
+      </StepLayout>
+    )
+  }
+
+  if (!found) {
+    return (
+      <StepLayout
+        key="echec"
+        footer={
+          <>
+            <PrimaryButton label="Réessayer" onPress={retry} />
+            <TextLink label="Continuer sans" onPress={next} />
+          </>
+        }
+      >
+        <ProductHead product={p} />
+        <Gap h={26} />
+        <PerleBubble>Je n'ai pas pu lire sa liste. La connexion a coupé.</PerleBubble>
+      </StepLayout>
+    )
+  }
+
+  const { reading, quality } = found
+  if (reading.banned && reading.gem) return <Banned product={p} gem={reading.gem} onOther={onOther} />
+  return <Reading product={p} reading={reading} quality={quality} list={read.list} next={next} />
+}
+
 const styles = StyleSheet.create({
-  label: {
-    fontFamily: fontFamilies.semiBold,
-    fontSize: 12.5,
-    letterSpacing: 2,
-    color: colors.inkMuted,
-    marginBottom: 10,
-  },
-  labelRose: { color: colors.rose },
-  claims: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
+  loading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12 },
+  ink: { color: colors.ink },
+  inkStrong: { color: colors.ink, fontFamily: fontFamilies.semiBold },
+
+  front: {
     backgroundColor: colors.gray100,
-    borderRadius: 18,
-    padding: 12,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    paddingHorizontal: 18,
+    gap: 2,
   },
-  claim: {
-    borderWidth: 1,
-    borderColor: colors.gray300,
-    borderRadius: 999,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    backgroundColor: colors.gray50,
-  },
-  claimText: { fontFamily: fontFamilies.regular, fontSize: 14.5, color: colors.inkMuted },
-  arrow: { alignSelf: 'center', marginVertical: 10 },
-  card: {
+  back: {
     backgroundColor: colors.surface,
-    borderRadius: 20,
     borderWidth: 1.5,
     borderColor: colors.rose,
-    padding: 16,
+    borderBottomLeftRadius: 20,
+    borderBottomRightRadius: 20,
+    paddingHorizontal: 17,
+    transformOrigin: 'top',
   },
-  head: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingBottom: 12 },
-  thumb: {
-    width: 64,
-    height: 64,
-    borderRadius: 14,
-    backgroundColor: colors.roseSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-  },
-  thumbImg: { width: 58, height: 58 },
-  headTexts: { flex: 1, gap: 3 },
-  brand: { fontFamily: fontFamilies.regular, fontSize: 13, color: colors.inkMuted },
-  name: { fontFamily: fontFamilies.semiBold, fontSize: 16, lineHeight: 21, color: colors.ink },
-  scoreRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 6 },
-  stars: { flexDirection: 'row', gap: 1 },
-  scorePill: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
-  scoreText: { fontFamily: fontFamilies.bold, fontSize: 13.5 },
-  gaugeNum: { fontFamily: fontFamilies.bold, fontSize: 22, color: colors.ink, marginTop: -24 },
-  gaugeLabel: { fontFamily: fontFamilies.regular, fontSize: 11.5, color: colors.inkMuted },
-  loading: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 16, borderTopWidth: 1, borderTopColor: colors.border },
-  loadingText: { fontFamily: fontFamilies.regular, fontSize: 15, color: colors.inkMuted },
-  line: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 14,
-    paddingVertical: 14,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-  },
-  lineTexts: { flex: 1, gap: 3 },
-  lineTitle: { fontFamily: fontFamilies.semiBold, fontSize: 15.5, lineHeight: 21, color: colors.ink },
-  lineDetail: { fontFamily: fontFamilies.regular, fontSize: 14, lineHeight: 19, color: colors.inkMuted },
+  side: { fontFamily: fontFamilies.bold, letterSpacing: 2, color: colors.inkMuted },
+  sideBack: { color: colors.rose, marginBottom: 4 },
+  says: { fontFamily: fontFamilies.semiBold, color: colors.ink },
+  answer: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  answerTitle: { flex: 1, fontFamily: fontFamilies.bold, letterSpacing: -0.3, color: colors.ink },
+  answerDetail: { fontFamily: fontFamilies.regular, color: colors.inkMuted },
+  how: { alignSelf: 'flex-start', paddingVertical: 2 },
+  howText: { fontFamily: fontFamilies.medium, color: colors.roseDeep, textDecorationLine: 'underline' },
+
+  gem: { fontFamily: fontFamilies.semiBold, color: colors.ink },
+  ask: { fontFamily: fontFamilies.regular, color: colors.inkMuted, textAlign: 'center' },
+  askStrong: { fontFamily: fontFamilies.bold, color: colors.ink },
 })

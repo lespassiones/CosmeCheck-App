@@ -154,13 +154,8 @@ describe('écran et bouton', () => {
     hasScannedProduct: true,
     hasProductScore: true,
   }
-  it('après le score de compatibilité, en dernier (puis engagement et paywall)', () => {
-    const steps = visibleSteps({ ...ctx, hasGoalBasis: true })
-    expect(steps.slice(-5)).toEqual(['montage', 'compat', 'goalsCoverage', 'commit', 'paywall'])
-  })
-  it('caché sans base d’objectif, sans produit, ou sans consentement santé', () => {
-    expect(visibleSteps({ ...ctx, hasGoalBasis: false })).not.toContain('goalsCoverage')
-    expect(visibleSteps({ ...ctx, hasGoalBasis: true, hasScannedProduct: false })).not.toContain('goalsCoverage')
+  it('sorti du parcours le 31/12/2026 (les objectifs se voient dans la routine), toujours une donnée de santé', () => {
+    expect(visibleSteps(ctx)).not.toContain('goalsCoverage')
     expect(HEALTH_STEPS.has('goalsCoverage')).toBe(true)
   })
   it('le bouton pousse à compléter ce qui manque', () => {

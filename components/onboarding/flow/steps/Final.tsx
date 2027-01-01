@@ -6,12 +6,13 @@
  * système ne s'ouvre qu'après le oui. Aucune fausse boîte « Autoriser /
  * Refuser » n'est dessinée : Apple refuse les écrans qui imitent le système.
  *
- * Montage : 3 à 4 secondes pendant lesquelles chaque ligne cite une réponse.
+ * Montage : 3 à 4 secondes de vrai travail (relire sa liste, noter son produit
+ * pour elle, chercher mieux). Une ligne se coche quand son étape est finie.
  * À la place de l'avis de la maquette, un chiffre vérifiable : on n'affiche
  * aucun témoignage tant qu'on n'a pas de vrais avis, publiés avec accord.
  */
 
-import { useEffect, useRef, useState, type FC } from 'react'
+import { useEffect, useMemo, useState, type FC } from 'react'
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
 import { Image } from 'expo-image'
 import { Ionicons } from '@expo/vector-icons'
@@ -37,7 +38,11 @@ import {
   saveNotifPromptState,
 } from '@/lib/notifications/optInStorage'
 import { markNotifPromptGranted, markNotifPromptSkipped } from '@/lib/notifications/optInPrompt'
+import { parseInciList } from '@/lib/inci/parser'
+import { GOOD_FOR_YOU, compatFor, findBetter, kindOf } from '@/lib/onboarding/alternative'
 import { CATALOG_SIZE_LABEL, RESTRICTION_OPTIONS, montageLines } from '@/lib/onboarding/content'
+import { productPart, skinFor } from '@/lib/onboarding/product'
+import { readIngredients } from '@/components/onboarding/flow/useIngredientRead'
 import { Sparkle } from '@/components/onboarding/flow/icons'
 import { haptic } from '@/lib/haptics'
 import { softScaleIn } from '@/components/onboarding/flow/motion'
@@ -183,40 +188,86 @@ const FloatingPerle = selfAnimated<FC>(() => {
   )
 })
 
+/** Chaque ligne reste assez longtemps pour être lue, même quand le travail est déjà fait. */
 const LINE_MS = 850
 
-export const MontageStep: FC<StepProps> = ({ draft, next }) => {
-  const shorts = draft.restrictions
-    .map((k) => RESTRICTION_OPTIONS.find((o) => o.key === k)?.short)
-    .filter((s): s is string => Boolean(s))
-  const lines = montageLines({ skin: draft.skinTest ?? null, restrictionShorts: shorts })
+export const MontageStep: FC<StepProps> = ({ draft, update, next }) => {
+  const p = draft.scanned ?? null
+  const scored = p !== null && typeof p.score === 'number'
+  /** `null` : son score n'est pas encore connu, la dernière ligne attend. */
+  const [searching, setSearching] = useState<boolean | null>(scored ? null : false)
+  const [looked, setLooked] = useState(0)
   const [done, setDone] = useState(0)
-  const finished = useRef(false)
+  const [answers] = useState(draft)
 
+  const lines = useMemo(() => {
+    const shorts = answers.restrictions
+      .map((k) => RESTRICTION_OPTIONS.find((o) => o.key === k)?.short)
+      .filter((s): s is string => Boolean(s))
+    return montageLines({
+      skin: skinFor(answers, p ? productPart(p) : 'visage').skin,
+      restrictionShorts: shorts,
+      avoids: shorts.length > 0 || answers.restrictionIngredients.length > 0,
+      personal: answers.consent?.granted === true,
+      product:
+        p && scored
+          ? { ingredients: parseInciList(p.ingredientsText).length, kind: kindOf(p.name), part: productPart(p) }
+          : null,
+      searching: searching === true,
+    })
+  }, [answers, p, scored, searching])
+
+  // Le vrai travail : relire sa liste, noter son produit pour elle, chercher
+  // mieux. Une ligne se coche quand son étape est finie, jamais avant.
   useEffect(() => {
-    if (done > 0 && done < lines.length) haptic.tick()
-    if (done >= lines.length) {
-      if (finished.current) return
-      finished.current = true
-      haptic.success()
-      const t = setTimeout(next, 650)
-      return () => clearTimeout(t)
+    let alive = true
+    const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+    const tick = (n: number) => {
+      if (!alive) return
+      setDone(n)
+      haptic.tick()
     }
-    const t = setTimeout(() => setDone((d) => d + 1), LINE_MS)
-    return () => clearTimeout(t)
-  }, [done, lines.length, next])
+    void (async () => {
+      const read = p && scored ? readIngredients(p) : null
+      const [list] = await Promise.all([read, pause(LINE_MS)])
+      tick(1)
+      const compat = p && list ? compatFor(answers, p, list) : null
+      const better = compat && alive ? findBetter(answers, compat.score) : null
+      if (compat && alive) setSearching(compat.score < GOOD_FOR_YOU)
+      await pause(LINE_MS)
+      tick(2)
+      const [found] = await Promise.all([better, pause(LINE_MS)])
+      if (!alive) return
+      if (compat) {
+        update({
+          compatSummary: { score: compat.score, label: compat.label, watch: compat.badPoints.length },
+          better: found?.list ?? [],
+        })
+      }
+      setLooked(found?.looked ?? 0)
+      setDone(3)
+      haptic.success()
+      await pause(found?.looked ? 1100 : 650)
+      if (alive) next()
+    })()
+    return () => {
+      alive = false
+    }
+    // Une seule fois : les réponses ne changent pas pendant le calcul.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   return (
     <StepLayout contentStyle={styles.montage}>
       <FloatingPerle />
-      <Title size={24}>{'Je règle CosmeCheck\nsur ta peau…'}</Title>
+      <Title size={24}>{scored ? 'Je prépare ta réponse…' : 'Je prépare ton appli…'}</Title>
       <Gap h={20} />
       <View style={styles.lines}>
         {lines.map((l, i) => {
           const isDone = i < done
           const isCurrent = i === done
           return (
-            <Animated.View key={l} entering={FadeIn.delay(i * 120).duration(300)} style={styles.lineRow}>
+            <Animated.View key={i} entering={FadeIn.delay(i * 120).duration(300)} style={styles.lineRow}>
               {isDone ? (
                 <Animated.View entering={softScaleIn(0, 0.6, 240)} style={styles.checkDot}>
                   <Ionicons name="checkmark" size={18} color={colors.surface} />
@@ -228,7 +279,16 @@ export const MontageStep: FC<StepProps> = ({ draft, next }) => {
               ) : (
                 <View style={styles.pendingDot} />
               )}
-              <Text style={[styles.lineText, !isDone && !isCurrent && styles.lineTextPending]}>{l}</Text>
+              <Text
+                style={[
+                  styles.lineText,
+                  !isDone && !isCurrent && styles.lineTextPending,
+                  i === 2 && searching === null && styles.waiting,
+                ]}
+              >
+                {/* Le compte exact des produits du rayon, une fois regardés. */}
+                {i === 2 && isDone && looked > 0 ? `${looked} produits du même rayon regardés.` : l}
+              </Text>
             </Animated.View>
           )
         })}
@@ -300,6 +360,7 @@ const styles = StyleSheet.create({
   pendingDot: { width: 32, height: 32, borderRadius: 16, borderWidth: 2, borderColor: colors.roseSoft },
   lineText: { flex: 1, fontFamily: fontFamilies.semiBold, fontSize: 16.5, lineHeight: 22, color: colors.ink },
   lineTextPending: { color: colors.inkLight },
+  waiting: { opacity: 0 },
   proof: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, marginTop: 20 },
   laurel: { width: 22, height: 50 },
   proofCol: { alignItems: 'center' },

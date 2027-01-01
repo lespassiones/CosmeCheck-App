@@ -118,20 +118,12 @@ function useIllustrationFit(natural: number, min: number) {
   }
 }
 
-const Dots: FC<{ active: 0 | 1 }> = ({ active }) => (
-  <View style={styles.dots} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-    <View style={[styles.dot, active === 0 && styles.dotOn]} />
-    <View style={[styles.dot, active === 1 && styles.dotOn]} />
-  </View>
-)
-
-const Footer: FC<HookProps & { active: 0 | 1 }> = ({ onStart, onSignIn, active }) => {
+const Footer: FC<HookProps & { label: string }> = ({ onStart, onSignIn, label }) => {
   const insets = useSafeAreaInsets()
   return (
     <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) + 4 }]}>
       <View style={styles.column}>
-        <Dots active={active} />
-        <PrimaryButton label="Commencer" onPress={onStart} />
+        <PrimaryButton label={label} onPress={onStart} />
         <Text style={styles.signin}>
           Tu as déjà un compte ?{' '}
           <Text style={styles.signinLink} onPress={onSignIn} accessibilityRole="link">
@@ -207,7 +199,7 @@ export const HookFront: FC<HookProps> = (props) => {
           </Animated.View>
         </View>
       </ScrollView>
-      <Footer {...props} active={0} />
+      <Footer {...props} label="Vérifier un de mes produits" />
     </View>
   )
 }
@@ -332,7 +324,7 @@ export const HookTranslator: FC<HookProps> = (props) => {
           </Animated.Text>
         </View>
       </ScrollView>
-      <Footer {...props} active={1} />
+      <Footer {...props} label="Commencer" />
     </View>
   )
 }
@@ -383,9 +375,6 @@ const styles = StyleSheet.create({
   proofSep: { width: 1, alignSelf: 'stretch', backgroundColor: colors.border, marginVertical: 4 },
 
   footer: { paddingHorizontal: GUTTER, paddingTop: 8, backgroundColor: colors.bg },
-  dots: { flexDirection: 'row', justifyContent: 'center', gap: 8, marginBottom: 16 },
-  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.border },
-  dotOn: { width: 24, backgroundColor: colors.rose },
   signin: {
     fontFamily: fontFamilies.regular,
     fontSize: 15,

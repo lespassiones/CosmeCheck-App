@@ -29,6 +29,7 @@ export interface MatchedIngredient {
   position_idx: number
   slug?: string | null
   name: string | null
+  translation_fr?: string | null
   color_rating: string | null
   tags: string[] | null
   match_kind: string | null

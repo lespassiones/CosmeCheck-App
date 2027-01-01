@@ -289,7 +289,7 @@ export function buildOnboardingCompat(input: CompatInput): OnboardingCompat | nu
     if (points.length >= 2) break
   }
   const without = withoutLabel(respected)
-  if (without) points.push(`${without}, comme tu le veux`)
+  if (without) points.push(`${without}, comme tu l'as demandé`)
   if (watch.length > 0 && watchHits.length === 0 && skinWord) {
     points.push(`Rien de ce que je surveille pour ta peau ${skinWord}`)
   }

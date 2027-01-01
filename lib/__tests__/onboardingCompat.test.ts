@@ -42,7 +42,7 @@ describe('buildOnboardingCompat', () => {
     expect(c!.goodPoints).toEqual([
       'Glycérine, pour ton objectif « une peau bien hydratée »',
       'Niacinamide, pour resserrer les pores de ta peau grasse',
-      'Sans parfum, comme tu le veux',
+      "Sans parfum, comme tu l'as demandé",
     ])
   })
 

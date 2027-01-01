@@ -15,6 +15,7 @@
 import { db, supabase } from '@/lib/supabase/client'
 import { parseInciList } from '@/lib/inci/parser'
 import type { ScannedProduct } from '@/lib/onboarding/draft'
+import type { Ing } from '@/lib/onboarding/promise'
 import type { MatchedIngredient } from '@/lib/onboarding/verdict'
 
 interface CatalogRow {
@@ -25,9 +26,10 @@ interface CatalogRow {
   ingredients_text: string | null
   score: number | null
   score_label: string | null
+  category?: string | null
 }
 
-const COLUMNS = 'ean, brand, name, image_url, ingredients_text, score, score_label'
+const COLUMNS = 'ean, brand, name, image_url, ingredients_text, score, score_label, category'
 
 /** Requêtes PostgREST non typées (la table n'est pas dans `Database`). */
 interface CatalogQuery {
@@ -55,6 +57,7 @@ export function toScannedProduct(row: CatalogRow): ScannedProduct | null {
     ingredientsText: inci,
     score: typeof row.score === 'number' ? row.score : null,
     scoreLabel: row.score_label ?? null,
+    category: row.category?.trim() || null,
   }
 }
 
@@ -172,8 +175,41 @@ export async function fetchPopularProducts(max = 6): Promise<ScannedProduct[]> {
 /**
  * `ok: false` quand la lecture a échoué (réseau, délai du rôle anonyme) : le
  * verdict ne doit alors RIEN conclure, surtout pas « rien à signaler ».
+ * `list` : TOUTE la liste, dans l'ordre de l'emballage, ingrédients non reconnus
+ * compris. C'est elle qui donne les places (« 2e sur 21 »).
  */
-export type IngredientRead = { matches: MatchedIngredient[]; count: number; ok: boolean }
+export type IngredientRead = { matches: MatchedIngredient[]; count: number; ok: boolean; list: ReadIngredient[] }
+
+/** Un ingrédient à sa place, avec sa couleur dans notre base (`null` : pas reconnu). */
+export interface ReadIngredient extends Ing {
+  rating: string | null
+}
+
+/**
+ * La liste de l'emballage, une ligne par ingrédient. Une correspondance
+ * approximative (« suggestion ») ne compte pas : on ne cite jamais un ingrédient
+ * qu'on a seulement deviné.
+ */
+export function toIngredientList(
+  tokens: readonly { raw: string }[],
+  rows: readonly MatchedIngredient[],
+): ReadIngredient[] {
+  const byIndex = new Map(rows.filter(isRecognized).map((r) => [r.position_idx, r]))
+  return tokens.map((token, i) => {
+    const row = byIndex.get(i)
+    return {
+      position: i + 1,
+      slug: row?.slug ?? null,
+      name: row?.name ?? token.raw,
+      fr: row?.translation_fr ?? null,
+      tags: row?.tags ?? [],
+      rating: row?.color_rating ?? null,
+    }
+  })
+}
+
+const isRecognized = (r: MatchedIngredient): boolean =>
+  Boolean(r && r.name) && r.match_kind !== 'none' && r.match_kind !== 'suggestion'
 
 /**
  * Lectures réussies de la session, par liste : le verdict, le score et les
@@ -197,19 +233,22 @@ export async function matchIngredients(ingredientsText: string): Promise<Ingredi
 
 async function fetchMatches(ingredientsText: string): Promise<IngredientRead> {
   const tokens = parseInciList(ingredientsText)
-  if (tokens.length === 0) return { matches: [], count: 0, ok: false }
+  if (tokens.length === 0) return { matches: [], count: 0, ok: false, list: [] }
   try {
     const { data, error } = await supabase.rpc(
       'cosme_check_match_inci_batch' as never,
       { p_tokens: tokens.map((t) => t.normalized) } as never,
     )
-    if (error || !Array.isArray(data)) return { matches: [], count: tokens.length, ok: false }
-    const rows = (data as MatchedIngredient[]).filter(
-      (r) => r && r.match_kind !== 'none' && r.match_kind !== 'suggestion',
-    )
-    return { matches: rows, count: tokens.length, ok: true }
+    if (error || !Array.isArray(data)) return { matches: [], count: tokens.length, ok: false, list: [] }
+    const rows = data as MatchedIngredient[]
+    return {
+      matches: rows.filter((r) => r && r.match_kind !== 'none' && r.match_kind !== 'suggestion'),
+      count: tokens.length,
+      ok: true,
+      list: toIngredientList(tokens, rows),
+    }
   } catch {
-    return { matches: [], count: tokens.length, ok: false }
+    return { matches: [], count: tokens.length, ok: false, list: [] }
   }
 }
 

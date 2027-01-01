@@ -52,7 +52,8 @@ const invite: StepContext = {
   hasKnownName: false,
   hasScannedProduct: true,
   hasProductScore: true,
-  hasGoalBasis: true,
+  hasAlternative: true,
+  productPart: 'visage',
 }
 
 describe('invité qui refuse', () => {
@@ -61,7 +62,7 @@ describe('invité qui refuse', () => {
   it("voit l'offre avant le compte, comme dernière étape", () => {
     const steps = visibleSteps(invite)
     expect(steps[steps.length - 1]).toBe('paywall')
-    expect(nextStep('commit', steps)).toBe('paywall')
+    expect(nextStep('alternative', steps)).toBe('paywall')
   })
 
   it('« Plus tard » mène au compte, même app fermée puis rouverte', () => {

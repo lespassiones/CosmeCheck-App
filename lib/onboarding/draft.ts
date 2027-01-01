@@ -24,6 +24,8 @@ import type {
 } from '@/lib/onboarding/content'
 import type { StepId } from '@/lib/onboarding/steps'
 import type { PainKey, SinceKey, TriedKey } from '@/lib/onboarding/qualify'
+import type { BetterProduct } from '@/lib/onboarding/alternative'
+import type { PromiseKey } from '@/lib/onboarding/promise'
 
 export const DRAFT_STORAGE_KEY = 'cosmecheck:onboarding_draft:v1'
 
@@ -39,6 +41,8 @@ export interface ScannedProduct {
   ingredientsText: string
   score: number | null
   scoreLabel: string | null
+  /** Rayon du catalogue (`l1/l2/l3`), s'il est connu. */
+  category?: string | null
 }
 
 export interface OnboardingDraft {
@@ -92,6 +96,10 @@ export interface OnboardingDraft {
   /** Engagement gardé appuyé en fin de parcours. */
   committed?: boolean
   scanned?: ScannedProduct | null
+  /** Ce que le devant du flacon promet, d'après elle (31/12/2026). */
+  promise?: PromiseKey
+  /** Vrais produits qui lui vont mieux que le sien, trouvés pendant le calcul. */
+  better?: BetterProduct[]
   hair: HairConcern[]
   hairOk?: boolean
   notifications?: 'granted' | 'denied' | 'skipped'
@@ -120,6 +128,11 @@ export function emptyDraft(now = new Date()): OnboardingDraft {
   }
 }
 
+/** Un autre produit : tout ce qui avait été dit ou calculé sur l'ancien s'efface. */
+export function withProduct(scanned: ScannedProduct | null | undefined): Partial<OnboardingDraft> {
+  return { scanned, promise: undefined, better: undefined, compatSummary: undefined }
+}
+
 /** Lecture défensive : un brouillon abîmé ou périmé vaut « pas de brouillon ». */
 export function parseDraft(raw: string | null, now = Date.now()): OnboardingDraft | null {
   if (!raw) return null
@@ -143,6 +156,7 @@ export function parseDraft(raw: string | null, now = Date.now()): OnboardingDraf
       goals: Array.isArray(d.goals) ? d.goals : [],
       restrictions: Array.isArray(d.restrictions) ? d.restrictions : [],
       hair: Array.isArray(d.hair) ? d.hair : [],
+      better: Array.isArray(d.better) ? d.better : undefined,
       completed: d.completed === true,
     } as OnboardingDraft
   } catch {

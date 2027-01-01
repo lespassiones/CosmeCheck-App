@@ -1,5 +1,10 @@
 /**
- * A3 : « Ce que tu me confies, et pourquoi ».
+ * « Pour te répondre, j'ai quelques questions sur ta peau. » : l'accord santé.
+ *
+ * Depuis le 31/12/2026, il suit le verdict au lieu d'ouvrir le parcours : la
+ * raison de le demander est à l'écran d'avant (« est-ce qu'il est fait pour
+ * toi ? »). Dans la 1.0.10, 10 personnes sur 14 le passaient, sans avoir encore
+ * rien vu.
  *
  * Consentement explicite aux données de santé (RGPD, articles 6.1.a et 9.2.a),
  * recueilli AVANT la première question sur la peau. Trois règles héritées de
@@ -26,7 +31,9 @@ import { fontFamilies } from '@/constants/typography'
 import { LegalModal, type LegalDoc } from '@/components/legal/LegalModal'
 import { ConsentDetails } from '@/components/consent/ConsentDetails'
 import { ONBOARDING_CONSENT_VERSION } from '@/lib/onboarding/buildPreferences'
+import { phCapture } from '@/lib/analytics/posthog'
 import { haptic } from '@/lib/haptics'
+import { productPart, yours } from '@/lib/onboarding/product'
 import { FLOW_MAX_WIDTH, GUTTER, PrimaryButton } from '@/components/onboarding/flow/ui'
 import type { StepProps } from '@/components/onboarding/flow/types'
 
@@ -49,13 +56,19 @@ const BLOCKS = [
   },
 ]
 
-export const ConsentStep: FC<StepProps & { asSheet: boolean }> = ({ update, next, asSheet }) => {
+export const ConsentStep: FC<StepProps & { asSheet: boolean }> = ({ draft, update, next, asSheet }) => {
   const insets = useSafeAreaInsets()
   const [checked, setChecked] = useState(false)
   const [legalDoc, setLegalDoc] = useState<LegalDoc | null>(null)
   const [detailsOpen, setDetailsOpen] = useState(false)
 
+  const part = draft.scanned ? productPart(draft.scanned) : 'visage'
+  const title = draft.scanned
+    ? `Pour te répondre, j'ai quelques questions sur ${yours(part)}.`
+    : "Pour choisir ce qui va à ta peau, j'ai quelques questions."
+
   const decide = (granted: boolean) => {
+    phCapture('consent_answered', { granted, where: 'onboarding' })
     if (granted) haptic.success()
     else haptic.selection()
     update({
@@ -74,7 +87,7 @@ export const ConsentStep: FC<StepProps & { asSheet: boolean }> = ({ update, next
     <View style={[styles.sheet, asSheet ? styles.sheetFloating : styles.sheetFull]}>
       <ScrollView contentContainerStyle={styles.sheetScroll} showsVerticalScrollIndicator={false}>
         <View style={styles.topRow}>
-          <Text style={styles.eyebrow}>AVANT DE COMMENCER</Text>
+          <Text style={styles.eyebrow}>AVANT DE CONTINUER</Text>
           <Pressable
             onPress={() => decide(false)}
             hitSlop={10}
@@ -85,8 +98,9 @@ export const ConsentStep: FC<StepProps & { asSheet: boolean }> = ({ update, next
           </Pressable>
         </View>
         <Text style={styles.title} accessibilityRole="header">
-          Ce que tu me confies,{'\n'}et pourquoi
+          {title}
         </Text>
+        <Text style={styles.lead}>La loi les appelle des données de santé. C'est toi qui décides.</Text>
         <View style={styles.blocks}>
           {BLOCKS.map((b, i) => (
             <Animated.View
@@ -200,6 +214,13 @@ const styles = StyleSheet.create({
     letterSpacing: -0.5,
     color: colors.ink,
     marginTop: 10,
+  },
+  lead: {
+    fontFamily: fontFamilies.regular,
+    fontSize: 16,
+    lineHeight: 23,
+    color: colors.ink,
+    marginTop: 8,
     marginBottom: 14,
   },
   blocks: { gap: 10 },

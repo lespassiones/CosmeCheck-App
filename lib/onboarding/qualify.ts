@@ -8,7 +8,8 @@
  *   - B : prix moyen d'un soin (`PRICE_OPTIONS`), d'où les euros perdus cette
  *     année en produits arrêtés (`wastedEuros`), repris au plan et au paywall ;
  *   - C : depuis quand dure le souci (`SINCE_OPTIONS`) et ce qui a déjà été
- *     essayé (`TRIED_OPTIONS`), juste avant « La vérité » ;
+ *     essayé (`TRIED_OPTIONS`), sur un seul écran depuis le 31/12/2026 ; les
+ *     deux reviennent dans la phrase la plus forte de l'offre (`storyLine`) ;
  *   - E : l'engagement à garder appuyé, juste avant l'offre (`COMMIT_*`) ;
  *   - G : sur ce même écran, ce que signer n'est pas : un achat (`commitNotice`).
  *
@@ -120,12 +121,16 @@ export function wasteReceipt(
 // ── C : depuis quand, et ce qui a été essayé ─────────────────────────────
 export type SinceKey = 'semaines' | 'mois' | 'an' | 'toujours'
 
-/** Ordre = frise du temps, du plus court au plus long. */
-export const SINCE_OPTIONS: { key: SinceKey; label: string; reaction: string }[] = [
-  { key: 'semaines', label: 'Quelques semaines', reaction: "On s'y prend tôt : c'est le meilleur moment pour trouver le coupable." },
-  { key: 'mois', label: 'Quelques mois', reaction: 'Des mois, c\'est long. Et si la réponse était déjà dans ta salle de bain ?' },
-  { key: 'an', label: "Plus d'un an", reaction: "Plus d'un an, c'est long. Et si un de tes produits y était pour quelque chose ?" },
-  { key: 'toujours', label: 'Depuis toujours, ou presque', reaction: 'Depuis toujours ? Alors regardons enfin du côté qu\'on oublie : la composition.' },
+/**
+ * Ordre = frise du temps, du plus court au plus long. `since` : la réponse une
+ * fois repliée, et reprise dans l'offre. Plus de réaction ici (31/12/2026) : les
+ * anciennes laissaient croire qu'un de ses produits était la cause.
+ */
+export const SINCE_OPTIONS: { key: SinceKey; label: string; since: string }[] = [
+  { key: 'semaines', label: 'Quelques semaines', since: 'depuis quelques semaines' },
+  { key: 'mois', label: 'Quelques mois', since: 'depuis quelques mois' },
+  { key: 'an', label: "Plus d'un an", since: "depuis plus d'un an" },
+  { key: 'toujours', label: 'Depuis toujours, ou presque', since: 'depuis toujours, ou presque' },
 ]
 
 /**
@@ -153,21 +158,45 @@ export const TRIED_OPTIONS: { key: TriedKey; label: string }[] = [
   { key: 'rien', label: 'Rien encore' },
 ]
 
-export const TRIED_QUESTION = "Pour t'en débarrasser, qu'est-ce que tu as déjà essayé ? Coche tout."
-
-/** La tuile qui apparaît sous ses réponses : la piste qu'il reste, lire la composition. */
-export const TRIED_MISSING = {
-  title: 'Lire la composition',
-  tried: 'La piste qui manque',
-  none: 'On commence par là',
-} as const
+export const TRIED_QUESTION = 'Et tu as déjà essayé quoi ? Coche tout.'
 
 export function triedReaction(tried: readonly TriedKey[]): string | null {
   if (tried.length === 0) return null
   if (tried.includes('rien')) return "Parfait, on commence par le plus simple : lire ce qu'il y a vraiment dedans."
-  if (tried.length === 1)
-    return "Il te reste la piste la plus simple : lire ce qu'il y a vraiment dedans. C'est exactement mon métier."
-  return `${tried.length} pistes essayées. Il en reste une : lire ce qu'il y a vraiment dedans. C'est exactement mon métier.`
+  if (tried.length === 1) return "Il te reste la piste la plus simple : lire ce qu'il y a vraiment dedans."
+  return `${tried.length} pistes essayées. Il en reste une : lire ce qu'il y a vraiment dedans.`
+}
+
+/** « la pharmacie, les avis en ligne et des produits plus chers » : ses réponses, dites à la suite. */
+const TRIED_SAID: Record<Exclude<TriedKey, 'rien' | 'dermato'>, string> = {
+  pharmacie: 'la pharmacie',
+  avis: 'les avis en ligne',
+  reseaux: 'les vidéos',
+  cher: 'des produits plus chers',
+}
+
+const listFr = (items: readonly string[]): string =>
+  items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} et ${items[items.length - 1]}`
+
+/**
+ * La phrase forte de l'offre, faite de SES réponses : « Tes boutons, depuis plus
+ * d'un an. Tu as essayé la pharmacie, les avis en ligne et des produits plus
+ * chers. Il te reste une piste : savoir ce que tu mets sur ta peau. »
+ *
+ *   - « dermato » cochée : jamais l'appli contre un médecin ;
+ *   - « Rien encore » : on commence par le plus simple ;
+ *   - une réponse pas donnée : la phrase saute. Aucune cause n'est annoncée.
+ */
+export function storyLine(p: { mine: string | null; since: SinceKey | null | undefined; tried: readonly TriedKey[] }): string | null {
+  const since = SINCE_OPTIONS.find((o) => o.key === p.since)?.since
+  if (!p.mine || !since || p.tried.length === 0) return null
+  const start = `${p.mine.charAt(0).toUpperCase()}${p.mine.slice(1)}, ${since}.`
+  if (p.tried.includes('dermato')) return `${start} En plus de ton suivi, une piste simple : savoir ce que tu mets sur ta peau.`
+  if (p.tried.includes('rien')) return `${start} On commence par le plus simple : savoir ce que tu mets sur ta peau.`
+  const said = p.tried
+    .filter((k): k is keyof typeof TRIED_SAID => k in TRIED_SAID)
+    .map((k) => TRIED_SAID[k])
+  return `${start} Tu as essayé ${listFr(said)}. Il te reste une piste : savoir ce que tu mets sur ta peau.`
 }
 
 // ── E et G : l'engagement, et ce qu'il n'est pas ─────────────────────────
