@@ -11,6 +11,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useAuth } from '@/hooks/useAuth'
 import { useProfile } from '@/hooks/useProfile'
 import { INFERRED } from '@/lib/offer/profileDraft'
+import { secretKey } from '@/lib/storage/secretKey'
 import { db } from '@/lib/supabase/client'
 
 /** Le serveur les refait quelques minutes après un changement de profil. */
@@ -41,7 +42,7 @@ export function useAnswers(): Answers {
   const preferences = profile?.preferences as Record<string, unknown> | undefined
   const userId = user?.id ?? null
   const { data, isPending } = useQuery({
-    queryKey: ['inferred-sensitivities', userId, preferences?.skin ?? null],
+    queryKey: ['inferred-sensitivities', userId, secretKey(preferences?.skin)],
     enabled: Boolean(userId && profile),
     staleTime: STALE_MS,
     retry: 1,

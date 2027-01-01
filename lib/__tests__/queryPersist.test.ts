@@ -2,6 +2,9 @@
  * queryPersist — predicate de persistance des queryKeys react-query.
  * Test pur (env node).
  */
+import { readFileSync } from 'fs'
+import { join } from 'path'
+
 import {
   QUERY_PERSIST_BUSTER,
   QUERY_PERSIST_KEY,
@@ -9,6 +12,27 @@ import {
   shouldDehydrateQuery,
   shouldPersistQueryKey,
 } from '@/lib/storage/queryPersist'
+import { secretKey } from '@/lib/storage/secretKey'
+
+describe('ses réponses de santé ne restent pas sur le téléphone', () => {
+  const answers = { skin: { otherNotes: 'je suis enceinte', concerns: ['acne'] } }
+
+  it('une clé qui dépend de ses réponses ne les contient pas', () => {
+    const key = JSON.stringify(['first-swap', secretKey(answers)])
+    expect(key).not.toMatch(/enceinte|acne/)
+    expect(secretKey(answers)).not.toBe(secretKey({ skin: { concerns: ['acne'] } }))
+    expect(secretKey(answers)).toBe(secretKey({ ...answers }))
+    expect(secretKey(undefined)).toBeNull()
+  })
+
+  it('les crochets passent par elle, et ce que le serveur a déduit ne se garde pas', () => {
+    for (const hook of ['useAnswers', 'useFirstSwap']) {
+      const source = readFileSync(join(__dirname, `../../hooks/${hook}.ts`), 'utf8')
+      expect(source).toMatch(/queryKey: \[.*secretKey\(preferences/)
+    }
+    expect(shouldPersistQueryKey(['inferred-sensitivities', 'u1', 12])).toBe(false)
+  })
+})
 
 describe('shouldPersistQueryKey', () => {
   it('persiste les clés stables (routine, dashboard, history, ingredient, dailyPicks)', () => {

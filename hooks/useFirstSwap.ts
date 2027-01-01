@@ -13,6 +13,7 @@ import { withChecked } from '@/lib/offer/checkedScores'
 import { findFirstSwap, lowProducts, type FirstSwap, type HasSwap } from '@/lib/offer/firstSwap'
 import { routineProduct, type RoutineAnalysis } from '@/lib/offer/routineSwaps'
 import { findBetter, searchFloor, wantedScore } from '@/lib/onboarding/alternative'
+import { secretKey } from '@/lib/storage/secretKey'
 import { db } from '@/lib/supabase/client'
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -45,7 +46,7 @@ export function useFirstSwap(
   const options = useMemo(
     () => ({
       // Ses réponses comptent dans la recherche : changer de peau la relance.
-      queryKey: ['first-swap', lowProducts(checked).map((c) => `${c.analysisId}:${c.score}`), preferences ?? null],
+      queryKey: ['first-swap', lowProducts(checked).map((c) => `${c.analysisId}:${c.score}`), secretKey(preferences)],
       staleTime: DAY_MS,
       queryFn: () => findFirstSwap(checked, (product) => search(preferences, product, new Map(checked.map((c) => [c.key, c.score])))),
     }),
