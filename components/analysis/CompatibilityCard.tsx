@@ -8,9 +8,10 @@
  *
  * Layout (validé produit, juil 2026 ; couleurs et cadres du 01/01/2027) :
  *   - Titre en gros, en tête de carte, TOUJOURS en encre : la couleur est celle de la
- *     note, elle ne va qu'à l'anneau et au verdict, jamais à un titre ni à un bouton.
- *   - Ce qu'elle évite, en rouge, juste sous le titre : avant tout le reste, et loin du
- *     bouton rose.
+ *     note, elle ne va qu'à l'anneau et au verdict, jamais à un titre.
+ *   - « Vérifier pour ma peau » est vert, texte blanc (Brian, 01/01/2027), plus foncé que
+ *     le vert d'une note. Ailleurs, un bouton n'est vert qu'une fois la chose faite.
+ *   - Ce qu'elle évite, en rouge, juste sous le titre : avant tout le reste.
  *   - Anneau 132px À GAUCHE (taille non négociable), textes À DROITE (verdict, sous-titre
  *     IA), puis « Ce qu'il faut retenir » → modal 3 blocs + détail du calcul.
  *   - Calcul en cours : anneau ROTATIF (formes, pas de spinner texte) +
@@ -435,7 +436,7 @@ export const CompatibilityCard: FC<Props> = ({
 
       {state.status === 'ask' ? (
         <Waiting compact={compact} text={compact ? null : checkLine(me)}>
-          <PrimaryButton compact label={checkButton(me.hair)} onPress={onCheck} />
+          <PrimaryButton compact green label={checkButton(me.hair)} onPress={onCheck} />
         </Waiting>
       ) : null}
 

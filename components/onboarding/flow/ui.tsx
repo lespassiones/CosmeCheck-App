@@ -269,7 +269,9 @@ export const PrimaryButton: FC<{
   leading?: ReactNode
   /** Hauteur réduite (pied du paywall). */
   compact?: boolean
-}> = ({ label, onPress, disabled = false, loading = false, icon, iconRight, leading, compact = false }) => {
+  /** Vert au lieu du rose : « Vérifier pour ma peau », et lui seul (Brian, 01/01/2027). */
+  green?: boolean
+}> = ({ label, onPress, disabled = false, loading = false, icon, iconRight, leading, compact = false, green = false }) => {
   const off = disabled || loading
   return (
     <View>
@@ -283,7 +285,7 @@ export const PrimaryButton: FC<{
         accessibilityRole="button"
         accessibilityState={{ disabled: off, busy: loading }}
         accessibilityLabel={label}
-        style={[styles.primary, compact && styles.primaryCompact, off && !loading && styles.primaryOff]}
+        style={[styles.primary, green && styles.primaryGreen, compact && styles.primaryCompact, off && !loading && styles.primaryOff]}
       >
         {loading ? (
           <ActivityIndicator color={colors.surface} />
@@ -873,6 +875,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 20,
   },
+  primaryGreen: { backgroundColor: colors.verify },
   primaryCompact: { minHeight: 48 },
   primaryOff: { backgroundColor: colors.border, shadowOpacity: 0, elevation: 0 },
   primaryText: { flexShrink: 1, fontFamily: fontFamilies.semiBold, fontSize: 17, color: colors.surface, textAlign: 'center' },

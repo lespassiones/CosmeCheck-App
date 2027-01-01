@@ -3,7 +3,7 @@
  *
  *   - le papier d'une étiquette pour fond, des cartes blanches posées dessus ;
  *   - une encre prune, celle de la nuit de l'offre, et jamais un gris bleuté ;
- *   - le rose pour agir, et rien d'autre ;
+ *   - le rose pour agir ; un seul bouton est vert, celui qui lance la vérification ;
  *   - vert, jaune, orange, rouge pour noter, et rien d'autre : les mêmes sur la bande,
  *     les étoiles et la pastille.
  *
@@ -22,13 +22,19 @@ export const colors = {
   track: '#F1E7DE',        // Le rail d'un choix (onglets, barres) posé sur le papier
   scrim: 'rgba(43,27,36,0.5)', // Le voile derrière une feuille
 
-  // ── Le rose de la marque : la SEULE couleur d'action (01/01/2027) ──
+  // ── Le rose de la marque : la couleur d'action (01/01/2027) ────────
   // Boutons, liens, onglet actif, choix sélectionné. Le vert, le jaune, l'orange et le
   // rouge ne servent qu'à NOTER (étoiles, anneau, score, alerte) ; l'or, à Premium.
   // Un score n'est jamais en rose : son chiffre est en encre, sa couleur est sa note.
+  // Une seule exception : la vérification, juste en dessous.
   rose: '#F43F5E',         // Fond des boutons, icônes
   roseDeep: '#D11A43',     // Texte rose (lisible sur le blanc et sur le papier), bouton appuyé
   roseSoft: '#FFE4E6',     // Fond très clair d'un choix sélectionné
+  // ── Le vert d'action : la vérification, et rien d'autre (Brian, 01/01/2027) ──
+  // « Vérifier pour ma peau / mes cheveux », et le lien « Voir mon score » qui y mène. Plus
+  // profond que le vert d'une note (#16A34A) : le blanc s'y lit à 5,0 (3,3 sur l'autre), et
+  // le bouton ne dit pas que le produit est bon.
+  verify: '#15803D',
   // L'ancien violet : mêmes valeurs que le rose, pour les écrans qui lisent `accent`.
   accent: '#F43F5E',
   accentDeep: '#D11A43',
