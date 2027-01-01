@@ -91,7 +91,8 @@ const MANY = 8
 /** iOS n'ouvre pas une fenêtre pendant que l'autre se ferme. */
 const MENU_CLOSES = Platform.OS === 'ios' ? 450 : 0
 
-const openScanner = () => router.push({ pathname: ROUTES.TABS.SCAN, params: { mode: 'barcode' } })
+const openScanner = () =>
+  router.push({ pathname: ROUTES.TABS.SCAN, params: { mode: 'barcode', returnTo: ROUTES.TABS.HISTORY } })
 
 const HistoryScreen: FC = () => {
   const { user } = useAuth()
@@ -611,7 +612,7 @@ const HistoryScreen: FC = () => {
         onClose={() => setPhotosFor(null)}
       />
 
-      <ProcessingOverlay visible={isAnalyzing} message="On décode la composition…" />
+      <ProcessingOverlay visible={isAnalyzing} />
     </View>
   )
 }

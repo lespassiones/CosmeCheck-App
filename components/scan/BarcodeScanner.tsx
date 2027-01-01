@@ -13,34 +13,38 @@
  * (lib/scan/latestLookup).
  *
  * Permissions : useCameraPermissions ; refus → CTA Réglages (Linking.openSettings).
+ *
+ * L'écran (01/01/2027) : le bouton Scan ouvre la caméra tout de suite. Dessous, les deux
+ * autres façons de trouver un produit ; dès qu'un code est lu, la réponse prend leur
+ * place et la caméra ne bouge pas.
  */
 
 import { type FC, useCallback, useEffect, useRef, useState } from 'react'
-import {
-  ActivityIndicator,
-  Linking,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native'
+import { ActivityIndicator, Linking, StyleSheet, Text, View } from 'react-native'
 import Animated, { FadeInDown, ReduceMotion } from 'react-native-reanimated'
 import { useFocusEffect } from 'expo-router'
+import { StatusBar } from 'expo-status-bar'
 import { useQueryClient } from '@tanstack/react-query'
 import { CameraView, useCameraPermissions } from 'expo-camera'
 import type { BarcodeScanningResult } from 'expo-camera'
 import * as Haptics from 'expo-haptics'
 import { Ionicons } from '@expo/vector-icons'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
+import { QuietButton } from '@/components/design/QuietButton'
+import { NIGHT_TILE, PAYWALL_NIGHT, ROSE_ON_NIGHT, SOFT_ON_NIGHT } from '@/components/offer/theme'
+import { PrimaryButton } from '@/components/onboarding/flow/ui'
 import { colors } from '@/constants/colors'
 import { radius, spacing } from '@/constants/spacing'
 import { typography } from '@/constants/typography'
+import { BackPill } from '@/components/shared/PageTop'
 import { phCapture } from '@/lib/analytics/posthog'
 import { SCAN_HISTORY_ROOT_KEY } from '@/lib/history/scanPages'
 import { useScanHelp } from '@/hooks/useScanHelp'
 import { createLatestLookup } from '@/lib/scan/latestLookup'
 import { createStableBarcodeReader, STRUGGLE_LINE } from '@/lib/scan/stableBarcode'
 import { supabase } from '@/lib/supabase/client'
-import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
+import { OtherWays, type PendingAnalysis } from './OtherWays'
 import { ScanPreviewCard, type ScanPreview } from './ScanPreviewCard'
 import { ContributeProductSheet } from './ContributeProductSheet'
 
@@ -51,6 +55,10 @@ interface Props {
   onFallbackToManual: () => void
   /** Bascule vers le mode Recherche par nom. */
   onFallbackToSearch: () => void
+  /** « Retour », en haut à gauche. */
+  onClose: () => void
+  /** Une analyse restée en route, à reprendre. */
+  pending?: PendingAnalysis | null
   /** false = onglet inactif → on suspend le scan (évite scans en arrière-plan). */
   isActive: boolean
   disabled?: boolean
@@ -75,18 +83,25 @@ type ScanState =
   | { kind: 'preview'; barcode: string; inci: string; name?: string; brand?: string; preview: ScanPreview }
   | { kind: 'not-found'; barcode: string; reason: 'incomplete' | 'registered' }
   | { kind: 'unavailable'; barcode: string }
-  | { kind: 'error'; message: string }
 
 type PreviewState = Extract<ScanState, { kind: 'preview' }>
+
+/** Ce qui monte du bas quand un code est lu. */
+const RISE = FadeInDown.duration(280).reduceMotion(ReduceMotion.System)
 
 export const BarcodeScanner: FC<Props> = ({
   onInciReady,
   onFallbackToManual,
   onFallbackToSearch,
+  onClose,
+  pending = null,
   isActive,
   disabled = false,
 }) => {
+  const insets = useSafeAreaInsets()
   const [permission, requestPermission] = useCameraPermissions()
+  // Le téléphone a posé sa question : tant qu'elle attend, rien d'autre à lire.
+  const [answered, setAnswered] = useState(false)
   const [state, setState] = useState<ScanState>({ kind: 'scanning' })
   // Écran de scan réellement affiché (faux dès qu'une fiche est poussée par-dessus).
   const [screenFocused, setScreenFocused] = useState(true)
@@ -136,8 +151,12 @@ export const BarcodeScanner: FC<Props> = ({
   )
 
   const askCamera = async () => {
-    const answer = await requestPermission()
-    phCapture('camera_permission', { granted: answer.granted, where: 'app' })
+    try {
+      const answer = await requestPermission()
+      phCapture('camera_permission', { granted: answer.granted, where: 'app' })
+    } finally {
+      setAnswered(true)
+    }
   }
 
   // Demande la permission au montage si encore indéterminée.
@@ -238,36 +257,50 @@ export const BarcodeScanner: FC<Props> = ({
   // Des lectures qui se contredisent sans fin : on aide à viser, on ne conclut rien.
   const needsHelp = useScanHelp(reader, isActive && screenFocused && state.kind === 'scanning')
 
-  // ── Permission refusée → CTA Réglages ──────────────────────────────
-  if (permission && !permission.granted && !permission.canAskAgain) {
+  const top = (
+    <>
+      {screenFocused ? <StatusBar style="light" /> : null}
+      <View style={[styles.top, { top: insets.top + spacing.sm }]}>
+        <BackPill onPress={onClose} />
+      </View>
+    </>
+  )
+  const bottomPad = { paddingBottom: insets.bottom + spacing.base }
+  const ways = <OtherWays onSearch={onFallbackToSearch} onPaste={onFallbackToManual} pending={pending} />
+
+  // ── Le téléphone demande l'accès, ou on attend sa réponse ───────────
+  if (!permission || (!permission.granted && permission.canAskAgain && !answered)) {
     return (
-      <View style={styles.permWrap}>
-        <Ionicons name="camera-outline" size={40} color={colors.inkMuted} />
-        <Text style={styles.permTitle}>Accès caméra requis</Text>
-        <Text style={styles.permText}>
-          Autorise la caméra dans les réglages pour scanner un code-barres.
-        </Text>
-        <Pressable style={styles.permCta} onPress={() => void Linking.openSettings()}>
-          <Text style={styles.permCtaText}>Ouvrir les réglages</Text>
-        </Pressable>
-        <Pressable onPress={onFallbackToManual} style={styles.linkBtn}>
-          <Text style={styles.linkText}>Coller la liste INCI</Text>
-        </Pressable>
+      <View style={styles.root}>
+        {top}
+        <View style={[styles.middle, styles.centered]}>
+          <ActivityIndicator color={ROSE_ON_NIGHT} />
+        </View>
       </View>
     )
   }
 
-  // Permission non encore résolue.
-  if (!permission || (!permission.granted && permission.canAskAgain)) {
+  // ── Pas de caméra : le dire, et laisser les deux autres chemins ouverts ─
+  if (!permission.granted) {
+    const ask = permission.canAskAgain
     return (
-      <View style={styles.permWrap}>
-        <ActivityIndicator color={colors.rose} />
-        <Text style={styles.permText}>Activation de la caméra…</Text>
-        {permission && !permission.granted && (
-          <Pressable style={styles.permCta} onPress={() => void askCamera()}>
-            <Text style={styles.permCtaText}>Autoriser la caméra</Text>
-          </Pressable>
-        )}
+      <View style={styles.root}>
+        {top}
+        <View style={[styles.middle, styles.centered]}>
+          <Ionicons name="camera-outline" size={44} color={SOFT_ON_NIGHT} />
+          <Text style={styles.offTitle} accessibilityRole="header">
+            La caméra est fermée
+          </Text>
+          <Text style={styles.offText}>Elle sert à lire le code-barres de tes produits.</Text>
+          <View style={styles.offButton}>
+            <PrimaryButton
+              compact
+              label={ask ? 'Autoriser la caméra' : 'Ouvrir les réglages'}
+              onPress={() => void (ask ? askCamera() : Linking.openSettings())}
+            />
+          </View>
+        </View>
+        <View style={[styles.bottom, bottomPad]}>{ways}</View>
       </View>
     )
   }
@@ -281,91 +314,94 @@ export const BarcodeScanner: FC<Props> = ({
 
   return (
     <View style={styles.root}>
-      <View style={styles.cameraBox}>
-        {isActive && showCamera ? (
-          <CameraView
-            style={StyleSheet.absoluteFill}
-            facing="back"
-            barcodeScannerSettings={{
-              barcodeTypes: ['ean13', 'ean8', 'upc_a', 'upc_e'],
-            }}
-            onBarcodeScanned={handleScan}
-          />
-        ) : (
-          <View style={[StyleSheet.absoluteFill, styles.cameraOff]} />
-        )}
+      {top}
+      <View style={[styles.middle, { paddingTop: insets.top + TOP_ROOM, paddingBottom: insets.bottom + BOTTOM_ROOM }]}>
+        <View style={styles.cameraBox}>
+          {isActive && showCamera ? (
+            <CameraView
+              style={StyleSheet.absoluteFill}
+              facing="back"
+              barcodeScannerSettings={{
+                barcodeTypes: ['ean13', 'ean8', 'upc_a', 'upc_e'],
+              }}
+              onBarcodeScanned={handleScan}
+            />
+          ) : null}
 
-        {/* Viseur */}
-        <View style={styles.viewfinder} pointerEvents="none">
-          <View style={styles.frame}>
-            {(['tl', 'tr', 'bl', 'br'] as const).map((c) => (
-              <View key={c} style={[styles.corner, styles[`corner_${c}`]]} />
-            ))}
-          </View>
-        </View>
-
-        {/* Overlay lookup */}
-        {state.kind === 'looking-up' && (
-          <View style={styles.centerPanel}>
-            <View style={styles.panelCard}>
-              <Text style={styles.panelTitle}>Code détecté</Text>
-              <Text style={styles.panelMono}>{state.barcode}</Text>
-              <View style={styles.panelRow}>
-                <ActivityIndicator size="small" color="#FFFFFF" />
-                <Text style={styles.panelSub}>Recherche du produit…</Text>
+          {state.kind === 'not-found' || state.kind === 'unavailable' ? (
+            // La caméra attend : le code qu'elle a lu, pour le comparer à l'emballage.
+            <View style={[StyleSheet.absoluteFill, styles.centered]}>
+              <Ionicons name="barcode-outline" size={56} color={SOFT_ON_NIGHT} />
+              <Text style={styles.code}>{state.barcode}</Text>
+            </View>
+          ) : (
+            <View style={styles.viewfinder} pointerEvents="none">
+              <View style={styles.frame}>
+                {(['tl', 'tr', 'bl', 'br'] as const).map((c) => (
+                  <View key={c} style={[styles.corner, styles[`corner_${c}`]]} />
+                ))}
               </View>
             </View>
-          </View>
-        )}
+          )}
+
+          {state.kind === 'looking-up' ? (
+            <View style={styles.viewfinder} pointerEvents="none">
+              <View style={styles.looking} accessibilityLiveRegion="polite">
+                <ActivityIndicator size="small" color={colors.rose} />
+                <Text style={styles.lookingText}>Je cherche ce produit…</Text>
+              </View>
+            </View>
+          ) : null}
+        </View>
+
+        <Text style={[styles.hint, needsHelp && styles.hintHelp]} accessibilityLiveRegion="polite">
+          {needsHelp ? STRUGGLE_LINE : 'Place le code-barres dans le cadre.'}
+        </Text>
       </View>
 
-      <Text style={[styles.hint, needsHelp && styles.hintHelp]} accessibilityLiveRegion="polite">
-        {needsHelp ? STRUGGLE_LINE : 'Place le code-barres dans le cadre. La caméra scanne en continu.'}
-      </Text>
+      <View style={[styles.bottom, bottomPad]} pointerEvents="box-none">
+        {state.kind === 'scanning' || state.kind === 'looking-up' ? ways : null}
 
-      {/* Produit non analysable maintenant (inconnu OU connu sans INCI) :
-          même message vert + animation rejouée à chaque scan. */}
-      {state.kind === 'preview' && (
-        <ScanPreviewCard
-          preview={state.preview}
-          onSeeProduct={() => onInciReadyRef.current(state.inci, state.name, state.barcode, state.brand)}
-          onClose={resume}
-        />
-      )}
+        {state.kind === 'preview' ? (
+          <ScanPreviewCard
+            preview={state.preview}
+            onSeeProduct={() => onInciReadyRef.current(state.inci, state.name, state.barcode, state.brand)}
+            onClose={resume}
+          />
+        ) : null}
 
-      {state.kind === 'not-found' && (
-        <Animated.View
-          key={state.barcode}
-          entering={FadeInDown.duration(280).reduceMotion(ReduceMotion.System)}
-          style={styles.registeredBox}
-        >
-          <View style={styles.registeredHeader}>
-            <Ionicons name="checkmark-circle" size={20} color={colors.success} />
-            <Text style={styles.registeredText}>
-              Ce produit n'est pas encore chez nous. Aide-nous à l'ajouter en 2 photos, on le
-              décrypte pour toi et toute la communauté.
+        {/* Inconnu, ou connu sans sa composition : la même réponse. */}
+        {state.kind === 'not-found' ? (
+          <Animated.View key={state.barcode} entering={RISE} style={styles.card}>
+            <Text style={styles.cardTitle} accessibilityRole="header">
+              Ce produit n'est pas encore chez nous
             </Text>
-          </View>
-          <Pressable
-            style={[styles.contributeBtn, { marginTop: spacing.md }]}
-            onPress={() => setContributeEan(state.barcode)}
-            haptic="primary"
-            hitSlop={8}
-            accessibilityRole="button"
-          >
-            <Ionicons name="camera-outline" size={18} color="#FFFFFF" />
-            <Text style={styles.contributeBtnText}>Ajouter ce produit</Text>
-          </Pressable>
-          <View style={[styles.btnRow, { marginTop: spacing.sm }]}>
-            <Pressable style={styles.secondaryBtn} onPress={onFallbackToSearch} hitSlop={8}>
-              <Text style={styles.secondaryBtnText}>Rechercher</Text>
-            </Pressable>
-            <Pressable style={styles.secondaryBtn} onPress={resume} hitSlop={8}>
-              <Text style={styles.secondaryBtnText}>Scanner un autre</Text>
-            </Pressable>
-          </View>
-        </Animated.View>
-      )}
+            <Text style={styles.cardText}>Ajoute-le en 2 photos : on lira sa composition pour toi.</Text>
+            <PrimaryButton
+              compact
+              icon="camera-outline"
+              label="Ajouter ce produit"
+              onPress={() => setContributeEan(state.barcode)}
+            />
+            <View style={styles.pair}>
+              <QuietButton label="Rechercher" onPress={onFallbackToSearch} style={styles.half} />
+              <QuietButton label="Scanner un autre" onPress={resume} style={styles.half} />
+            </View>
+          </Animated.View>
+        ) : null}
+
+        {/* Le service ne répond pas : réessayer d'abord, c'est presque toujours le réseau. */}
+        {state.kind === 'unavailable' ? (
+          <Animated.View entering={RISE} style={styles.card}>
+            <Text style={styles.cardTitle} accessibilityRole="header">
+              Je n'arrive pas à chercher ce produit
+            </Text>
+            <Text style={styles.cardText}>Vérifie ta connexion, puis rescanne-le.</Text>
+            <PrimaryButton compact icon="refresh" label="Rescanner" onPress={resume} />
+            <QuietButton label="Coller la composition" icon="document-text-outline" onPress={onFallbackToManual} />
+          </Animated.View>
+        ) : null}
+      </View>
 
       <ContributeProductSheet
         visible={contributeEan !== null}
@@ -375,145 +411,64 @@ export const BarcodeScanner: FC<Props> = ({
           resume()
         }}
       />
-
-      {/* Edge Function indisponible (non déployée / erreur) */}
-      {state.kind === 'unavailable' && (
-        <View style={styles.resultBox}>
-          <Text style={styles.resultText}>Recherche produit indisponible.</Text>
-          <Text style={styles.resultSub}>
-            Le service de recherche par code-barres n’est pas accessible pour le
-            moment. Tu peux coller la liste INCI manuellement.
-          </Text>
-          <View style={styles.btnRow}>
-            <Pressable style={styles.primaryBtn} onPress={onFallbackToManual}>
-              <Text style={styles.primaryBtnText}>Coller l’INCI</Text>
-            </Pressable>
-            <Pressable style={styles.secondaryBtn} onPress={resume}>
-              <Text style={styles.secondaryBtnText}>Rescanner</Text>
-            </Pressable>
-          </View>
-        </View>
-      )}
-
-      {state.kind === 'error' && (
-        <View style={styles.resultBox}>
-          <Text style={styles.resultText}>{state.message}</Text>
-          <Pressable style={styles.secondaryBtn} onPress={resume}>
-            <Text style={styles.secondaryBtnText}>Réessayer</Text>
-          </Pressable>
-        </View>
-      )}
     </View>
   )
 }
 
+/** La place de « Retour » et celle des deux boutons : la caméra se centre entre les deux. */
+const TOP_ROOM = 60
+const BOTTOM_ROOM = 144
+
 const styles = StyleSheet.create({
-  // Centré verticalement : la caméra est au milieu de l'écran, pas collée en haut.
-  root: { flex: 1, justifyContent: 'center' },
+  // La nuit prune de l'offre : la caméra s'y détache, et ce n'est pas un écran noir.
+  root: { flex: 1, backgroundColor: PAYWALL_NIGHT },
+  top: { position: 'absolute', left: spacing.base, zIndex: 2 },
+  middle: { flex: 1, justifyContent: 'center', paddingHorizontal: spacing.base },
+  centered: { alignItems: 'center', justifyContent: 'center' },
+  bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: spacing.base },
   cameraBox: {
     aspectRatio: 4 / 3,
     width: '100%',
-    borderRadius: radius.lg,
+    // Sur une tablette, la caméra ne prend pas tout l'écran.
+    maxWidth: 560,
+    alignSelf: 'center',
+    borderRadius: radius.card,
     overflow: 'hidden',
-    backgroundColor: '#0A0A0A',
+    backgroundColor: NIGHT_TILE,
   },
-  cameraOff: { backgroundColor: '#0A0A0A' },
   viewfinder: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
   frame: { width: '78%', height: '64%' },
-  corner: {
-    position: 'absolute',
-    width: 28,
-    height: 28,
-    borderColor: '#FDA4AF',
-  },
-  corner_tl: { top: 0, left: 0, borderTopWidth: 3, borderLeftWidth: 3, borderTopLeftRadius: radius.md },
-  corner_tr: { top: 0, right: 0, borderTopWidth: 3, borderRightWidth: 3, borderTopRightRadius: radius.md },
-  corner_bl: { bottom: 0, left: 0, borderBottomWidth: 3, borderLeftWidth: 3, borderBottomLeftRadius: radius.md },
-  corner_br: { bottom: 0, right: 0, borderBottomWidth: 3, borderRightWidth: 3, borderBottomRightRadius: radius.md },
-  centerPanel: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
-  panelCard: {
-    backgroundColor: 'rgba(0,0,0,0.65)',
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.base,
+  corner: { position: 'absolute', width: 32, height: 32, borderColor: colors.surface },
+  corner_tl: { top: 0, left: 0, borderTopWidth: 4, borderLeftWidth: 4, borderTopLeftRadius: radius.lg },
+  corner_tr: { top: 0, right: 0, borderTopWidth: 4, borderRightWidth: 4, borderTopRightRadius: radius.lg },
+  corner_bl: { bottom: 0, left: 0, borderBottomWidth: 4, borderLeftWidth: 4, borderBottomLeftRadius: radius.lg },
+  corner_br: { bottom: 0, right: 0, borderBottomWidth: 4, borderRightWidth: 4, borderBottomRightRadius: radius.lg },
+  looking: {
+    minHeight: 48,
+    flexDirection: 'row',
     alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    borderRadius: radius.full,
+    backgroundColor: colors.surface,
   },
-  panelTitle: { ...typography.smallSemiBold, color: '#FFFFFF' },
-  panelMono: { ...typography.xs, color: 'rgba(255,255,255,0.7)', marginTop: 2 },
-  panelRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.md },
-  panelSub: { ...typography.xs, color: 'rgba(255,255,255,0.85)' },
-  // Écran noir : tout ce qui s'écrit hors d'une carte est clair.
+  lookingText: { ...typography.smallSemiBold, color: colors.ink },
+  code: { ...typography.smallMedium, color: SOFT_ON_NIGHT, fontVariant: ['tabular-nums'], marginTop: spacing.xs },
   hint: {
-    ...typography.xs,
-    color: colors.gray400,
+    ...typography.small,
+    color: SOFT_ON_NIGHT,
     textAlign: 'center',
     marginTop: spacing.md,
     // Deux lignes réservées : le message d'aide ne fait pas bouger la caméra.
-    minHeight: 44,
+    minHeight: 42,
   },
-  hintHelp: { ...typography.smallSemiBold, color: '#FFFFFF' },
-  resultBox: {
-    marginTop: spacing.base,
-    backgroundColor: colors.gray50,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: spacing.base,
-  },
-  resultText: { ...typography.smallSemiBold, color: colors.ink },
-  resultSub: { ...typography.xs, color: colors.inkMuted, marginTop: spacing.xs },
-  registeredBox: {
-    marginTop: spacing.base,
-    backgroundColor: colors.successSoft,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.success,
-    padding: spacing.base,
-  },
-  registeredHeader: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.sm,
-  },
-  registeredText: { ...typography.smallSemiBold, color: colors.success, flex: 1 },
-  btnRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.md },
-  primaryBtn: {
-    backgroundColor: colors.rose,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.base,
-    paddingVertical: spacing.sm,
-  },
-  primaryBtnText: { ...typography.buttonSmall, color: '#FFFFFF' },
-  secondaryBtn: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.base,
-    paddingVertical: spacing.sm,
-  },
-  secondaryBtnText: { ...typography.buttonSmall, color: colors.ink },
-  contributeBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: colors.rose,
-    borderRadius: radius.full,
-    paddingVertical: spacing.md,
-  },
-  contributeBtnText: { ...typography.buttonSmall, color: '#FFFFFF' },
-  permWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: spacing['2xl'], gap: spacing.md },
-  permTitle: { ...typography.h4, color: '#FFFFFF' },
-  permText: { ...typography.small, color: colors.gray300, textAlign: 'center', paddingHorizontal: spacing.lg },
-  permCta: {
-    backgroundColor: colors.rose,
-    borderRadius: radius.lg,
-    paddingHorizontal: spacing.xl,
-    paddingVertical: spacing.md,
-    marginTop: spacing.sm,
-  },
-  permCtaText: { ...typography.button, color: '#FFFFFF' },
-  linkBtn: { paddingVertical: spacing.sm },
-  linkText: { ...typography.smallSemiBold, color: colors.rose },
+  hintHelp: { ...typography.smallSemiBold, color: colors.surface },
+  card: { gap: spacing.md, padding: spacing.lg, borderRadius: radius.card, backgroundColor: colors.surface },
+  cardTitle: { ...typography.cardTitle, color: colors.ink },
+  cardText: { ...typography.small, color: colors.inkMuted, marginTop: -spacing.sm },
+  pair: { flexDirection: 'row', gap: spacing.sm },
+  half: { flex: 1 },
+  offTitle: { ...typography.h3, color: colors.surface, textAlign: 'center', marginTop: spacing.md },
+  offText: { ...typography.body, color: SOFT_ON_NIGHT, textAlign: 'center', marginTop: spacing.xs },
+  offButton: { alignSelf: 'stretch', marginTop: spacing.xl },
 })

@@ -695,7 +695,7 @@ export const AdvisorChat: FC<AdvisorChatProps> = ({
         </Pressable>
       </Animated.View>
 
-      <ProcessingOverlay visible={isAnalyzing} message="On décode la composition…" />
+      <ProcessingOverlay visible={isAnalyzing} />
     </KeyboardAvoidingView>
   )
 }

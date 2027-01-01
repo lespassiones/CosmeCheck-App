@@ -80,7 +80,7 @@ export const RecentProducts: FC<{ list: readonly RecentProduct[]; toCheck: boole
           )
         })}
       </WhiteCard>
-      <ProcessingOverlay visible={isAnalyzing} message="On décode la composition…" />
+      <ProcessingOverlay visible={isAnalyzing} />
     </View>
   )
 }

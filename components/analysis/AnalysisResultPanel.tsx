@@ -501,7 +501,7 @@ export const AnalysisResultPanel: FC<Props> = ({
       ) : null}
 
       {/* Overlay pendant l'analyse d'une alternative choisie */}
-      <ProcessingOverlay visible={isAnalyzing} message="On décode la composition…" />
+      <ProcessingOverlay visible={isAnalyzing} />
     </View>
   )
 }

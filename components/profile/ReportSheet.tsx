@@ -25,6 +25,7 @@ import { Ionicons } from '@expo/vector-icons'
 
 import { PrimaryButton } from '@/components/onboarding/flow/ui'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
+import { SheetDone, SheetTop } from '@/components/shared/SheetParts'
 import { colors } from '@/constants/colors'
 import { typography } from '@/constants/typography'
 import { radius, spacing } from '@/constants/spacing'
@@ -81,33 +82,18 @@ export const ReportSheet: FC<Props> = ({ visible, onClose, firstName }) => {
       onRequestClose={handleClose}
     >
       <SafeAreaView style={styles.safe}>
-        <View style={styles.header}>
-          <Text style={styles.title} accessibilityRole="header">
-            Signaler un problème
-          </Text>
-          <Pressable
-            onPress={handleClose}
-            accessibilityRole="button"
-            accessibilityLabel="Fermer"
-            style={styles.close}
-          >
-            <Ionicons name="close" size={24} color={colors.ink} />
-          </Pressable>
-        </View>
+        <SheetTop title="Signaler un problème" onClose={handleClose} />
 
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           style={styles.flex}
         >
           {phase === 'done' ? (
-            <View style={styles.center}>
-              <Ionicons name="checkmark-circle" size={64} color={colors.success} />
-              <Text style={styles.statusTitle}>Merci pour ton signalement</Text>
-              <Text style={styles.statusText}>On a bien reçu ton message, on s'en occupe.</Text>
-              <View style={styles.wide}>
-                <PrimaryButton label="Fermer" onPress={handleClose} />
-              </View>
-            </View>
+            <SheetDone
+              title="Merci pour ton signalement"
+              text="On a bien reçu ton message, on s'en occupe."
+              onClose={handleClose}
+            />
           ) : (
             <ScrollView
               contentContainerStyle={styles.body}
@@ -187,16 +173,6 @@ export const ReportSheet: FC<Props> = ({ visible, onClose, firstName }) => {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
   flex: { flex: 1 },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingLeft: spacing.base,
-    paddingRight: spacing.sm,
-    paddingTop: spacing.sm,
-  },
-  title: { ...typography.h4, color: colors.ink, flex: 1 },
-  close: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   body: { padding: spacing.base, paddingTop: spacing.xs, gap: spacing.sm },
   label: { ...typography.smallSemiBold, color: colors.ink, marginTop: spacing.sm },
   options: { gap: spacing.sm },
@@ -231,14 +207,4 @@ const styles = StyleSheet.create({
   counter: { ...typography.caption, alignSelf: 'flex-end', color: colors.inkMuted, marginTop: -spacing.xs },
   errorText: { ...typography.smallMedium, color: colors.rating.rouge.text },
   send: { marginTop: spacing.sm },
-  wide: { alignSelf: 'stretch', marginTop: spacing.md },
-  center: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-  },
-  statusTitle: { ...typography.h4, color: colors.ink, textAlign: 'center' },
-  statusText: { ...typography.small, color: colors.inkMuted, textAlign: 'center' },
 })

@@ -6,15 +6,18 @@
  * (la zone du geste système est incluse dans son fond). Les onglets restent
  * centrés sur 520 px au plus.
  *
- * 5 emplacements : Accueil · Routine · [Scan, bouton central surélevé qui
- * ouvre le choix de méthode] · Historique · Profil (Profil a remplacé
- * Promesses le 28/09/2026 ; les promesses vivent dans l'Historique). Le Beauty Advisor est
- * le bouton flottant à droite, avec Perle dedans (`app/(tabs)/_layout.tsx`).
+ * 5 emplacements : Accueil · Routine · [Scan, bouton central surélevé] · Historique ·
+ * Profil (Profil a remplacé Promesses le 28/09/2026 ; les promesses vivent dans
+ * l'Historique). Perle est le bouton flottant à droite (`app/(tabs)/_layout.tsx`).
+ *
+ * Scan ouvre la caméra tout de suite (01/01/2027). Avant, une feuille demandait « Comment
+ * veux-tu analyser ? » : une question et un toucher de trop devant le geste principal.
+ * Ses deux autres réponses, chercher et coller, attendent sous la caméra.
  * L'item actif voit son icône se REMPLIR de rose (variante `filled` de
  * NavIcons, sans pastille autour) + label rose gras ; inactif = contour gris.
  */
 
-import { type FC, useCallback, useMemo, useState } from 'react'
+import { type FC, useCallback, useMemo } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import * as Haptics from 'expo-haptics'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -28,9 +31,9 @@ import {
 } from '@/components/navigation/NavIcons'
 import { ScanFAB } from '@/components/navigation/ScanFAB'
 import { colors } from '@/constants/colors'
+import { ROUTES } from '@/constants/routes'
 import { floatingUp } from '@/constants/shadows'
 import { typography } from '@/constants/typography'
-import { ScanMethodSheet, type ScanMethod } from '@/components/scan/ScanMethodSheet'
 
 type IconCmp = FC<{ size?: number; color?: string; filled?: boolean }>
 
@@ -40,6 +43,14 @@ const TAB_META: Record<string, { label: string; Icon: IconCmp }> = {
   routine: { label: 'Routine', Icon: LayersIcon },
   history: { label: 'Historique', Icon: ClockIcon },
   profil: { label: 'Profil', Icon: UserIcon },
+}
+
+/** L'onglet où « Retour » ramène quand on ferme la caméra. */
+const TAB_PATH: Record<string, string> = {
+  index: ROUTES.TABS.HOME,
+  routine: ROUTES.TABS.ROUTINE,
+  history: ROUTES.TABS.HISTORY,
+  profil: ROUTES.TABS.PROFIL,
 }
 
 // L'icône et son mot : rose quand l'onglet est ouvert, encre douce sinon.
@@ -60,7 +71,6 @@ export const TAB_CONTENT_BOTTOM = TAB_BAR_HEIGHT + ADVISOR_FAB_GAP + ADVISOR_FAB
 
 export const BottomTabBar: FC<BottomTabBarProps> = ({ state, navigation }) => {
   const insets = useSafeAreaInsets()
-  const [pickerOpen, setPickerOpen] = useState(false)
 
   const activeName = state.routes[state.index]?.name
 
@@ -116,20 +126,19 @@ export const BottomTabBar: FC<BottomTabBarProps> = ({ state, navigation }) => {
     )
   }
 
-  const handleMethodSelect = useCallback(
-    (method: ScanMethod) => {
-      setPickerOpen(false)
-      const scanRoute = state.routes.find((r) => r.name === 'scan')
-      if (scanRoute) navigation.navigate(scanRoute.name, { mode: method })
-    },
-    [navigation, state.routes],
+  const scanRoute = state.routes.find((r) => r.name === 'scan')
+  const scanParams = scanRoute?.params as { mode?: string; returnTo?: string } | undefined
+  const scanFocused = activeName === 'scan'
+  const returnTo = (activeName && TAB_PATH[activeName]) || scanParams?.returnTo
+
+  const openCamera = useCallback(
+    () => navigation.navigate('scan', { mode: 'barcode', ...(returnTo ? { returnTo } : {}) }),
+    [navigation, returnTo],
   )
 
-  // Scan code-barres = plein écran immersif (comme INCI Beauty) : on masque la
-  // navbar pendant le scan caméra. Les autres modes gardent la barre.
-  const scanFocused = activeName === 'scan'
-  const scanMode = (state.routes.find((r) => r.name === 'scan')?.params as { mode?: string } | undefined)?.mode
-  if (scanFocused && scanMode === 'barcode') return null
+  // La caméra prend tout l'écran : la barre se cache pendant le scan, et revient pour
+  // chercher ou coller.
+  if (scanFocused && (!scanParams?.mode || scanParams.mode === 'barcode')) return null
 
   return (
     <View style={[styles.container, { paddingBottom: Math.max(insets.bottom, 8) }]}>
@@ -143,15 +152,9 @@ export const BottomTabBar: FC<BottomTabBarProps> = ({ state, navigation }) => {
 
         {/* Bouton central Scan, surélevé : il chevauche le haut de la barre. */}
         <View style={styles.fabLift} pointerEvents="box-none">
-          <ScanFAB onPress={() => setPickerOpen(true)} focused={scanFocused} />
+          <ScanFAB onPress={openCamera} focused={scanFocused} />
         </View>
       </View>
-
-      <ScanMethodSheet
-        visible={pickerOpen}
-        onClose={() => setPickerOpen(false)}
-        onSelect={handleMethodSelect}
-      />
     </View>
   )
 }

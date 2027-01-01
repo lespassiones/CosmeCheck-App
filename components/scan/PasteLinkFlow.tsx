@@ -149,8 +149,7 @@ export const PasteLinkFlow: FC<Props> = ({
         showsVerticalScrollIndicator={false}
       >
         <Text style={styles.subtitle}>
-          Colle l’URL de la page produit. On récupère le nom, la marque et la
-          composition INCI directement depuis le site.
+          Colle l’adresse de la page du produit : on y lit son nom et sa composition.
         </Text>
 
         <View style={styles.urlWrap}>
@@ -175,12 +174,11 @@ export const PasteLinkFlow: FC<Props> = ({
           disabled={!looksLikeUrl(url) || disabled}
           haptic="primary"
         >
-          <Ionicons name="cloud-download-outline" size={18} color="#FFFFFF" />
-          <Text style={styles.ctaText}>Récupérer la composition</Text>
+          <Text style={styles.ctaText}>Lire cette page</Text>
         </Pressable>
 
         <Pressable style={styles.linkBtn} onPress={onFallbackToManual}>
-          <Text style={styles.linkText}>Coller la liste INCI à la main</Text>
+          <Text style={styles.linkText}>Coller la composition</Text>
         </Pressable>
       </ScrollView>
     )
@@ -192,9 +190,6 @@ export const PasteLinkFlow: FC<Props> = ({
       <View style={styles.centered}>
         <ActivityIndicator size="large" color={colors.rose} />
         <Text style={styles.processingText}>On lit la page produit…</Text>
-        <Text style={styles.processingHint}>
-          Récupération des métadonnées et extraction de la liste INCI.
-        </Text>
       </View>
     )
   }
@@ -209,7 +204,7 @@ export const PasteLinkFlow: FC<Props> = ({
           <Text style={styles.ctaText}>Réessayer avec un autre lien</Text>
         </Pressable>
         <Pressable style={styles.linkBtn} onPress={onFallbackToManual}>
-          <Text style={styles.linkText}>Coller la liste INCI à la main</Text>
+          <Text style={styles.linkText}>Coller la composition</Text>
         </Pressable>
       </View>
     )
@@ -247,9 +242,6 @@ export const PasteLinkFlow: FC<Props> = ({
             <Text style={styles.previewName} numberOfLines={2}>
               {result.productName ?? 'Produit identifié'}
             </Text>
-            {result.source.cached ? (
-              <Text style={styles.previewCached}>♻︎ Résultat en cache</Text>
-            ) : null}
           </View>
         </View>
 
@@ -261,7 +253,7 @@ export const PasteLinkFlow: FC<Props> = ({
 
         <View style={styles.inciBlock}>
           <Text style={styles.inciKicker}>
-            COMPOSITION DÉTECTÉE {hasInci ? `(${ingredientCount(result.ingredientsText!)} ingr.)` : ''}
+            {hasInci ? `Composition : ${ingredientCount(result.ingredientsText!)} ingrédients` : 'Composition'}
           </Text>
           {hasInci ? (
             <Text style={styles.inciText} numberOfLines={5}>
@@ -269,8 +261,7 @@ export const PasteLinkFlow: FC<Props> = ({
             </Text>
           ) : (
             <Text style={styles.inciMissing}>
-              Aucune composition INCI trouvée sur cette page. Tu peux la coller
-              à la main pour continuer l&apos;analyse.
+              Cette page ne donne pas sa composition. Tu peux la coller toi-même.
             </Text>
           )}
         </View>
@@ -282,7 +273,6 @@ export const PasteLinkFlow: FC<Props> = ({
         onPress={confirm}
         haptic="primary"
       >
-        <Ionicons name="sparkles" size={18} color="#FFFFFF" />
         <Text style={styles.ctaText}>Oui, analyser ce produit</Text>
       </Pressable>
 
@@ -292,7 +282,7 @@ export const PasteLinkFlow: FC<Props> = ({
 
       {!hasInci ? (
         <Pressable style={styles.linkBtn} onPress={onFallbackToManual}>
-          <Text style={styles.linkText}>Coller la composition à la main</Text>
+          <Text style={styles.linkText}>Coller la composition</Text>
         </Pressable>
       ) : null}
     </ScrollView>
@@ -315,17 +305,6 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.xl,
     gap: spacing.md,
   },
-  illustration: {
-    alignSelf: 'center',
-    width: 80,
-    height: 80,
-    borderRadius: radius.card,
-    backgroundColor: colors.accentSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: spacing.lg,
-  },
-  title: { ...typography.h4, color: colors.ink, textAlign: 'center' },
   subtitle: {
     ...typography.small,
     color: colors.inkMuted,
@@ -352,16 +331,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: spacing.sm,
     backgroundColor: colors.rose,
-    borderRadius: radius.lg,
+    borderRadius: radius.full,
     paddingVertical: spacing.base,
     marginTop: spacing.md,
   },
   ctaDisabled: { opacity: 0.5 },
   ctaText: { ...typography.button, color: '#FFFFFF' },
   linkBtn: { paddingVertical: spacing.md, alignItems: 'center' },
-  linkText: { ...typography.smallSemiBold, color: colors.rose },
+  linkText: { ...typography.smallSemiBold, color: colors.roseDeep },
   processingText: { ...typography.small, color: colors.inkMuted, marginTop: spacing.sm },
-  processingHint: { ...typography.xs, color: colors.inkLight, textAlign: 'center' },
   errorText: {
     ...typography.small,
     color: colors.ink,
@@ -391,20 +369,13 @@ const styles = StyleSheet.create({
   previewImagePlaceholder: { alignItems: 'center', justifyContent: 'center' },
   previewText: { flex: 1, minWidth: 0 },
   previewBrand: {
-    ...typography.xsSemiBold,
-    color: colors.accentDeep,
-    textTransform: 'uppercase',
-    letterSpacing: 0.4,
+    ...typography.xsMedium,
+    color: colors.inkMuted,
     marginBottom: 2,
   },
   previewName: {
     ...typography.bodySemiBold,
     color: colors.ink,
-  },
-  previewCached: {
-    ...typography.caption,
-    color: colors.inkLight,
-    marginTop: 4,
   },
   previewDescription: {
     ...typography.xs,
@@ -419,10 +390,8 @@ const styles = StyleSheet.create({
     borderTopColor: colors.borderMuted,
   },
   inciKicker: {
-    ...typography.caption,
-    color: colors.inkMuted,
-    fontWeight: '700',
-    letterSpacing: 0.6,
+    ...typography.smallSemiBold,
+    color: colors.ink,
     marginBottom: spacing.xs,
   },
   inciText: {
@@ -431,8 +400,7 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
   inciMissing: {
-    ...typography.xs,
-    color: colors.warning,
-    lineHeight: 18,
+    ...typography.small,
+    color: colors.inkMuted,
   },
 })

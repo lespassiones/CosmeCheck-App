@@ -3,8 +3,9 @@
  * y a du texte. Contrôlé par l'écran.
  */
 
-import { type FC, useState } from 'react'
+import { type FC, type RefObject, useState } from 'react'
 import {
+  ActivityIndicator,
   StyleSheet,
   TextInput,
   View,
@@ -23,6 +24,10 @@ interface Props {
   onChangeText: (text: string) => void
   placeholder?: string
   onClear?: () => void
+  /** Pour ouvrir le clavier en arrivant. */
+  inputRef?: RefObject<TextInput | null>
+  /** La réponse arrive : une attente à la place de la croix. */
+  busy?: boolean
   style?: StyleProp<ViewStyle>
 }
 
@@ -31,6 +36,8 @@ export const SearchBar: FC<Props> = ({
   onChangeText,
   placeholder = 'Rechercher…',
   onClear,
+  inputRef,
+  busy = false,
   style,
 }) => {
   const [isFocused, setIsFocused] = useState(false)
@@ -44,10 +51,13 @@ export const SearchBar: FC<Props> = ({
     <View style={[styles.container, isFocused && styles.focused, style]}>
       <Ionicons name="search" size={18} color={colors.inkMuted} style={styles.leadingIcon} />
       <TextInput
+        ref={inputRef}
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
         placeholderTextColor={colors.inkLight}
+        selectionColor={colors.textSelection}
+        accessibilityLabel={placeholder}
         style={styles.input}
         returnKeyType="search"
         autoCorrect={false}
@@ -56,7 +66,8 @@ export const SearchBar: FC<Props> = ({
         onFocus={() => setIsFocused(true)}
         onBlur={() => setIsFocused(false)}
       />
-      {value.length > 0 && (
+      {busy ? <ActivityIndicator size="small" color={colors.rose} style={styles.clearBtn} /> : null}
+      {value.length > 0 && !busy && (
         <Pressable
           onPress={handleClear}
           style={styles.clearBtn}

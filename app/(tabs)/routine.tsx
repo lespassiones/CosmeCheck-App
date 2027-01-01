@@ -113,7 +113,9 @@ const RoutineScreen: FC = () => {
       <AddProductModal
         visible={adding}
         onClose={() => setAdding(false)}
-        onOpenScanner={() => router.push(ROUTES.TABS.SCAN)}
+        onOpenScanner={() =>
+          router.push({ pathname: ROUTES.TABS.SCAN, params: { mode: 'barcode', returnTo: ROUTES.TABS.ROUTINE } })
+        }
       />
     </View>
   )

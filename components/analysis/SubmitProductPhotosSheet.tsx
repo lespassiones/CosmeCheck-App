@@ -8,23 +8,18 @@
  * valide ensuite côté web → la photo retenue devient l'image du produit.
  */
 import { useState, type FC } from 'react'
-import {
-  ActivityIndicator,
-  Alert,
-  Modal,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native'
-import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
+import { Alert, Modal, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Image } from 'expo-image'
 import { Ionicons } from '@expo/vector-icons'
 import * as ImagePicker from 'expo-image-picker'
 
+import { PrimaryButton } from '@/components/onboarding/flow/ui'
+import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
+import { SheetDone, SheetTop } from '@/components/shared/SheetParts'
 import { colors } from '@/constants/colors'
-import { fontFamilies } from '@/constants/typography'
 import { radius, spacing } from '@/constants/spacing'
+import { typography } from '@/constants/typography'
 import { submitProductPhotos } from '@/lib/productTools/photoSubmission'
 
 interface Props {
@@ -117,190 +112,113 @@ export const SubmitProductPhotosSheet: FC<Props> = ({
       onRequestClose={handleClose}
     >
       <SafeAreaView style={styles.safe}>
-        <View style={styles.header}>
-          <Text style={styles.title}>Ajouter une photo du produit</Text>
-          <Pressable
-            onPress={handleClose}
-            hitSlop={10}
-            accessibilityRole="button"
-            accessibilityLabel="Fermer"
-            style={styles.close}
-          >
-            <Ionicons name="close" size={22} color={colors.ink} />
-          </Pressable>
-        </View>
+        <SheetTop title="Ajouter une photo" onClose={handleClose} />
 
-        <View style={styles.body}>
-          {phase === 'done' ? (
-            <View style={styles.center}>
-              <View style={[styles.statusIcon, { backgroundColor: colors.rating.vert.bg }]}>
-                <Ionicons name="checkmark" size={32} color={colors.rating.vert.DEFAULT} />
-              </View>
-              <Text style={styles.statusTitle}>Merci pour ta contribution</Text>
-              <Text style={styles.statusText}>
-                Ta photo sera vérifiée par notre équipe avant d'apparaître sur le
-                produit. Grâce à toi, les autres utilisateurs le reconnaîtront plus
-                facilement.
-              </Text>
-              <Pressable style={styles.primaryBtn} onPress={handleClose}>
-                <Text style={styles.primaryBtnText}>Fermer</Text>
-              </Pressable>
-            </View>
-          ) : (
-            <>
-              <Text style={styles.intro}>
-                Ce produit n'a pas encore de photo. Ajoute une photo de l'emballage
-                (de face, nette){productName ? ` pour « ${productName} »` : ''}. Tu
-                peux en mettre jusqu'à deux.
-              </Text>
+        {phase === 'done' ? (
+          <SheetDone
+            title="Merci !"
+            text="On vérifie ta photo avant de l'afficher. Grâce à toi, ce produit se reconnaîtra plus vite."
+            onClose={handleClose}
+          />
+        ) : (
+          <View style={styles.body}>
+            <Text style={styles.intro}>
+              {productName ? `Photographie « ${productName} » de face, bien net.` : "L'emballage de face, bien net."}
+            </Text>
 
-              <View style={styles.slots}>
-                {[0, 1].map((i) => {
-                  const uri = uris[i]
-                  if (uri) {
-                    return (
-                      <View key={i} style={styles.slot}>
-                        <Image source={{ uri }} style={styles.slotImage} contentFit="cover" />
-                        <Pressable
-                          style={styles.slotRemove}
-                          onPress={() => removePhoto(i)}
-                          haptic="warning"
-                          hitSlop={8}
-                          accessibilityRole="button"
-                          accessibilityLabel="Retirer la photo"
-                        >
-                          <Ionicons name="close" size={16} color="#FFFFFF" />
-                        </Pressable>
-                      </View>
-                    )
-                  }
-                  // Premier slot vide = bouton d'ajout ; second slot vide = visible
-                  // uniquement si au moins une photo est déjà choisie.
-                  if (i === 0 || uris.length >= 1) {
-                    return (
+            <View style={styles.slots}>
+              {[0, 1].map((i) => {
+                const uri = uris[i]
+                if (uri) {
+                  return (
+                    <View key={i} style={styles.slot}>
+                      <Image source={{ uri }} style={styles.slotImage} contentFit="cover" />
                       <Pressable
-                        key={i}
-                        style={styles.slotEmpty}
-                        onPress={addPhoto}
-                        disabled={phase === 'sending'}
+                        style={styles.slotRemove}
+                        onPress={() => removePhoto(i)}
+                        haptic="warning"
                         accessibilityRole="button"
-                        accessibilityLabel="Ajouter une photo"
+                        accessibilityLabel="Retirer la photo"
                       >
-                        <Ionicons name="camera-outline" size={28} color={colors.inkLight} />
-                        <Text style={styles.slotEmptyText}>Ajouter</Text>
+                        <View style={styles.cross}>
+                          <Ionicons name="close" size={18} color={colors.surface} />
+                        </View>
                       </Pressable>
-                    )
-                  }
-                  return <View key={i} style={styles.slotPlaceholder} />
-                })}
-              </View>
+                    </View>
+                  )
+                }
+                // La deuxième case n'apparaît qu'une fois la première photo prise.
+                if (i > uris.length) return <View key={i} style={styles.slot} />
+                return (
+                  <Pressable
+                    key={i}
+                    style={[styles.slot, styles.slotEmpty]}
+                    onPress={addPhoto}
+                    disabled={phase === 'sending'}
+                    accessibilityRole="button"
+                    accessibilityLabel={i === 0 ? 'Ajouter une photo' : 'Ajouter une deuxième photo'}
+                  >
+                    <Ionicons name="camera-outline" size={28} color={colors.roseDeep} />
+                    <Text style={styles.slotEmptyText}>{i === 0 ? 'Ajouter' : 'Une autre ?'}</Text>
+                  </Pressable>
+                )
+              })}
+            </View>
 
-              {phase === 'error' ? (
-                <Text style={styles.errorText}>
-                  L'envoi a échoué. Vérifie ta connexion et réessaie.
-                </Text>
-              ) : null}
+            {phase === 'error' ? (
+              <Text style={styles.error}>L'envoi a échoué. Vérifie ta connexion et réessaie.</Text>
+            ) : null}
 
-              <Pressable
-                style={[styles.primaryBtn, uris.length === 0 && styles.primaryBtnDisabled]}
-                onPress={handleSend}
-                haptic="primary"
-                disabled={uris.length === 0 || phase === 'sending'}
-              >
-                {phase === 'sending' ? (
-                  <ActivityIndicator color="#FFFFFF" />
-                ) : (
-                  <Text style={styles.primaryBtnText}>Envoyer</Text>
-                )}
-              </Pressable>
-            </>
-          )}
-        </View>
+            <View style={styles.send}>
+              <PrimaryButton
+                label="Envoyer"
+                onPress={() => void handleSend()}
+                disabled={uris.length === 0}
+                loading={phase === 'sending'}
+              />
+            </View>
+          </View>
+        )}
       </SafeAreaView>
     </Modal>
   )
 }
 
-const SLOT = 150
-
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.base,
-    paddingVertical: spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderMuted,
-  },
-  title: { fontFamily: fontFamilies.semiBold, fontSize: 17, color: colors.ink, flex: 1 },
-  close: {
-    width: 36,
-    height: 36,
-    borderRadius: radius.full,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.gray100,
-  },
-  body: { flex: 1, padding: spacing.base, gap: spacing.lg },
-  intro: {
-    fontFamily: fontFamilies.regular,
-    fontSize: 14,
-    lineHeight: 20,
-    color: colors.inkMuted,
-  },
+  body: { flex: 1, padding: spacing.base, paddingTop: spacing.xs, gap: spacing.lg },
+  intro: { ...typography.small, color: colors.inkMuted },
+  // Deux cases de même largeur, quel que soit le téléphone.
   slots: { flexDirection: 'row', gap: spacing.md },
-  slot: { width: SLOT, height: SLOT, borderRadius: radius.lg, overflow: 'hidden' },
+  slot: { flex: 1, aspectRatio: 1, maxWidth: 220, borderRadius: radius.card, overflow: 'hidden' },
   slotImage: { width: '100%', height: '100%' },
   slotRemove: {
     position: 'absolute',
-    top: 6,
-    right: 6,
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    backgroundColor: 'rgba(0,0,0,0.55)',
+    top: 0,
+    right: 0,
+    width: 48,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cross: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: colors.ink,
     alignItems: 'center',
     justifyContent: 'center',
   },
   slotEmpty: {
-    width: SLOT,
-    height: SLOT,
-    borderRadius: radius.lg,
     borderWidth: 1.5,
-    borderColor: colors.border,
     borderStyle: 'dashed',
+    borderColor: colors.gray300,
     backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
   },
-  slotEmptyText: { fontFamily: fontFamilies.medium, fontSize: 13, color: colors.inkLight },
-  slotPlaceholder: { width: SLOT, height: SLOT },
-  errorText: {
-    fontFamily: fontFamilies.medium,
-    fontSize: 13,
-    color: colors.rating.rouge.DEFAULT,
-  },
-  primaryBtn: {
-    marginTop: 'auto',
-    height: 52,
-    borderRadius: radius.full,
-    backgroundColor: colors.rose,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  primaryBtnDisabled: { backgroundColor: colors.inkLight },
-  primaryBtnText: { fontFamily: fontFamilies.semiBold, fontSize: 16, color: '#FFFFFF' },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.md, paddingHorizontal: spacing.lg },
-  statusIcon: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center' },
-  statusTitle: { fontFamily: fontFamilies.semiBold, fontSize: 18, color: colors.ink },
-  statusText: {
-    fontFamily: fontFamilies.regular,
-    fontSize: 14,
-    lineHeight: 20,
-    color: colors.inkMuted,
-    textAlign: 'center',
-  },
+  slotEmptyText: { ...typography.smallSemiBold, color: colors.roseDeep },
+  error: { ...typography.smallMedium, color: colors.rating.rouge.text },
+  send: { marginTop: 'auto' },
 })

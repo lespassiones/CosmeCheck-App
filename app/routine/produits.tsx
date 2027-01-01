@@ -120,7 +120,9 @@ const ProduitsScreen: FC = () => {
       <AddProductModal
         visible={adding}
         onClose={() => setAdding(false)}
-        onOpenScanner={() => router.dismissTo(ROUTES.TABS.SCAN)}
+        onOpenScanner={() =>
+          router.dismissTo({ pathname: ROUTES.TABS.SCAN, params: { mode: 'barcode', returnTo: ROUTES.ROUTINE.PRODUITS } })
+        }
       />
     </View>
   )

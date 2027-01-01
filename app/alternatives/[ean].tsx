@@ -207,7 +207,7 @@ const AlternativesScreen: FC = () => {
         />
       )}
 
-      <ProcessingOverlay visible={isAnalyzing} message="On décode la composition…" />
+      <ProcessingOverlay visible={isAnalyzing} />
     </SafeAreaView>
   )
 }

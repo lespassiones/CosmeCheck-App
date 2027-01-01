@@ -1,18 +1,14 @@
 /**
  * Une ligne de l'historique : un produit analysé ou seulement scanné, dessiné comme
- * partout (`ProductLine`), sur la carte de sa journée. La première et la dernière ligne
- * en portent les arrondis : chaque ligne reste seule dans la liste, qui peut en avoir
- * des centaines.
+ * partout (`ProductLine`), sur la carte de sa journée (`ListCell`).
  *
  * L'écran passe toujours les mêmes fonctions, et `memo` évite de redessiner toute la
  * liste à chaque lettre tapée.
  */
 import { memo, useEffect, useState } from 'react'
-import { StyleSheet, View } from 'react-native'
 
+import { ListCell } from '@/components/design/ListCell'
 import { ProductLine } from '@/components/design/ProductLine'
-import { colors } from '@/constants/colors'
-import { radius } from '@/constants/spacing'
 import type { HistoryItem } from '@/lib/history/analysisItem'
 import type { HistoryEntry } from '@/lib/history/timeline'
 import { getProductImage } from '@/lib/storage/productImageCache'
@@ -61,7 +57,7 @@ export const HistoryLine = memo(function HistoryLine({
   const photo = usePhoto(entry)
   const item = entry.kind === 'analysis' ? entry.item : null
   return (
-    <View style={[styles.side, first && styles.first, last && styles.last]}>
+    <ListCell first={first} last={last}>
       <ProductLine
         brand={entry.kind === 'scan' ? entry.product.brand : entry.item.brand}
         name={entry.kind === 'scan' ? entry.product.name : entry.item.title}
@@ -75,18 +71,6 @@ export const HistoryLine = memo(function HistoryLine({
         onPress={() => onPress(entry)}
         onMore={item && onMore ? () => onMore(item) : undefined}
       />
-    </View>
+    </ListCell>
   )
-})
-
-const styles = StyleSheet.create({
-  side: {
-    backgroundColor: colors.surface,
-    borderLeftWidth: 1,
-    borderRightWidth: 1,
-    borderColor: colors.border,
-    overflow: 'hidden',
-  },
-  first: { borderTopWidth: 1, borderTopLeftRadius: radius.card, borderTopRightRadius: radius.card },
-  last: { borderBottomWidth: 1, borderBottomLeftRadius: radius.card, borderBottomRightRadius: radius.card },
 })
