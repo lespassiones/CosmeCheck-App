@@ -23,6 +23,12 @@ interface Props {
   onPress?: () => void
 }
 
+/** La taille du « 20 ». La note grandit vers elle, et la rejoint à 20 sur 20 (Brian, 01/01/2027). */
+const FULL = 40
+const SMALLEST = 18
+const scoreSize = (score: number): number =>
+  Math.round(SMALLEST + (FULL - SMALLEST) * (Math.min(20, Math.max(0, score)) / 20))
+
 export const RoutineNoteCard: FC<Props> = ({ note, change, how, onPress }) => {
   const color = colors.rating[note.tone].text
   const moved = change ? exposureChangeText(change) : null
@@ -37,8 +43,8 @@ export const RoutineNoteCard: FC<Props> = ({ note, change, how, onPress }) => {
         {onPress ? <Ionicons name="chevron-forward" size={18} color={colors.inkLight} /> : null}
       </View>
       <View style={styles.scoreLine}>
-        <Text style={[styles.score, { color }]}>{noteText(note.score)}</Text>
-        <Text style={styles.outOf}>sur 20</Text>
+        <Text style={[styles.score, { color, fontSize: scoreSize(note.score) }]}>{noteText(note.score)}</Text>
+        <Text style={styles.outOf}>/20</Text>
         <Text style={[styles.word, { color }]}>{note.word}</Text>
       </View>
       <View style={styles.strokes}>
@@ -62,8 +68,9 @@ const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
   title: { ...typography.smallMedium, color: colors.inkMuted, flexShrink: 1 },
   scoreLine: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', gap: 6, marginTop: 2 },
-  score: { fontFamily: fontFamilies.bold, fontSize: 40, lineHeight: 48, letterSpacing: -1 },
-  outOf: { ...typography.small, color: colors.inkMuted },
+  score: { fontFamily: fontFamilies.bold, lineHeight: 48, letterSpacing: -1 },
+  // Collé à la note : « 11,1/20 » (Brian, 01/01/2027).
+  outOf: { fontFamily: fontFamilies.bold, fontSize: FULL, lineHeight: 48, letterSpacing: -1, color: colors.inkLight, marginLeft: -4 },
   word: { fontFamily: fontFamilies.bold, fontSize: 20, lineHeight: 26, marginLeft: spacing.sm },
   // Un vide fixe entre deux traits : deux produits ou vingt, chacun garde le sien.
   strokes: { flexDirection: 'row', gap: 4, marginTop: spacing.md },
