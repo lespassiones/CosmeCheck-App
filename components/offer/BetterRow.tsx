@@ -1,7 +1,8 @@
 /**
  * Les alternatives encore fermées : leur vraie photo floutée, un cadenas, et leur vrai
  * score, net (01/01/2027, demande de Brian). On devine qu'il y a un produit, on ne peut
- * pas le reconnaître ; le score, lui, donne envie.
+ * pas le reconnaître ; le score, lui, donne envie. Un « % » avec ses réponses, sinon les
+ * étoiles de leur fiche.
  *
  * Ce sont exactement les produits que Premium ouvre, dans le même ordre (`rowTiles`).
  * Le nom n'est nulle part à l'écran, pas même pour un lecteur d'écran : à sa place, une
@@ -16,9 +17,11 @@ import { Ionicons } from '@expo/vector-icons'
 
 import { colors } from '@/constants/colors'
 import { fontFamilies } from '@/constants/typography'
+import { NoteStars } from '@/components/analysis/NoteStars'
+import { starsLabel } from '@/components/history/HistoryStars'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 import { scoreColor } from '@/components/offer/ProductTile'
-import { blurFor, rowTiles, ROW_MAX, type RowProduct } from '@/lib/offer/betterRow'
+import { blurFor, noteOf, rowTiles, ROW_MAX, type RowProduct } from '@/lib/offer/betterRow'
 import { scoreText } from '@/lib/offer/words'
 
 const NAMES = [
@@ -31,7 +34,7 @@ const TILE_MAX = 88
 /** Calculé une fois pour la plus grande case : sur une plus petite, c'est un peu plus flou. */
 const BLUR = blurFor(Platform.OS, TILE_MAX, PixelRatio.get())
 
-const Tile: FC<{ product: RowProduct; text: string; name: number }> = ({ product, text, name }) => (
+const Tile: FC<{ product: RowProduct; personal: boolean; name: number }> = ({ product, personal, name }) => (
   <View style={styles.tile}>
     <View style={styles.photo}>
       {/* Floutée au décodage, une seule fois : la photo nette ne passe jamais à l'écran, et rien ne coûte au défilement. */}
@@ -50,9 +53,15 @@ const Tile: FC<{ product: RowProduct; text: string; name: number }> = ({ product
       </View>
     </View>
     <Image source={NAMES[name % NAMES.length]} style={styles.name} contentFit="contain" accessible={false} />
-    <Text style={[styles.score, { color: scoreColor(product.score) }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
-      {text}
-    </Text>
+    {personal ? (
+      <Text style={[styles.score, { color: scoreColor(product.score) }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+        {scoreText(product.score, true)}
+      </Text>
+    ) : (
+      <View style={styles.stars}>
+        <NoteStars note={noteOf(product)} />
+      </View>
+    )}
   </View>
 )
 
@@ -61,7 +70,7 @@ export const BetterRow: FC<{
   products: readonly RowProduct[]
   /** Ce que lit un lecteur d'écran : « 5 autres te vont mieux ». */
   label: string
-  /** Notés avec ses réponses : des « % ». Sinon leur note sur 20, jamais « pour toi ». */
+  /** Notés avec ses réponses : des « % ». Sinon leurs étoiles, jamais « pour toi ». */
   personal: boolean
   onPress: () => void
 }> = ({ products, label, personal, onPress }) => {
@@ -71,13 +80,13 @@ export const BetterRow: FC<{
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${label} : ${shown.map((p) => scoreText(p.score, personal)).join(', ')}. ${
+      accessibilityLabel={`${label} : ${shown.map((p) => (personal ? scoreText(p.score, true) : starsLabel(noteOf(p)))).join(', ')}. ${
         products.length > 1 ? 'Leur nom est fermé' : 'Son nom est fermé'
       }.`}
       style={styles.row}
     >
       {shown.map((p, i) => (
-        <Tile key={p.ean} product={p} name={i} text={personal ? scoreText(p.score, true) : `${Math.round(p.score / 5)}/20`} />
+        <Tile key={p.ean} product={p} name={i} personal={personal} />
       ))}
       {more > 0 ? (
         <View style={styles.tile}>
@@ -129,6 +138,8 @@ const styles = StyleSheet.create({
   },
   name: { width: 76, height: 34, marginTop: 1 },
   score: { alignSelf: 'stretch', textAlign: 'center', fontFamily: fontFamilies.bold, fontSize: 17, lineHeight: 22 },
+  // La même hauteur que le « % » : rien ne bouge d'un cas à l'autre.
+  stars: { alignSelf: 'stretch', height: 22, justifyContent: 'center' },
   morePhoto: { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.gray50 },
   more: { fontFamily: fontFamilies.bold, fontSize: 18, lineHeight: 23, color: colors.ink },
   waitingName: { width: '70%', height: 10, marginTop: 13, marginBottom: 12, borderRadius: 5, backgroundColor: colors.gray100 },

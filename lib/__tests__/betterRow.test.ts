@@ -1,5 +1,7 @@
 /** Les alternatives floutées : de vrais produits, leur vrai score, leur vrai nombre, et les mêmes après l'achat. */
-import { ROW_MAX, blurFor, rowTiles, topScore, type RowProduct } from '@/lib/offer/betterRow'
+import { STARS_BY_TONE } from '@/lib/analysis/qualityStars'
+import { verdictToneFromScore } from '@/lib/essentiel/engine'
+import { ROW_MAX, blurFor, noteOf, rowTiles, topScore, type RowProduct } from '@/lib/offer/betterRow'
 
 const p = (ean: string, score: number): RowProduct => ({ ean, score, imageUrl: 'https://exemple.test/a.jpg' })
 
@@ -31,6 +33,24 @@ describe('rowTiles', () => {
 
   it('aucun autre : rien', () => {
     expect(rowTiles([])).toEqual({ shown: [], more: 0 })
+  })
+})
+
+describe('ses étoiles : celles de sa fiche', () => {
+  const stars = (p: { score: number; note?: number | null }) => STARS_BY_TONE[verdictToneFromScore(noteOf(p))]
+
+  it('comptées sur sa note exacte : 16,76 en fait 4, pas les 5 de « 17 sur 20 »', () => {
+    expect(stars({ score: 84, note: 16.76 })).toBe(4)
+    expect(stars({ score: 85, note: 16.99 })).toBe(4)
+    expect(stars({ score: 85, note: 17 })).toBe(5)
+    expect(stars({ score: 100, note: 20 })).toBe(5)
+    expect(stars({ score: 70, note: 14 })).toBe(4)
+    expect(stars({ score: 64, note: 12.8 })).toBe(3)
+  })
+
+  it('sans note au catalogue : son score, sans l’arrondir non plus', () => {
+    expect(stars({ score: 84 })).toBe(4)
+    expect(stars({ score: 85, note: null })).toBe(5)
   })
 })
 

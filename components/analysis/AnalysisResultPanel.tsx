@@ -64,7 +64,6 @@ import { readNotificationPrefs } from '@/lib/notifications/prefs'
 import { useEnableNotifications } from '@/hooks/useEnableNotifications'
 import { ProductToolsSection } from './ProductToolsSection'
 import { ProcessingOverlay } from '@/components/shared/ProcessingOverlay'
-import { useCredits } from '@/hooks/useCredits'
 import { useIsPremium } from '@/hooks/useIsPremium'
 import { useLaunchAlternative } from '@/hooks/useLaunchAlternative'
 import { useOfferRules } from '@/hooks/useOfferRules'
@@ -253,7 +252,6 @@ export const AnalysisResultPanel: FC<Props> = ({
   )
   const premium = useIsPremium()
   const rules = useOfferRules()
-  const { credits } = useCredits()
   const me = useProductForMe(scanned, result.items)
   const { state: checkState, check } = usePersonalCheck({ analysisId, result, hair: me.hair })
   const replacements = useReplacements({ me, check: checkState, analysisId, createdAt: createdAt ?? null })
@@ -370,7 +368,6 @@ export const AnalysisResultPanel: FC<Props> = ({
       replacements={replacements}
       me={me}
       warned={containsAvoided}
-      offered={rules.replacements}
       // Un seul bouton rose : le sien ne l'est que sous un score vérifié.
       quiet={!onTop || !checked}
       onOpen={openReplacement}
@@ -388,7 +385,6 @@ export const AnalysisResultPanel: FC<Props> = ({
         me={me}
         premium={premium}
         rules={rules}
-        answersLeft={credits?.remaining ?? null}
         avoided={restrictionNames(restrictionGroups, restrictions.families)}
         watching={restrictions.families.length + restrictions.ingredients.length > 0}
         onManageRestrictions={onViewRestrictionsPress}

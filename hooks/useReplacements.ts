@@ -131,7 +131,7 @@ export function useReplacements(p: {
     // La mémoire du profil d'abord : elle décide quand le serveur ne répond pas.
     if (next === 'one' && first) void updateProfile(withGiven(profile?.preferences, code, first)).catch(() => {})
     queryClient.setQueryData(['replacement-access', userId, code], next)
-    // Les autres fiches gardaient « tu en as 1 offert ».
+    // Les autres fiches proposaient encore celui qui est offert.
     void queryClient.invalidateQueries({
       predicate: (q) => q.queryKey[0] === 'replacement-access' && q.queryKey[2] !== code,
     })
