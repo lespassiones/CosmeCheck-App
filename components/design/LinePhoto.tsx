@@ -4,20 +4,18 @@
  * l'arrondissent. Posée en absolu, elle ne change jamais la hauteur de la ligne, même
  * pendant qu'elle se charge.
  */
-import { useState, type FC } from 'react'
+import type { FC } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { Image } from 'expo-image'
 import { Ionicons } from '@expo/vector-icons'
 
 import { ScoreChip } from '@/components/offer/ProductTile'
 import { colors } from '@/constants/colors'
-import { isNoPhoto, photoFit } from '@/lib/catalog/photo'
+import { usePhotoRatio } from '@/hooks/usePhotoRatio'
+import { hasCleanPhoto, isNoPhoto, photoFit } from '@/lib/catalog/photo'
 
 /** Sa largeur : le texte commence au même endroit qu'avant, 14 points plus loin. */
 export const LINE_PHOTO = 76
-
-/** Largeur sur hauteur des photos déjà vues : au retour, elles se posent tout de suite bien. */
-const ratios = new Map<string, number>()
 
 export const LinePhoto: FC<{
   imageUrl: string | null
@@ -25,24 +23,19 @@ export const LinePhoto: FC<{
   score: number | null
 }> = ({ imageUrl, score }) => {
   const url = isNoPhoto(imageUrl) ? null : imageUrl
-  const [, setRead] = useState<string | null>(null)
-  const fit = photoFit(url, url ? (ratios.get(url) ?? null) : null)
+  const { ratio, read } = usePhotoRatio(url)
+  const fit = photoFit(url, ratio)
   return (
     <View style={styles.zone}>
       {url ? (
         <Image
           source={{ uri: url }}
-          style={fit === 'cover' ? styles.cover : styles.whole}
+          style={fit === 'cover' || hasCleanPhoto(url) ? styles.cover : styles.whole}
           contentFit={fit}
           contentPosition="center"
           cachePolicy="memory-disk"
           recyclingKey={url}
-          onLoad={(e) => {
-            const { width, height } = e.source
-            if (ratios.has(url) || !width || !height) return
-            ratios.set(url, width / height)
-            setRead(url)
-          }}
+          onLoad={({ source }) => read(source)}
           accessibilityIgnoresInvertColors
         />
       ) : (

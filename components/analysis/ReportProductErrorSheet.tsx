@@ -10,6 +10,7 @@ import { useState, type FC } from 'react'
 import { Modal, StyleSheet, Text, TextInput, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { PrimaryButton } from '@/components/onboarding/flow/ui'
 import { KeyboardScroll } from '@/components/shared/KeyboardScroll'
 import { SheetDone, SheetTop } from '@/components/shared/SheetParts'
@@ -69,6 +70,7 @@ export const ReportProductErrorSheet: FC<Props> = ({
       onRequestClose={handleClose}
     >
       <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+        <PaperGrain />
         <SheetTop title="Signaler une information incorrecte" onClose={handleClose} />
         {phase === 'done' ? (
           <SheetDone

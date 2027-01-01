@@ -18,6 +18,7 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 
 import { ADVISOR_ENTER_STEP, AdvisorChat } from '@/components/advisor/AdvisorChat'
 import { AdvisorHistorySheet } from '@/components/advisor/AdvisorHistorySheet'
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { WhiteCard } from '@/components/design/WhiteCard'
 import { listEntering } from '@/components/design/motion'
 import { PrimaryButton } from '@/components/onboarding/flow/ui'
@@ -61,6 +62,7 @@ const AdvisorScreen: FC = () => {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+      <PaperGrain />
       <Animated.View entering={listEntering(1, ADVISOR_ENTER_STEP)}>
         <PageTop
           inline

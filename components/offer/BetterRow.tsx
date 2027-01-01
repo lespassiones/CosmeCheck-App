@@ -18,6 +18,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { colors } from '@/constants/colors'
 import { fontFamilies } from '@/constants/typography'
 import { NoteStars } from '@/components/analysis/NoteStars'
+import { FilledPhoto } from '@/components/design/FilledPhoto'
 import { starsLabel } from '@/components/history/HistoryStars'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 import { scoreColor } from '@/components/offer/ProductTile'
@@ -38,16 +39,7 @@ const Tile: FC<{ product: RowProduct; personal: boolean; name: number }> = ({ pr
   <View style={styles.tile}>
     <View style={styles.photo}>
       {/* Floutée au décodage, une seule fois : la photo nette ne passe jamais à l'écran, et rien ne coûte au défilement. */}
-      <Image
-        source={product.imageUrl ? { uri: product.imageUrl } : null}
-        style={StyleSheet.absoluteFill}
-        contentFit="cover"
-        blurRadius={BLUR}
-        enforceEarlyResizing
-        cachePolicy="memory-disk"
-        transition={150}
-        accessible={false}
-      />
+      {product.imageUrl ? <FilledPhoto uri={product.imageUrl} blurRadius={BLUR} /> : null}
       <View style={styles.lock}>
         <Ionicons name="lock-closed" size={11} color={colors.ink} />
       </View>

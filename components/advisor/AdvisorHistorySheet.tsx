@@ -11,6 +11,7 @@ import { ActivityIndicator, Modal, ScrollView, StyleSheet, Text, View } from 're
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
 
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { WhiteCard } from '@/components/design/WhiteCard'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
@@ -50,6 +51,7 @@ export const AdvisorHistorySheet: FC<Props> = ({ visible, onClose, onSelect }) =
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+        <PaperGrain />
         <SheetTop title="Mes conversations" onClose={onClose} />
         {rows === null ? (
           <View style={styles.center}>

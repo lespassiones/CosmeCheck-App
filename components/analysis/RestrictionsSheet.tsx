@@ -12,6 +12,7 @@
  */
 import { useEffect, useState, type FC } from 'react'
 import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
@@ -69,6 +70,7 @@ export const RestrictionsSheet: FC<Props> = ({
           accessibilityLabel="Fermer"
         />
         <View style={[styles.sheet, { paddingBottom: insets.bottom + spacing.base }]}>
+          <PaperGrain />
           <SheetTop title={`${groups.length} de tes restrictions`} onClose={onClose} />
 
           <ScrollView

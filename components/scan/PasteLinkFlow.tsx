@@ -13,7 +13,6 @@
 import { type FC, useState } from 'react'
 import {
   ActivityIndicator,
-  Image,
   ScrollView,
   StyleSheet,
   Text,
@@ -22,6 +21,7 @@ import {
 } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 
+import { FilledPhoto } from '@/components/design/FilledPhoto'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 import { colors } from '@/constants/colors'
 import { radius, spacing } from '@/constants/spacing'
@@ -223,11 +223,9 @@ export const PasteLinkFlow: FC<Props> = ({
       <View style={styles.previewCard}>
         <View style={styles.previewHeader}>
           {result.imageUrl ? (
-            <Image
-              source={{ uri: result.imageUrl }}
-              style={styles.previewImage}
-              resizeMode="cover"
-            />
+            <View style={styles.previewImage}>
+              <FilledPhoto uri={result.imageUrl} />
+            </View>
           ) : (
             <View style={[styles.previewImage, styles.previewImagePlaceholder]}>
               <Ionicons name="image-outline" size={24} color={colors.inkLight} />
@@ -365,6 +363,7 @@ const styles = StyleSheet.create({
     height: 64,
     borderRadius: radius.md,
     backgroundColor: colors.gray100,
+    overflow: 'hidden',
   },
   previewImagePlaceholder: { alignItems: 'center', justifyContent: 'center' },
   previewText: { flex: 1, minWidth: 0 },

@@ -45,6 +45,7 @@ import { openOffer } from '@/lib/offer/openOffer'
 import { phCapture } from '@/lib/analytics/posthog'
 import { supabase } from '@/lib/supabase/client'
 import { isNoCreditsResponse } from '@/lib/credits/exhaustedStore'
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { StepChecklist } from '@/components/shared/StepChecklist'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 import { runAfterModalClose } from '@/lib/navigation/afterModalClose'
@@ -542,6 +543,7 @@ export const PromesseFlowModal: FC<Props> = ({
       onRequestClose={onClose}
     >
       <SafeAreaView style={styles.safe} edges={['top']}>
+        <PaperGrain />
         <View style={styles.header}>
           <Pressable
             onPress={onClose}

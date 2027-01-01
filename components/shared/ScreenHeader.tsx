@@ -21,6 +21,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { colors } from '@/constants/colors'
 import { spacing, radius } from '@/constants/spacing'
 import { typography } from '@/constants/typography'
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { CreditsPill } from '@/components/shared/CreditsPill'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 
@@ -58,6 +59,7 @@ export const ScreenHeader: FC<Props> = ({
         { paddingTop: insets.top + spacing.base },
       ]}
     >
+      <PaperGrain bar />
       <View style={[styles.row, menuSpace && styles.rowWithMenu]}>
         <View style={styles.titleRow}>
           {onBack ? (

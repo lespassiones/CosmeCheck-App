@@ -26,6 +26,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import type { CustomerInfo } from 'react-native-purchases'
 
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { QuietButton } from '@/components/design/QuietButton'
 import { Reveal } from '@/components/design/Reveal'
 import { SettingsGroup, SettingsRow } from '@/components/profile/SettingsList'
@@ -95,6 +96,7 @@ export const MySubscriptionView: FC<Props> = ({ initialCustomerInfo, onClose }) 
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+      <PaperGrain />
       <PageTop
         onBack={onClose}
         title="Mon abonnement"

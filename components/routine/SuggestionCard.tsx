@@ -4,13 +4,13 @@
  */
 import { type FC } from 'react'
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
-import { Image } from 'expo-image'
 import { Ionicons } from '@expo/vector-icons'
 
 import { colors } from '@/constants/colors'
 import { cardEdge } from '@/constants/shadows'
 import { radius, spacing } from '@/constants/spacing'
 import { typography } from '@/constants/typography'
+import { FilledPhoto } from '@/components/design/FilledPhoto'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 import { scoreColor } from '@/components/offer/ProductTile'
 import { InciLine } from '@/components/shared/InciLine'
@@ -59,13 +59,9 @@ export const SuggestionCard: FC<Props> = ({
         <View style={styles.side}>
           <Text style={styles.label}>{MINE_LABEL}</Text>
           {productImageUrl ? (
-            <Image
-              source={{ uri: productImageUrl }}
-              style={styles.thumb}
-              contentFit="contain"
-              cachePolicy="memory-disk"
-              transition={120}
-            />
+            <View style={styles.thumb}>
+              <FilledPhoto uri={productImageUrl} />
+            </View>
           ) : (
             <View style={styles.thumbPlaceholder}>
               <Ionicons name="cube-outline" size={26} color={colors.inkLight} />
@@ -82,13 +78,9 @@ export const SuggestionCard: FC<Props> = ({
         <Pressable style={styles.side} onPress={onOpenAlternative} accessibilityRole="button">
           <Text style={styles.label}>{betterLabel(personal)}</Text>
           {alternative.imageUrl ? (
-            <Image
-              source={{ uri: alternative.imageUrl }}
-              style={styles.thumb}
-              contentFit="contain"
-              cachePolicy="memory-disk"
-              transition={120}
-            />
+            <View style={styles.thumb}>
+              <FilledPhoto uri={alternative.imageUrl} />
+            </View>
           ) : (
             <View style={styles.thumbPlaceholder}>
               <Ionicons name="leaf-outline" size={26} color={colors.success} />
@@ -157,7 +149,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface, marginTop: 50,
     shadowColor: '#0F172A', shadowOpacity: 0.1, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 2,
   },
-  thumb: { width: 104, height: 158, borderRadius: radius.md },
+  thumb: { width: 104, height: 158, borderRadius: radius.md, backgroundColor: colors.surface, overflow: 'hidden' },
   thumbPlaceholder: {
     width: 104, height: 158, borderRadius: radius.md, backgroundColor: colors.gray100,
     alignItems: 'center', justifyContent: 'center',

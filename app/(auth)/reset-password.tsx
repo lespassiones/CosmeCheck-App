@@ -24,11 +24,11 @@ import { router } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import * as Haptics from 'expo-haptics'
 
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { colors } from '@/constants/colors'
 import { spacing, radius } from '@/constants/spacing'
 import { typography } from '@/constants/typography'
 import { ROUTES } from '@/constants/routes'
-import { BackgroundGlow } from '@/components/design/BackgroundGlow'
 import {
   updatePassword,
   computePasswordChecks,
@@ -80,7 +80,7 @@ const ResetPasswordScreen: FC = () => {
 
   return (
     <View style={styles.root}>
-      <BackgroundGlow />
+      <PaperGrain />
       <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
         <KeyboardAvoidingView
           style={styles.flex}

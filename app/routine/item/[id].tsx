@@ -7,6 +7,7 @@ import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, View } from 're
 import { router, useLocalSearchParams } from 'expo-router'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { WhiteCard } from '@/components/design/WhiteCard'
 import { PrimaryButton } from '@/components/onboarding/flow/ui'
 import { MyProductLine } from '@/components/routine/MyProductLine'
@@ -59,7 +60,8 @@ const RoutineItemScreen: FC = () => {
 
   return (
     <View style={styles.root}>
-      <SafeAreaView style={styles.root} edges={['top']}>
+      <PaperGrain />
+      <SafeAreaView style={styles.inside} edges={['top']}>
         <PageTop onBack={() => (router.canGoBack() ? router.back() : router.replace(ROUTES.TABS.ROUTINE))} />
         {!item?.analysis ? (
           <View style={styles.none}>
@@ -111,6 +113,7 @@ const RoutineItemScreen: FC = () => {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
+  inside: { flex: 1 },
   none: { alignItems: 'center', padding: spacing['3xl'] },
   noneText: { ...typography.small, color: colors.inkMuted, textAlign: 'center' },
   content: { paddingHorizontal: spacing.base },

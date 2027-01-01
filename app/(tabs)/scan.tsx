@@ -28,6 +28,7 @@ import { useProfile } from '@/hooks/useProfile'
 import { NO_ANSWER_MESSAGE, type RunAnalysisParams } from '@/lib/analysis/analyser'
 import { cacheProductImage } from '@/lib/storage/productImageCache'
 import { clearPendingInci, getPendingInci } from '@/lib/storage/session'
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { ProcessingOverlay } from '@/components/shared/ProcessingOverlay'
 import { showToast } from '@/components/shared/Toast'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
@@ -230,6 +231,7 @@ const ScanScreen: FC = () => {
   if (mode === 'barcode') {
     return (
       <View style={styles.root}>
+        <PaperGrain />
         <BarcodeScanner
           isActive={!isAnalyzing}
           disabled={isAnalyzing}
@@ -253,6 +255,7 @@ const ScanScreen: FC = () => {
   if (mode === 'search') {
     return (
       <View style={styles.root}>
+        <PaperGrain />
         <ProductSearchMode
           disabled={isAnalyzing}
           notice={errorBanner}
@@ -270,6 +273,7 @@ const ScanScreen: FC = () => {
   if (mode === 'manual') {
     return (
       <View style={styles.root}>
+        <PaperGrain />
         <ScanFrame title="Coller la composition" onClose={close}>
           {errorBanner}
           <ManualInciInput
@@ -284,6 +288,7 @@ const ScanScreen: FC = () => {
 
   return (
     <View style={styles.root}>
+      <PaperGrain />
       <ScanFrame title="Coller le lien" onClose={close}>
         {errorBanner}
         <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>

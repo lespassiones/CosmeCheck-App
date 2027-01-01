@@ -16,6 +16,7 @@ import { colors } from '@/constants/colors'
 import { spacing } from '@/constants/spacing'
 import { typography } from '@/constants/typography'
 import { ROUTES } from '@/constants/routes'
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { QuietButton } from '@/components/design/QuietButton'
 import { PageTop } from '@/components/shared/PageTop'
 import { ProcessingOverlay } from '@/components/shared/ProcessingOverlay'
@@ -93,6 +94,7 @@ const AdvisorRecommendationsScreen: FC = () => {
 
   return (
     <SafeAreaView style={styles.root} edges={['top']}>
+      <PaperGrain />
       <PageTop onBack={back} title="Les produits trouvés par Perle" />
 
       {loading ? (

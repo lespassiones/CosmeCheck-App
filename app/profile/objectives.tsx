@@ -16,6 +16,7 @@ import { colors } from '@/constants/colors'
 import { spacing } from '@/constants/spacing'
 import type { SkinProfile } from '@/lib/skin/profile'
 import { useProfile } from '@/hooks/useProfile'
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { Reveal } from '@/components/design/Reveal'
 import { KeyboardScroll } from '@/components/shared/KeyboardScroll'
 import { OTHER_GOALS } from '@/lib/onboarding/other'
@@ -60,6 +61,7 @@ const ObjectivesScreen: FC = () => {
 
   return (
     <View style={styles.root}>
+      <PaperGrain />
       <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
         <PageTop onBack={() => router.back()} title="Mes objectifs" />
 

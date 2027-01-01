@@ -49,6 +49,7 @@ import {
   Text,
   View,
 } from 'react-native'
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import Svg, { Circle } from 'react-native-svg'
@@ -561,6 +562,7 @@ export const CompatibilityCard: FC<Props> = ({
         onRequestClose={() => setModalOpen(false)}
       >
         <SafeAreaView style={styles.modalSafe} edges={['top', 'bottom']}>
+          <PaperGrain />
           <SheetTop title="Ce qu'il faut retenir" onClose={() => setModalOpen(false)} />
           <ScrollView style={styles.modalScroll} contentContainerStyle={styles.modalContent}>
             {/* Le score, UNE seule fois, tout en haut : anneau + verdict. */}

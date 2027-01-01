@@ -19,6 +19,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { ListCell } from '@/components/design/ListCell'
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { ProductLine } from '@/components/design/ProductLine'
 import { QuietButton } from '@/components/design/QuietButton'
 import { SectionHead } from '@/components/design/SectionHead'
@@ -607,6 +608,7 @@ export const ProductSearchMode: FC<Props> = ({
 
   return (
     <SafeAreaView style={styles.root} edges={['top']}>
+      <PaperGrain />
       <PageTop
         inline
         title={showSearch ? 'Rechercher un produit' : (path[path.length - 1] ?? 'Rechercher un produit')}

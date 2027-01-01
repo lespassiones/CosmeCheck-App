@@ -8,6 +8,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { router } from 'expo-router'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { WhiteCard } from '@/components/design/WhiteCard'
 import { RoutineNoteCard } from '@/components/routine/RoutineNoteCard'
 import { TagExposureBar } from '@/components/routine/TagExposureBar'
@@ -29,7 +30,8 @@ const ExpositionScreen: FC = () => {
 
   return (
     <View style={styles.root}>
-      <SafeAreaView style={styles.root} edges={['top']}>
+      <PaperGrain />
+      <SafeAreaView style={styles.inside} edges={['top']}>
         <PageTop
           title="Ta note en détail"
           onBack={() => (router.canGoBack() ? router.back() : router.replace(ROUTES.TABS.ROUTINE))}
@@ -101,6 +103,7 @@ const ExpositionScreen: FC = () => {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
+  inside: { flex: 1 },
   waiting: { paddingTop: spacing['3xl'] },
   none: { ...typography.small, color: colors.inkMuted, textAlign: 'center', padding: spacing['2xl'] },
   content: { paddingHorizontal: spacing.base, gap: spacing.base },

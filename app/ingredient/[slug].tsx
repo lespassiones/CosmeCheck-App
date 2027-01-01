@@ -25,13 +25,13 @@ import {
   Text,
   View,
 } from 'react-native'
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 import { Ionicons } from '@expo/vector-icons'
 import { router, useLocalSearchParams } from 'expo-router'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useQuery } from '@tanstack/react-query'
 
-import { BackgroundGlow } from '@/components/design/BackgroundGlow'
 import { ColorBadge } from '@/components/design/ColorBadge'
 import { GlassCard } from '@/components/design/GlassCard'
 import { Reveal } from '@/components/design/Reveal'
@@ -182,7 +182,7 @@ const IngredientDetailScreen: FC = () => {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <BackgroundGlow />
+      <PaperGrain />
 
       <View style={styles.topBar}>
         <Pressable

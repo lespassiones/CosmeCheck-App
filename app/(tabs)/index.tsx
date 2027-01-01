@@ -20,6 +20,7 @@ import { colors } from '@/constants/colors'
 import { spacing } from '@/constants/spacing'
 import { ROUTES } from '@/constants/routes'
 import { CHECKED_PRODUCTS_KEY } from '@/lib/offer/keys'
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { Reveal } from '@/components/design/Reveal'
 import { ScreenHeader } from '@/components/shared/ScreenHeader'
 import { DailyPicksCard } from '@/components/home/DailyPicksCard'
@@ -67,6 +68,7 @@ const DashboardScreen: FC = () => {
 
   return (
     <View style={styles.root}>
+      <PaperGrain />
       {/* La recherche est dans l'en-tête : elle reste en haut quand on fait défiler. */}
       <ScreenHeader
         title={greetingName ? `Bonjour ${greetingName}` : 'Bienvenue'}

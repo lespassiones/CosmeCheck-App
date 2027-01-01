@@ -14,7 +14,7 @@ import { router } from 'expo-router'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useQuery } from '@tanstack/react-query'
 
-import { BackgroundGlow } from '@/components/design/BackgroundGlow'
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { Reveal } from '@/components/design/Reveal'
 import { CoherenceWizard, type AnalysisOption } from '@/components/promesses/CoherenceWizard'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
@@ -85,7 +85,7 @@ const NouvellePromesseScreen: FC = () => {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <BackgroundGlow />
+      <PaperGrain />
 
       <View style={styles.topBar}>
         <Pressable

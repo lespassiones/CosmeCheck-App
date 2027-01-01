@@ -23,6 +23,7 @@ import { colors } from '@/constants/colors'
 import { fontFamilies } from '@/constants/typography'
 import { ROUTES } from '@/constants/routes'
 import { getDraft, subscribeDraft } from '@/lib/onboarding/draft'
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { LegalModal, type LegalDoc } from '@/components/legal/LegalModal'
 import { PillButton, ProviderButtons } from '@/components/auth/AuthProviders'
 import { FLOW_MAX_WIDTH } from '@/components/onboarding/flow/ui'
@@ -38,6 +39,7 @@ const WelcomeScreen: FC = () => {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+      <PaperGrain />
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         <View style={styles.column}>
           <Animated.View entering={FadeInDown.duration(420)} style={styles.hero}>

@@ -1,13 +1,13 @@
 /**
- * Un produit, toujours montré de la même façon : sa photo entière sur une tuile blanche
+ * Un produit, toujours montré de la même façon : sa photo qui remplit la case, bord à bord,
  * et, une fois vérifié, son score posé au bord. Une case « ? » quand il reste à
  * vérifier. Sur la nuit de l'offre, ou sur une carte blanche de l'appli.
  */
 import type { FC } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
-import { Image } from 'expo-image'
 import { Ionicons } from '@expo/vector-icons'
 
+import { FilledPhoto } from '@/components/design/FilledPhoto'
 import { colors } from '@/constants/colors'
 import { fontFamilies } from '@/constants/typography'
 import { NIGHT_LINE, NIGHT_TILE, ROSE_ON_NIGHT } from '@/components/offer/theme'
@@ -49,13 +49,9 @@ export const ProductTile: FC<{
 }) => (
   <View style={[styles.tile, styles.photo, on === 'white' && styles.photoOnWhite, { width: size, height: size }]}>
     {imageUrl ? (
-      <Image
-        source={{ uri: imageUrl }}
-        style={{ width: size * 0.84, height: size * 0.84 }}
-        contentFit="contain"
-        cachePolicy="memory-disk"
-        accessibilityIgnoresInvertColors
-      />
+      <View style={[styles.frame, on === 'white' && styles.frameOnWhite]}>
+        <FilledPhoto uri={imageUrl} />
+      </View>
     ) : (
       <Ionicons name="flask-outline" size={Math.round(size * 0.42)} color={colors.inkLight} />
     )}
@@ -80,6 +76,9 @@ const styles = StyleSheet.create({
   tile: { borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   photo: { backgroundColor: colors.surface },
   photoOnWhite: { borderWidth: 1, borderColor: colors.border },
+  // Le score dépasse de la case : c'est la photo seule qui s'arrête aux arrondis.
+  frame: { ...StyleSheet.absoluteFillObject, borderRadius: 16, overflow: 'hidden' },
+  frameOnWhite: { borderRadius: 15 },
   closed: { backgroundColor: NIGHT_TILE, borderWidth: 1.5, borderStyle: 'dashed', borderColor: NIGHT_LINE },
   closedOnWhite: { backgroundColor: colors.bg, borderColor: colors.gray300 },
   mark: { fontFamily: fontFamilies.bold, fontSize: 22, lineHeight: 27, color: ROSE_ON_NIGHT },

@@ -61,6 +61,7 @@ import Animated, {
 
 import { colors } from '@/constants/colors'
 import { fontFamilies } from '@/constants/typography'
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { AnimatedGaugeFill, PressableScale } from '@/components/design/motion'
 import { haptic } from '@/lib/haptics'
 import { FieldFocus } from '@/components/shared/KeyboardScroll'
@@ -757,6 +758,7 @@ export const StepLayout: FC<{
               }
               style={[styles.footer, { paddingBottom: keyboardOpen ? 12 : Math.max(insets.bottom, 12) + 4 }]}
             >
+              <PaperGrain bar />
               <View style={[styles.column, styles.footerColumn]}>{footer}</View>
             </Animated.View>
           ) : null}

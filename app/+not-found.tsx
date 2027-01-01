@@ -6,6 +6,7 @@ import { Image } from 'expo-image'
 import { router } from 'expo-router'
 import { SafeAreaView } from 'react-native-safe-area-context'
 
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { WhiteCard } from '@/components/design/WhiteCard'
 import { PrimaryButton } from '@/components/onboarding/flow/ui'
 import { colors } from '@/constants/colors'
@@ -18,6 +19,7 @@ const PERLE = require('@/assets/images/onboarding/perle-loupe.webp')
 export default function NotFound() {
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+      <PaperGrain />
       <WhiteCard padding={spacing.xl} style={styles.card}>
         <Image source={PERLE} style={styles.perle} contentFit="contain" />
         <Text style={styles.title} accessibilityRole="header">

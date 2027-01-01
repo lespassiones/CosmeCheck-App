@@ -5,9 +5,9 @@
  */
 import { type FC } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
-import { Image } from 'expo-image'
 import { Ionicons } from '@expo/vector-icons'
 
+import { FilledPhoto } from '@/components/design/FilledPhoto'
 import { PressableScale } from '@/components/design/motion'
 import { HistoryStars, starsLabel } from '@/components/history/HistoryStars'
 import { colors } from '@/constants/colors'
@@ -41,13 +41,7 @@ export const ProductMiniCard: FC<Props> = ({ product, disabled = false, onPress,
     >
       <View style={styles.photo}>
         {product.imageUrl ? (
-          <Image
-            source={{ uri: product.imageUrl }}
-            style={styles.image}
-            contentFit="cover"
-            cachePolicy="memory-disk"
-            transition={120}
-          />
+          <FilledPhoto uri={product.imageUrl} />
         ) : (
           <Ionicons name="flask-outline" size={40} color={colors.inkLight} />
         )}
@@ -76,8 +70,7 @@ const styles = StyleSheet.create({
   },
   fill: { flex: 1 },
   // La photo touche les bords de la carte : jamais de bande blanche autour.
-  photo: { height: 132, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
-  image: { width: '100%', height: '100%' },
+  photo: { height: 132, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, overflow: 'hidden' },
   body: { flex: 1, paddingHorizontal: spacing.md, paddingTop: 10, paddingBottom: spacing.md },
   brand: { ...typography.xsMedium, color: colors.inkMuted },
   name: { fontFamily: fontFamilies.semiBold, fontSize: 15, lineHeight: 20, color: colors.ink },

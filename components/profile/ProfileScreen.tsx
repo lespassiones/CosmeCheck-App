@@ -32,6 +32,7 @@ import { resetPreOnboarding } from '@/lib/storage/preOnboarding'
 import { useAuth } from '@/hooks/useAuth'
 import { useProfile } from '@/hooks/useProfile'
 import { useCredits } from '@/hooks/useCredits'
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { QuietButton } from '@/components/design/QuietButton'
 import { Reveal } from '@/components/design/Reveal'
 import { KeyboardScroll } from '@/components/shared/KeyboardScroll'
@@ -182,6 +183,7 @@ export const ProfileScreen: FC = () => {
 
   return (
     <View style={styles.root}>
+      <PaperGrain />
       <SafeAreaView style={styles.safe} edges={['top']}>
         {editing ? (
           <PageTop onBack={closeEditing} title="Profil beauté" right={<SaveMark status={formStatus} />} />

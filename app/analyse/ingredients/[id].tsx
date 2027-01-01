@@ -18,6 +18,7 @@ import { router, useLocalSearchParams } from 'expo-router'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { IngredientTable } from '@/components/analysis/IngredientTable'
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { PageTop } from '@/components/shared/PageTop'
 import { colors } from '@/constants/colors'
 import { spacing } from '@/constants/spacing'
@@ -72,6 +73,7 @@ const IngredientListScreen: FC = () => {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
+      <PaperGrain />
       <PageTop
         inline
         title="Liste des ingrédients"

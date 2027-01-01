@@ -50,7 +50,7 @@ import { useMyScores } from '@/hooks/useMyScores'
 import { useOpenScanned } from '@/hooks/useOpenScanned'
 import { useScanHistory } from '@/hooks/useScanHistory'
 import { useScreenActive } from '@/hooks/useScreenActive'
-import { BackgroundGlow } from '@/components/design/BackgroundGlow'
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 import { ProcessingOverlay } from '@/components/shared/ProcessingOverlay'
 import { ScreenHeader } from '@/components/shared/ScreenHeader'
@@ -527,7 +527,7 @@ const HistoryScreen: FC = () => {
 
   return (
     <View style={styles.root}>
-      <BackgroundGlow />
+      <PaperGrain />
       <ScreenHeader
         title={picking ? 'Quel produit ?' : 'Historique'}
         onBack={

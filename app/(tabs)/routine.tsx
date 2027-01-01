@@ -11,6 +11,7 @@ import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-nat
 import { router } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { SectionHead } from '@/components/design/SectionHead'
 import { WhiteCard } from '@/components/design/WhiteCard'
 import { HistoryEmptyState } from '@/components/history/HistoryEmptyState'
@@ -50,6 +51,7 @@ const RoutineScreen: FC = () => {
 
   return (
     <View style={styles.root}>
+      <PaperGrain />
       <ScreenHeader title="Ma routine" />
       {isLoading ? (
         <View style={styles.center}>

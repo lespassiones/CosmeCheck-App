@@ -15,6 +15,7 @@ import { Image } from 'expo-image'
 import { Ionicons } from '@expo/vector-icons'
 import * as ImagePicker from 'expo-image-picker'
 
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { PrimaryButton } from '@/components/onboarding/flow/ui'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 import { SheetDone, SheetTop } from '@/components/shared/SheetParts'
@@ -94,6 +95,7 @@ export const ContributeProductSheet: FC<Props> = ({ visible, onClose, ean }) => 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={handleClose}>
       <SafeAreaView style={styles.safe}>
+        <PaperGrain />
         <SheetTop title="Ajouter ce produit" onClose={handleClose} />
 
         {phase === 'done' ? (

@@ -39,6 +39,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { colors } from '@/constants/colors'
 import { radius, spacing } from '@/constants/spacing'
 import { fontFamilies, typography } from '@/constants/typography'
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 import type { HapticLevel } from '@/lib/pressFeedback'
 
@@ -169,6 +170,7 @@ export const HistoryItemActions: FC<Props> = ({
           { paddingBottom: Math.max(insets.bottom, keyboardHeight) + spacing.lg },
         ]}
       >
+        <PaperGrain />
         <View style={styles.grabber} />
 
         {editing ? (

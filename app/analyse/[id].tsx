@@ -27,6 +27,7 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { AnalysisResultPanel } from '@/components/analysis/AnalysisResultPanel'
 import { ProductTopCard } from '@/components/analysis/ProductTopCard'
 import { SubmitProductPhotosSheet } from '@/components/analysis/SubmitProductPhotosSheet'
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { PromesseFlowModal } from '@/components/promesses/PromesseFlowModal'
 import { QuietButton } from '@/components/design/QuietButton'
 import { WhiteCard } from '@/components/design/WhiteCard'
@@ -384,6 +385,7 @@ const AnalyseDetailScreen: FC = () => {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
+      <PaperGrain />
       {/* En haut : revenir, et partager */}
       <View style={styles.topBar}>
         <BackPill onPress={goBack} />

@@ -23,6 +23,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
 
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { PrimaryButton } from '@/components/onboarding/flow/ui'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 import { SheetDone, SheetTop } from '@/components/shared/SheetParts'
@@ -82,6 +83,7 @@ export const ReportSheet: FC<Props> = ({ visible, onClose, firstName }) => {
       onRequestClose={handleClose}
     >
       <SafeAreaView style={styles.safe}>
+        <PaperGrain />
         <SheetTop title="Signaler un problème" onClose={handleClose} />
 
         <KeyboardAvoidingView

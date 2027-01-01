@@ -36,6 +36,7 @@ import { colors } from '@/constants/colors'
 import { radius, spacing } from '@/constants/spacing'
 import { fontFamilies } from '@/constants/typography'
 import { ROUTES } from '@/constants/routes'
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { StaggerItem } from '@/components/design/motion'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 import { db } from '@/lib/supabase/client'
@@ -187,6 +188,7 @@ export const PromesseChooserSheet: FC<Props> = ({ visible, onClose, returnTo }) 
         <Animated.View
           style={[styles.sheet, { paddingBottom: insets.bottom + spacing.base }, sheetStyle]}
         >
+          <PaperGrain />
           <View style={styles.handle} />
           <Text style={styles.title} accessibilityRole="header">
             Vérifier une promesse

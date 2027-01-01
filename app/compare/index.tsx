@@ -16,6 +16,7 @@ import { router, useLocalSearchParams } from 'expo-router'
 import { SafeAreaView } from 'react-native-safe-area-context'
 
 import { CompareInsights, type CompareInsightsStatus } from '@/components/compare/CompareInsights'
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { QuietButton } from '@/components/design/QuietButton'
 import { Reveal } from '@/components/design/Reveal'
 import { WhiteCard } from '@/components/design/WhiteCard'
@@ -163,6 +164,7 @@ const CompareScreen: FC = () => {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
+      <PaperGrain />
       <PageTop
         inline
         title="Comparer 2 produits"

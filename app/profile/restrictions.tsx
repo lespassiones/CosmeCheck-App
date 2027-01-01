@@ -26,6 +26,7 @@ import { db, supabase } from '@/lib/supabase/client'
 import { readRestrictions, type UserProfileRow } from '@/lib/supabase/types'
 import { useAuth } from '@/hooks/useAuth'
 import { useProfile } from '@/hooks/useProfile'
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { QuietButton } from '@/components/design/QuietButton'
 import { InferredRestrictionsCard } from '@/components/profile/InferredRestrictionsCard'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
@@ -295,6 +296,7 @@ const RestrictionsScreen: FC = () => {
 
   return (
     <View style={styles.root}>
+      <PaperGrain />
       <SafeAreaView style={styles.safe} edges={['top']}>
         <PageTop
           onBack={() => router.back()}

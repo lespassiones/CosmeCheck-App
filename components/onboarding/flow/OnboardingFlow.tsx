@@ -68,6 +68,7 @@ import {
   type StepContext,
   type StepId,
 } from '@/lib/onboarding/steps'
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { FlowHeader, PrimaryButton } from '@/components/onboarding/flow/ui'
 import { HookFront, HookTranslator } from '@/components/onboarding/flow/steps/Hooks'
 import { ConsentStep } from '@/components/onboarding/flow/steps/Consent'
@@ -295,6 +296,7 @@ export const OnboardingFlow: FC<{ mode: FlowMode }> = ({ mode }) => {
   if (!ready || !step) {
     return (
       <View style={styles.center}>
+        <PaperGrain />
         <ActivityIndicator color={colors.rose} />
       </View>
     )
@@ -406,6 +408,7 @@ export const OnboardingFlow: FC<{ mode: FlowMode }> = ({ mode }) => {
 
   return (
     <View style={styles.root}>
+      <PaperGrain />
       <StatusBar style="dark" />
       {/* Le clavier est géré par chaque écran (StepLayout) : il remonte la barre
           du bas et fait défiler vers le champ actif. */}

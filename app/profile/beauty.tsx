@@ -16,6 +16,7 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 
 import { ConsentSheet } from '@/components/consent/ConsentSheet'
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { Reveal } from '@/components/design/Reveal'
 import { MultiSelectStep, SingleSelectStep } from '@/components/onboarding/OnboardingControls'
 import { PrimaryButton } from '@/components/onboarding/flow/ui'
@@ -122,12 +123,14 @@ const BeautyProfileScreen: FC = () => {
   // Barre d'action fixe : elle remonte avec le clavier.
   const footer = (
     <View style={styles.footer}>
+      <PaperGrain bar />
       <PrimaryButton label="Enregistrer et revenir" onPress={onSave} disabled={!canSave} loading={saving} />
     </View>
   )
 
   return (
     <View style={styles.root}>
+      <PaperGrain />
       <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
         <PageTop
           onBack={() => router.back()}

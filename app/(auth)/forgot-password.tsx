@@ -20,10 +20,10 @@ import { router } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import * as Haptics from 'expo-haptics'
 
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { colors } from '@/constants/colors'
 import { spacing, radius } from '@/constants/spacing'
 import { typography } from '@/constants/typography'
-import { BackgroundGlow } from '@/components/design/BackgroundGlow'
 import { requestPasswordReset } from '@/lib/auth/session'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -50,7 +50,7 @@ const ForgotPasswordScreen: FC = () => {
 
   return (
     <View style={styles.root}>
-      <BackgroundGlow />
+      <PaperGrain />
       <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
         <KeyboardAvoidingView
           style={styles.flex}

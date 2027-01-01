@@ -18,6 +18,7 @@ import { Ionicons } from '@expo/vector-icons'
 
 import { CGU_CONTENT } from '@/app/legal/cgu'
 import { PRIVACY_CONTENT } from '@/app/legal/privacy'
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { LegalSections } from '@/components/legal/LegalSections'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 import { colors } from '@/constants/colors'
@@ -48,6 +49,7 @@ export const LegalModal: FC<Props> = ({ doc, onClose }) => {
       {/* Android : la fenêtre passe sous la barre de l'heure, qui garde pour elle
           tout appui. Sans cette marge, « Fermer » ne répondait pas. */}
       <SafeAreaView style={styles.root} edges={['top']}>
+        <PaperGrain />
         <View style={styles.header}>
           <Text style={styles.headerTitle} numberOfLines={1}>
             {content?.title ?? ''}

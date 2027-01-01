@@ -27,6 +27,7 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
 
 import { Band } from '@/components/design/Band'
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { QualityStars } from '@/components/onboarding/flow/product'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 import { SheetTop } from '@/components/shared/SheetParts'
@@ -125,6 +126,7 @@ export const ScoreExplainerSheet: FC<Props> = ({
       onRequestClose={onClose}
     >
       <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+        <PaperGrain />
         <SheetTop title="Comment sa note est calculée" onClose={onClose} />
 
         <ScrollView contentContainerStyle={styles.content}>

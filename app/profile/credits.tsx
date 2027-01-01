@@ -14,6 +14,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { router } from 'expo-router'
 import { Feather } from '@expo/vector-icons'
 
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { Reveal } from '@/components/design/Reveal'
 import { WhiteCard } from '@/components/design/WhiteCard'
 import { PrimaryButton } from '@/components/onboarding/flow/ui'
@@ -69,6 +70,7 @@ const AnswersScreen: FC = () => {
 
   return (
     <View style={styles.root}>
+      <PaperGrain />
       <SafeAreaView style={styles.safe} edges={['top']}>
         <PageTop onBack={() => router.back()} title={BALANCE.title} />
 

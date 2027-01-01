@@ -8,6 +8,7 @@ import type { FC, ReactNode } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { PageTop } from '@/components/shared/PageTop'
 import { colors } from '@/constants/colors'
 import { spacing } from '@/constants/spacing'
@@ -18,6 +19,7 @@ export const ScanFrame: FC<{ title: string; onClose: () => void; children: React
   children,
 }) => (
   <SafeAreaView style={styles.safe} edges={['top']}>
+    <PaperGrain />
     <PageTop title={title} onBack={onClose} />
     <View style={styles.body}>{children}</View>
   </SafeAreaView>

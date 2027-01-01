@@ -18,3 +18,15 @@ export const isNoPhoto = (url: string | null | undefined): boolean => NO_PHOTO.t
  */
 export const photoFit = (url: string | null | undefined, ratio: number | null): 'cover' | 'contain' =>
   hasCleanPhoto(url) || (ratio !== null && (ratio < 0.45 || ratio > 1.6)) ? 'contain' : 'cover'
+
+/** Où se pose une photo plus haute que son cadre : 0 le haut, 1 le bas. */
+export const PHOTO_TOP = 0.35
+
+/**
+ * De combien l'agrandir pour qu'elle remplisse son cadre (`FilledPhoto`). Une photo de vitrine
+ * carrée porte son propre blanc, le flacon au milieu : un quart de plus, et il reste entier.
+ * Plus haute que large, elle est déjà coupée au ras du flacon. Une photo prise à la main va
+ * d'un bord à l'autre.
+ */
+export const photoZoom = (url: string | null | undefined, ratio: number | null): number =>
+  hasCleanPhoto(url) && (ratio === null || (ratio >= 0.8 && ratio <= 1.25)) ? 1.25 : 1

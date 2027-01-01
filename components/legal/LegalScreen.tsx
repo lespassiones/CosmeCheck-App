@@ -12,6 +12,7 @@ import { ScrollView, StyleSheet, View } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { router } from 'expo-router'
 
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { LegalSections, type LegalSection } from '@/components/legal/LegalSections'
 import { PageTop } from '@/components/shared/PageTop'
 import { colors } from '@/constants/colors'
@@ -33,6 +34,7 @@ export const LegalScreen: FC<Props> = ({ title, subtitle, sections, footer }) =>
 
   return (
     <View style={styles.root}>
+      <PaperGrain />
       <SafeAreaView style={styles.safe} edges={['top']}>
         <PageTop onBack={() => router.back()} title={title} />
 

@@ -4,13 +4,13 @@
  */
 import { useEffect, type FC } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
-import { Image } from 'expo-image'
 import { Ionicons } from '@expo/vector-icons'
 import Animated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated'
 
 import { colors } from '@/constants/colors'
 import { fontFamilies } from '@/constants/typography'
 import { Star3D } from '@/components/analysis/Star3D'
+import { FilledPhoto } from '@/components/design/FilledPhoto'
 import { STARS_BY_TONE, STAR_EMPTY_PALETTE, STAR_PALETTE_BY_TONE } from '@/lib/analysis/qualityStars'
 import { EASE_OUT, RM, fade, softScaleIn } from '@/components/onboarding/flow/motion'
 import { fitFont, fitSize, useFit } from '@/components/onboarding/flow/ui'
@@ -19,17 +19,11 @@ import type { ReadIngredient } from '@/lib/onboarding/productLookup'
 import { rank } from '@/lib/onboarding/promise'
 import { colorKey, type QuickVerdict, type VerdictTone } from '@/lib/onboarding/verdict'
 
-/** Photo d'un produit, sur un fond neutre ; un flacon dessiné quand elle manque. */
+/** Photo d'un produit, qui remplit son cadre ; un flacon dessiné quand elle manque. */
 export const ProductPhoto: FC<{ uri: string | null; size: number; dim?: boolean }> = ({ uri, size, dim = false }) => (
   <View style={[styles.photo, { width: size, height: size, borderRadius: Math.round(size * 0.22) }, dim && styles.dim]}>
     {uri ? (
-      <Image
-        source={{ uri }}
-        style={{ width: size * 0.88, height: size * 0.88 }}
-        contentFit="contain"
-        cachePolicy="memory-disk"
-        transition={150}
-      />
+      <FilledPhoto uri={uri} />
     ) : (
       <Ionicons name="flask-outline" size={Math.round(size * 0.4)} color={colors.inkLight} />
     )}

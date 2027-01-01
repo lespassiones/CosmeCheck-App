@@ -4,6 +4,7 @@ import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native'
 import { router } from 'expo-router'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { WhiteCard } from '@/components/design/WhiteCard'
 import { HistoryEmptyState } from '@/components/history/HistoryEmptyState'
 import { MyProductLine } from '@/components/routine/MyProductLine'
@@ -20,7 +21,8 @@ const FavorisScreen: FC = () => {
   const scores = useMyScores()
   return (
     <View style={styles.root}>
-      <SafeAreaView style={styles.root} edges={['top']}>
+      <PaperGrain />
+      <SafeAreaView style={styles.inside} edges={['top']}>
         <PageTop
           title="Mes favoris"
           onBack={() => (router.canGoBack() ? router.back() : router.replace(ROUTES.TABS.ROUTINE))}
@@ -60,6 +62,7 @@ const FavorisScreen: FC = () => {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
+  inside: { flex: 1 },
   waiting: { paddingTop: spacing['3xl'] },
   content: { paddingHorizontal: spacing.base },
 })

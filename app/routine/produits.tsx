@@ -10,6 +10,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { router } from 'expo-router'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { WhiteCard } from '@/components/design/WhiteCard'
 import { HistoryEmptyState } from '@/components/history/HistoryEmptyState'
 import { AddProductModal } from '@/components/routine/AddProductModal'
@@ -46,7 +47,8 @@ const ProduitsScreen: FC = () => {
 
   return (
     <View style={styles.root}>
-      <SafeAreaView style={styles.root} edges={['top']}>
+      <PaperGrain />
+      <SafeAreaView style={styles.inside} edges={['top']}>
         <PageTop
           title="Mes produits"
           onBack={() => (router.canGoBack() ? router.back() : router.replace(ROUTES.TABS.ROUTINE))}
@@ -108,6 +110,7 @@ const ProduitsScreen: FC = () => {
               </WhiteCard>
             </ScrollView>
             <View style={[styles.footer, { paddingBottom: insets.bottom + spacing.xs }]}>
+              <PaperGrain bar />
               <RoutineSwaps items={items} fit={fit} />
               <Pressable onPress={() => router.push(ROUTES.ROUTINE.FAVORIS)} style={styles.favorites} accessibilityRole="link">
                 <Text style={styles.favoritesText}>Voir mes favoris</Text>
@@ -130,6 +133,7 @@ const ProduitsScreen: FC = () => {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
+  inside: { flex: 1 },
   add: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: spacing.sm },
   addText: { ...typography.smallSemiBold, color: colors.roseDeep },
   zones: { flexGrow: 0 },

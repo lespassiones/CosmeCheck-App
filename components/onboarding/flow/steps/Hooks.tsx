@@ -31,6 +31,7 @@ import Svg, { Path } from 'react-native-svg'
 import { colors } from '@/constants/colors'
 import { fontFamilies } from '@/constants/typography'
 import { CATALOG_SIZE_LABEL } from '@/lib/onboarding/content'
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { FLOW_MAX_WIDTH, GUTTER, PrimaryButton } from '@/components/onboarding/flow/ui'
 import { Sparkle } from '@/components/onboarding/flow/icons'
 import { fade, fadeSide, fadeUp, softScaleIn } from '@/components/onboarding/flow/motion'
@@ -138,6 +139,7 @@ const Footer: FC<HookProps & { label: string }> = ({ onStart, onSignIn, label })
   const insets = useSafeAreaInsets()
   return (
     <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) + 4 }]}>
+      <PaperGrain bar />
       <View style={styles.column}>
         <PrimaryButton label={label} onPress={onStart} />
         <Text style={styles.signin}>

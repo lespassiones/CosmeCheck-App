@@ -13,10 +13,10 @@
  */
 import { useRef, useState, type FC } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
-import { Image } from 'expo-image'
 import { Ionicons } from '@expo/vector-icons'
 
 import { Band } from '@/components/design/Band'
+import { FilledPhoto } from '@/components/design/FilledPhoto'
 import { QuietButton } from '@/components/design/QuietButton'
 import { WhiteCard } from '@/components/design/WhiteCard'
 import { QualityStars } from '@/components/onboarding/flow/product'
@@ -81,15 +81,7 @@ export const ProductTopCard: FC<{
               accessibilityRole="imagebutton"
               accessibilityLabel="Agrandir la photo du produit"
             >
-              <Image
-                source={{ uri: imageUrl }}
-                style={styles.image}
-                contentFit="contain"
-                cachePolicy="memory-disk"
-                transition={150}
-                onLoad={(e) => setImageSize({ width: e.source.width, height: e.source.height })}
-                accessibilityIgnoresInvertColors
-              />
+              <FilledPhoto uri={imageUrl} onSize={setImageSize} />
             </Pressable>
           ) : (
             <Pressable
@@ -180,7 +172,6 @@ const styles = StyleSheet.create({
   photoTight: { width: PHOTO_TIGHT, height: PHOTO_TIGHT },
   photoPress: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 4 },
   hidden: { opacity: 0 },
-  image: { width: '90%', height: '90%' },
   addPhoto: { fontFamily: fontFamilies.medium, fontSize: 12, lineHeight: 15, color: colors.inkMuted, textAlign: 'center' },
   texts: { flex: 1, minWidth: 0, gap: 3 },
   small: { fontFamily: fontFamilies.medium, fontSize: 13.5, lineHeight: 18, color: colors.inkMuted },

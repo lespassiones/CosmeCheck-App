@@ -19,7 +19,7 @@ import { colors } from '@/constants/colors'
 import { spacing } from '@/constants/spacing'
 import { typography } from '@/constants/typography'
 import { ROUTES } from '@/constants/routes'
-import { BackgroundGlow } from '@/components/design/BackgroundGlow'
+import { PaperGrain } from '@/components/design/PaperGrain'
 import { WhiteCard } from '@/components/design/WhiteCard'
 import { DailyPicksCard } from '@/components/home/DailyPicksCard'
 import { PickQuestion } from '@/components/home/PickQuestion'
@@ -43,7 +43,7 @@ const QuizQuestionScreen: FC = () => {
 
   return (
     <View style={styles.root}>
-      <BackgroundGlow />
+      <PaperGrain />
       <SafeAreaView style={styles.safe} edges={['top']}>
         <PageTop
           title="La question du jour"
