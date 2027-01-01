@@ -5,7 +5,7 @@
  */
 import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { DAILY_LIMITS, parisDay, takeDaily } from "./dailyLimit.ts";
+import { DAILY_LIMITS, parisDay, takeDaily, takeStep } from "./dailyLimit.ts";
 
 /** Fausse base : un palier, et le même compteur que `cosme_check_check_rate_limit`. */
 function fakeSvc(tier: string | null, broken = false) {
@@ -78,4 +78,34 @@ Deno.test("compte sans profil lu : traité comme gratuit ; compteur en panne : o
   assertEquals(a.ok && a.limit, 3);
   const b = await takeDaily(fakeSvc("free", true).svc, "u", "ocr");
   assertEquals(b.ok, true);
+});
+
+/** Faux client de la personne : son solde, comme `cosme_check_get_credits`. */
+const solde = (data: unknown) =>
+  ({ rpc: () => Promise.resolve({ data, error: data ? null : { message: "panne" } }) }) as unknown as SupabaseClient;
+
+Deno.test("promesse : sans réponse en réserve, on ne cherche pas et la limite du jour n'est pas touchée", async () => {
+  const { svc, counters } = fakeSvc("free");
+  const r = await takeStep(solde({ used: 3, limit: 1, remaining: 0 }), svc, "u", "promise_find");
+  assertEquals(r.ok, false);
+  if (!r.ok) {
+    assertEquals(r.response.status, 429);
+    const corps = await r.response.json();
+    assertEquals([corps.code, corps.credits], ["no_credits", { used: 3, limit: 1, remaining: 0 }]);
+  }
+  assertEquals(counters, {});
+});
+
+Deno.test("promesse : avec une réponse, 3 recherches puis demain, chaque étape compte à part", async () => {
+  const { svc } = fakeSvc("free");
+  const une = solde({ used: 0, limit: 1, remaining: 1 });
+  const r = [];
+  for (let i = 0; i < 5; i++) r.push((await takeStep(une, svc, "u", "promise_find")).ok);
+  assertEquals(r, [true, true, true, false, false]);
+  assertEquals((await takeStep(une, svc, "u", "promise_read")).ok, true);
+});
+
+Deno.test("promesse : solde illisible, on laisse passer sous la limite du jour", async () => {
+  const { svc } = fakeSvc("free");
+  assertEquals((await takeStep(solde(null), svc, "u", "promise_find")).ok, true);
 });

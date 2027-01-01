@@ -19,3 +19,5 @@ et « outils/essais_api.py --sans-ia » (14 essais par la vraie porte d'entrée 
 
 Fonctions du serveur changées, à mettre en ligne avec le socle : product-suggest (recherche internet à 0 crédit, 1 par jour, si l'appli envoie
 « deep: true » ; les anciennes versions ne voient aucune différence) et ocr-scan (0 crédit, 3 par jour).
+promesse-identify et promesse-fetch-description (0 crédit, 3 par jour chacune, s'il reste une réponse en réserve) : vérifier une promesse
+coûtait jusqu'à 3 crédits, elle en coûte 1, pris au verdict. Avec 1 réponse par semaine, elle partait sinon à la première étape, sans verdict.

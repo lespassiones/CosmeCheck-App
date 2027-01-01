@@ -13,12 +13,16 @@
  * Ordre (IDENTIQUE au web) :
  *   1. Auth Bearer + rate-limit IP (gate, costCredits:0).
  *   2. Cache lookup (ai_cache, clé sha256 sur INCI+indices normalisés) AVANT débit.
- *   3. Débit 1 crédit ("promesse.identify") sur cache MISS uniquement.
+ *   3. Sur cache MISS : aucun crédit (offre du 31/12/2026), mais il en faut un en
+ *      réserve, et 3 recherches par jour au plus en gratuit (`takeStep`).
+ *      Toute la vérification coûte 1 crédit, pris au verdict.
  *   4. webSearchComplete → parse JSON défensif → sanitize/dedupe candidats.
  *   5. Cache des succès (les "notFound" ne sont PAS cachés). Pas d'idempotence.
  */
 import { handleOptions, jsonResponse } from "../_shared/cors.ts";
 import { gate } from "../_shared/gate.ts";
+import { serviceClient } from "../_shared/auth.ts";
+import { takeStep } from "../_shared/dailyLimit.ts";
 import { getCached, setCached, sha256Hex, hasMistral, mistralChat, logAI } from "../_shared/aiClient.ts";
 import { sanitizePromptValue } from "../_shared/sanitizePrompt.ts";
 import { extractJsonBlock, webSearchComplete } from "./lib.ts";
@@ -133,9 +137,10 @@ Deno.serve(async (req: Request) => {
     return jsonResponse(cached);
   }
 
-  // ── 3. Cache miss → débit du crédit. ─────────────────────────────────────
-  const charge = await g.consumeCredit("promesse.identify");
-  if (!charge.ok) return charge.response;
+  // ── 3. Cache miss → une réponse en réserve et une place dans la limite du
+  //      jour. Le débit, lui, se fait au verdict (coherence-analyze). ────────
+  const step = await takeStep(g.supabase, serviceClient(), g.user.id, "promise_find");
+  if (!step.ok) return step.response;
 
   const system = [
     "Tu es un expert en identification de produits cosmétiques. Tu reçois une liste INCI (toujours présente) et des indices d'identité (nom, marque, type) qui peuvent être vides.",

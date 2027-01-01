@@ -30,6 +30,9 @@ export const DAILY_LIMITS = {
    */
   deep_search_paid: { free: 7, premium: 50 },
   ocr: { free: 3, premium: 100 },
+  /** Les deux recherches qui précèdent le verdict d'une promesse, voir `takeStep()`. */
+  promise_find: { free: 3, premium: 20 },
+  promise_read: { free: 3, premium: 20 },
 } as const;
 
 export type DailyFeature = keyof typeof DAILY_LIMITS;
@@ -85,4 +88,49 @@ export async function takeDaily(
     };
   }
   return { ok: true, limit, remaining: taken?.remaining ?? limit };
+}
+
+/**
+ * Étape d'une vérification qui coûte UNE réponse en tout, prise au verdict.
+ *
+ * Retrouver le produit, puis lire ce que la marque promet, débitaient chacun 1
+ * crédit, et le verdict un troisième. Avec 1 réponse par semaine en gratuit,
+ * elle partait à la première étape et le verdict n'arrivait jamais. Ces étapes
+ * ne prennent donc plus rien, mais il faut avoir une réponse en réserve : sinon
+ * on chercherait pour rien, à nos frais.
+ *
+ * `user` : client lié au jeton de la personne (son solde) ; `svc` : service-role.
+ */
+export async function takeStep(
+  user: SupabaseClient,
+  svc: SupabaseClient,
+  userId: string,
+  feature: DailyFeature,
+): Promise<DailyTake> {
+  const { data } = await user.rpc("cosme_check_get_credits");
+  const balance = data as { used?: number; limit?: number; remaining?: number } | null;
+  // Solde illisible : on laisse passer, la limite du jour borne le reste.
+  if (typeof balance?.remaining === "number" && balance.remaining < 1) {
+    return {
+      ok: false,
+      limit: 0,
+      response: new Response(
+        JSON.stringify({
+          error: "Tu as utilisé tous tes crédits pour le moment.",
+          code: "no_credits",
+          credits: { used: balance.used ?? 0, limit: balance.limit ?? 0, remaining: 0 },
+        }),
+        {
+          status: 429,
+          headers: {
+            ...corsHeaders,
+            "Content-Type": "application/json",
+            "Retry-After": "86400",
+            "X-Credits-Remaining": "0",
+          },
+        },
+      ),
+    };
+  }
+  return await takeDaily(svc, userId, feature);
 }

@@ -14,13 +14,17 @@
  *   2. Cache lookup (ai_cache, clé sha256 sur URL+identité normalisées) AVANT débit.
  *      Le cache ne contient QUE {description, sourceUrl} (le flag persisted est
  *      par-utilisateur → on re-PATCH à chaque hit, gratuitement).
- *   3. Débit 1 crédit ("promesse.fetch_description") sur cache MISS uniquement.
+ *   3. Sur cache MISS : aucun crédit (offre du 31/12/2026), mais il en faut un en
+ *      réserve, et 3 lectures par jour au plus en gratuit (`takeStep`).
+ *      Toute la vérification coûte 1 crédit, pris au verdict.
  *   4. webSearchComplete → parse défensif → strip citations → validations longueur.
  *   5. PATCH best-effort de analyses (label/brand/type immédiats + description si OK).
  *   6. Cache des succès uniquement.
  */
 import { handleOptions, jsonResponse } from "../_shared/cors.ts";
 import { gate } from "../_shared/gate.ts";
+import { serviceClient } from "../_shared/auth.ts";
+import { takeStep } from "../_shared/dailyLimit.ts";
 import { getCached, setCached, sha256Hex } from "../_shared/aiClient.ts";
 import { sanitizePromptValue } from "../_shared/sanitizePrompt.ts";
 import { extractJsonBlock, webSearchComplete } from "./lib.ts";
@@ -138,11 +142,12 @@ Deno.serve(async (req: Request) => {
   const cacheKey = await descriptionCacheKey({ sourceUrl, candidateName, brand, productType });
   const cachedDesc = await getCached<CachedDescription>(cacheKey);
 
-  // ── 3. Sur MISS → débit AVANT l'appel IA. Sur HIT → on tombe dans le
-  //      bloc de persistance (gratuit, re-PATCH la ligne de l'utilisateur). ─
+  // ── 3. Sur MISS → une réponse en réserve et une place dans la limite du jour
+  //      AVANT l'appel IA ; le débit se fait au verdict (coherence-analyze).
+  //      Sur HIT → on tombe dans le bloc de persistance (re-PATCH la ligne). ─
   if (!cachedDesc) {
-    const charge = await g.consumeCredit("promesse.fetch_description");
-    if (!charge.ok) return charge.response;
+    const step = await takeStep(g.supabase, serviceClient(), g.user.id, "promise_read");
+    if (!step.ok) return step.response;
   }
 
   const system = [
