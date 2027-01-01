@@ -141,7 +141,7 @@ export const BottomTabBar: FC<BottomTabBarProps> = ({ state, navigation }) => {
   if (scanFocused && (!scanParams?.mode || scanParams.mode === 'barcode')) return null
 
   return (
-    <View style={[styles.container, { paddingBottom: Math.max(insets.bottom, 8) }]}>
+    <View style={[styles.container, { paddingBottom: Math.max(insets.bottom, 8) + 1 }]}>
       <View style={styles.centered} pointerEvents="box-none">
         <View style={styles.row}>
           {left.map((r) => renderTab(r.name, r.key))}
@@ -168,7 +168,8 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 0,
     right: 0,
-    bottom: 0,
+    // Un pixel sous le bord : l'arrondi de certains écrans laissait voir la page dessous.
+    bottom: -1,
     paddingTop: 4,
     backgroundColor: colors.surface,
     // Coins du haut arrondis ; le filet suit la courbe (haut + côtés).

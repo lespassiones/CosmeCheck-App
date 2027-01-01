@@ -393,7 +393,7 @@ export const ROUTINE_SWAPS = {
 /** Ce que sa routine fait pour ses objectifs : avec Premium. */
 export const GOALS_CLOSED = {
   text: (goals: number): string =>
-    `${goals > 1 ? `Tes ${goals} objectifs sont-ils couverts ?` : 'Ton objectif est-il couvert ?'} Premium regarde produit par produit : ce qui aide, ce qui manque.`,
+    `${goals > 1 ? `Tes ${goals} objectifs sont-ils couverts ?` : 'Ton objectif est-il couvert ?'} Premium te dit ce qui aide et ce qui manque.`,
   button: 'Voir ma routine en entier',
 }
 

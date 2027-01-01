@@ -29,6 +29,7 @@ import { planFor, type Plan } from '@/lib/offer/plan'
 import { nextFreeAnswer } from '@/lib/offer/rules'
 import { bilanSlots } from '@/lib/offer/view'
 import { PLAN } from '@/lib/offer/words'
+import { unbroken } from '@/lib/utils/unbroken'
 
 const helps = (plan: Plan, premium: boolean): boolean =>
   premium ? plan.action !== 'scan' : plan.action === 'verify' && plan.does === 'scan'
@@ -57,7 +58,9 @@ export const PlanCard: FC<{
 
   const slots = bilanSlots(bilan)
   const mind = where === 'home' && personal ? PLAN.mind(person) : null
-  const at = plan.title.text.indexOf(plan.title.strong)
+  const title = unbroken(plan.title.text)
+  const strong = unbroken(plan.title.strong)
+  const at = title.indexOf(strong)
   const go = () => {
     if (where === 'home') phCapture('home_plan_tapped', { action: plan.action })
     if (plan.does === 'offer') return openOffer('credits')
@@ -70,12 +73,16 @@ export const PlanCard: FC<{
 
   return (
     <WhiteCard padding={spacing.base}>
-      <Text style={styles.title} accessibilityRole="header">
-        {plan.title.text.slice(0, at)}
-        <Text style={styles.strong}>{plan.title.strong}</Text>
-        {plan.title.text.slice(at + plan.title.strong.length)}
+      <Text style={styles.title} accessibilityRole="header" textBreakStrategy="balanced" lineBreakStrategyIOS="push-out">
+        {title.slice(0, at)}
+        <Text style={styles.strong}>{strong}</Text>
+        {title.slice(at + strong.length)}
       </Text>
-      {mind ? <Text style={styles.mind}>{mind}</Text> : null}
+      {mind ? (
+        <Text style={styles.mind} textBreakStrategy="balanced" lineBreakStrategyIOS="push-out">
+          {mind}
+        </Text>
+      ) : null}
       {slots ? (
         <View style={styles.slots}>
           <Slots

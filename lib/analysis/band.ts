@@ -34,7 +34,7 @@ export function bandOf(items: readonly ReadItem[] | null | undefined): BandTone[
 /** Largeur d'un trait, vide compris : le dessin s'étire ensuite à la largeur voulue. */
 const STEP = 10
 /** Le vide entre deux traits. Plus fin quand la liste est longue, pour qu'elle reste lisible. */
-const gapFor = (count: number): number => (count > 34 ? 1.6 : 2.4)
+const gapFor = (count: number): number => (count > 34 ? 1.4 : 1.6)
 
 /** Le dessin : un seul tracé par couleur, donc cinq formes au plus, même pour 60 ingrédients. */
 export function bandPaths(band: readonly BandTone[]): { width: number; paths: { tone: BandTone; d: string }[] } {

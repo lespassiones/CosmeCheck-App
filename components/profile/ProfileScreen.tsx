@@ -251,7 +251,7 @@ export const ProfileScreen: FC = () => {
                 <SettingsRow
                   icon={icon('person-outline')}
                   label="Profil beauté"
-                  value={beautyProfileSummary(skin)}
+                  detail={beautyProfileSummary(skin)}
                   onPress={openBeauty}
                 />
                 <SettingsRow

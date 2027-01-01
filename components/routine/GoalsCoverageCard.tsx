@@ -115,7 +115,7 @@ export const GoalsCoverageCard: FC = () => {
             ? 'Je n\'ai pas pu regarder. Réessaie dans un instant.'
             : goalsChanged
               ? 'Tes objectifs ont changé : je peux refaire le calcul.'
-              : 'Je regarde produit par produit : ce qui aide, ce qui manque.'}
+              : 'Je regarde tes produits : ce qui aide, ce qui manque.'}
         </Text>
         <QuietButton label="Voir si ma routine m'aide" onPress={() => void evaluate(false)} />
       </>

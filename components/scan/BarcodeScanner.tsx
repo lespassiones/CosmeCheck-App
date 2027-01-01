@@ -20,7 +20,7 @@
  */
 
 import { type FC, useCallback, useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Linking, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Linking, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import Animated, { FadeInDown, ReduceMotion } from 'react-native-reanimated'
 import { useFocusEffect } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
@@ -99,6 +99,7 @@ export const BarcodeScanner: FC<Props> = ({
   disabled = false,
 }) => {
   const insets = useSafeAreaInsets()
+  const { width } = useWindowDimensions()
   const [permission, requestPermission] = useCameraPermissions()
   // Le téléphone a posé sa question : tant qu'elle attend, rien d'autre à lire.
   const [answered, setAnswered] = useState(false)
@@ -316,7 +317,7 @@ export const BarcodeScanner: FC<Props> = ({
     <View style={styles.root}>
       {top}
       <View style={[styles.middle, { paddingTop: insets.top + TOP_ROOM, paddingBottom: insets.bottom + BOTTOM_ROOM }]}>
-        <View style={styles.cameraBox}>
+        <View style={[styles.cameraBox, { maxHeight: (Math.min(width, CAMERA_MAX) * 4) / 3 }]}>
           {isActive && showCamera ? (
             <CameraView
               style={StyleSheet.absoluteFill}
@@ -418,6 +419,8 @@ export const BarcodeScanner: FC<Props> = ({
 /** La place de « Retour » et celle des deux boutons : la caméra se centre entre les deux. */
 const TOP_ROOM = 60
 const BOTTOM_ROOM = 144
+/** Sur une tablette, la caméra ne prend pas tout l'écran. */
+const CAMERA_MAX = 560
 
 const styles = StyleSheet.create({
   // La nuit prune de l'offre : la caméra s'y détache, et ce n'est pas un écran noir.
@@ -426,18 +429,18 @@ const styles = StyleSheet.create({
   middle: { flex: 1, justifyContent: 'center', paddingHorizontal: spacing.base },
   centered: { alignItems: 'center', justifyContent: 'center' },
   bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: spacing.base },
+  // Toute la place entre « Retour » et les deux boutons, sans dépasser l'image du téléphone.
   cameraBox: {
-    aspectRatio: 4 / 3,
+    flex: 1,
     width: '100%',
-    // Sur une tablette, la caméra ne prend pas tout l'écran.
-    maxWidth: 560,
+    maxWidth: CAMERA_MAX,
     alignSelf: 'center',
     borderRadius: radius.card,
     overflow: 'hidden',
     backgroundColor: NIGHT_TILE,
   },
   viewfinder: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
-  frame: { width: '78%', height: '64%' },
+  frame: { width: '80%', aspectRatio: 1.6 },
   corner: { position: 'absolute', width: 32, height: 32, borderColor: colors.surface },
   corner_tl: { top: 0, left: 0, borderTopWidth: 4, borderLeftWidth: 4, borderTopLeftRadius: radius.lg },
   corner_tr: { top: 0, right: 0, borderTopWidth: 4, borderRightWidth: 4, borderTopRightRadius: radius.lg },

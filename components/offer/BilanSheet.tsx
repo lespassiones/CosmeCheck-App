@@ -32,17 +32,19 @@ import { canAskPermission, getPermissionStatus } from '@/lib/notifications/sched
 import { nextFreeAnswer } from '@/lib/offer/rules'
 import { bilanSlots } from '@/lib/offer/view'
 import { REMIND, bilanSheet, premiumUsedLine } from '@/lib/offer/words'
+import { unbroken } from '@/lib/utils/unbroken'
 
 export type BilanChoice = 'premium' | 'monday' | 'close'
 
 const Words: FC<{ text: string; strong?: string; sub: string; children?: ReactNode }> = ({ text, strong = '', sub, children }) => {
-  const [before, after] = strong ? text.split(strong) : [text, '']
+  const bold = unbroken(strong)
+  const [before, after] = strong ? unbroken(text).split(bold) : [text, '']
   return (
     <Animated.View entering={fadeUp(0)} style={styles.words}>
       {children}
       <Text style={styles.title} accessibilityRole="header">
         {before}
-        <Text style={styles.strong}>{strong}</Text>
+        <Text style={styles.strong}>{bold}</Text>
         {after}
       </Text>
       <Text style={styles.sub}>{sub}</Text>

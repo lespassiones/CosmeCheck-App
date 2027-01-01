@@ -3,7 +3,7 @@
  *
  * Cinq blocs, dans l'ordre (01/01/2027, `DESIGN-EPURE.md`) : chercher un produit ; ce
  * qu'il lui reste à faire et LE bouton rose (`PlanCard`) ; ce qu'il y a de neuf
- * aujourd'hui (`Today`) ; ses derniers produits ; les trois autres portes. Rien n'y
+ * aujourd'hui (`Today`) ; ses derniers produits ; les deux autres portes. Rien n'y
  * bouge tout seul, rien n'y est montré deux fois.
  *
  * Le bas attend que ses produits soient lus : rien ne saute sous son doigt.
@@ -19,7 +19,6 @@ import { colors } from '@/constants/colors'
 import { spacing } from '@/constants/spacing'
 import { ROUTES } from '@/constants/routes'
 import { CHECKED_PRODUCTS_KEY } from '@/lib/offer/keys'
-import { BackgroundGlow } from '@/components/design/BackgroundGlow'
 import { Reveal } from '@/components/design/Reveal'
 import { ScreenHeader } from '@/components/shared/ScreenHeader'
 import { HomeTools } from '@/components/home/HomeTools'
@@ -65,8 +64,6 @@ const DashboardScreen: FC = () => {
 
   return (
     <View style={styles.root}>
-      <BackgroundGlow />
-
       {/* La recherche est dans l'en-tête : elle reste en haut quand on fait défiler. */}
       <ScreenHeader
         title={greetingName ? `Bonjour ${greetingName}` : 'Bienvenue'}

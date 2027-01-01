@@ -16,6 +16,7 @@ import { fade, fadeUp } from '@/components/onboarding/flow/motion'
 import { FLOW_MAX_WIDTH } from '@/components/onboarding/flow/ui'
 import type { CheckedProduct } from '@/lib/offer/bilan'
 import { MAX_SLOTS, type OfferSlots, type OfferView } from '@/lib/offer/view'
+import { unbroken } from '@/lib/utils/unbroken'
 
 const PERLE = require('../../assets/images/onboarding/perle.webp')
 
@@ -85,7 +86,7 @@ export const Slots: FC<{
 
 export const OfferHero: FC<{ view: OfferView; tight: boolean }> = ({ view, tight }) => {
   const { title, story, slots, finish } = view
-  const [before, strong, after] = cut(title.text, title.strong)
+  const [before, strong, after] = cut(unbroken(title.text), unbroken(title.strong))
   const [start, end] = story ? cut(story.text, story.strong) : ['', '']
   return (
     <View style={[styles.hero, tight && styles.heroTight]}>

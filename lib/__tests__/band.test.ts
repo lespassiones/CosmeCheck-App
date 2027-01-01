@@ -31,7 +31,7 @@ describe('la bande d un produit', () => {
     const { width, paths } = bandPaths(band)
     expect(paths.map((p) => p.tone)).toEqual(['vert', 'rouge', null])
     expect(paths.map((p) => p.d.split('M').length - 1)).toEqual([2, 1, 1])
-    expect(width).toBeCloseTo(37.6)
+    expect(width).toBeCloseTo(38.4)
   })
 
   it('une longue liste tient dans cinq formes', () => {
