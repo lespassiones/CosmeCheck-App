@@ -4,6 +4,8 @@
  * Gratuit : un seul remplaçant est offert par compte, le même que sur la fiche d'un
  * produit. Cet écran le prend tout seul, une fois, sur la rangée qui gagne le plus
  * (`toOffer`). S'il est déjà pris, rien n'est repris : il reste net là où elle l'a vu.
+ *
+ * Depuis sa routine : les produits de SA routine, comptés comme là-bas (`useRoutineFit`).
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQueries, useQuery } from '@tanstack/react-query'
@@ -14,7 +16,11 @@ import { useIsPremium } from '@/hooks/useIsPremium'
 import { useOfferPerson } from '@/hooks/useOfferPerson'
 import { useOfferRules } from '@/hooks/useOfferRules'
 import { useProfile } from '@/hooks/useProfile'
+import { useRoutine, type RoutineItem } from '@/hooks/useRoutine'
+import { useRoutineFit } from '@/hooks/useRoutineFit'
 import { useTakeReplacement } from '@/hooks/useTakeReplacement'
+import { readMyProduct } from '@/components/routine/MyProductLine'
+import { canonicalCode } from '@/lib/history/codes'
 import { askAccess } from '@/lib/offer/askAccess'
 import type { CheckedProduct } from '@/lib/offer/bilan'
 import { withChecked } from '@/lib/offer/checkedScores'
@@ -36,12 +42,14 @@ const SHELF_UNKNOWN: SwapSearch = { kind: 'read', list: [], noShelf: true }
 export interface SwapLine extends SwapAsk {
   product: CheckedProduct
   mine: SwapMine
+  /** Vérifié pour elle. Sinon, son score ne s'affiche pas. */
+  checked: boolean
 }
 
 export interface SwapList {
   kind: 'loading' | 'failed' | 'empty' | 'ready'
   rows: SwapRow<SwapLine>[]
-  /** Ses produits à remplacer, comme sur l'accueil. `null` : pas encore lus. */
+  /** Ses produits à remplacer, comme sur l'accueil ou sur sa routine. `null` : pas encore lus. */
   count: number | null
   /** Ses réponses ont servi : des « % », et « pour toi ». */
   personal: boolean
@@ -52,7 +60,9 @@ export interface SwapList {
   retry: () => void
 }
 
-export function useSwapList(): SwapList {
+const NO_ITEMS: RoutineItem[] = []
+
+export function useSwapList(fromRoutine = false): SwapList {
   const { user } = useAuth()
   const { profile } = useProfile()
   const { person, isLoading, failed, retry: retryPerson } = useOfferPerson()
@@ -64,7 +74,26 @@ export function useSwapList(): SwapList {
   const { answers: read, ready } = useAnswers()
 
   const { checked } = person.bilan
-  const low = useMemo(() => checked.filter((c) => c.score < GOOD_FOR_YOU).sort((a, b) => a.score - b.score), [checked])
+  // Sa routine telle qu'à l'ouverture : un produit remplacé d'ici reste sous ses yeux, avec « Annuler ».
+  const routine = useRoutine()
+  const [opening, setOpening] = useState<RoutineItem[] | null>(null)
+  const routineFailed = fromRoutine && !opening && routine.items.length === 0 && routine.error !== null
+  if (fromRoutine && !opening && !routine.isLoading && !routineFailed) setOpening(routine.items.filter((it) => it.analysis))
+  const fit = useRoutineFit(opening ?? NO_ITEMS)
+  const routineWaits = fromRoutine && (!opening || !fit.ready)
+  const unchecked = new Set(fromRoutine ? fit.lows.flatMap((l) => (l.checked ? [] : [l.item.analysis_id])) : [])
+  const owned = new Set(fromRoutine ? (opening ?? NO_ITEMS).flatMap((it) => canonicalCode(it.analysis?.ean) ?? []) : [])
+
+  const low = useMemo((): CheckedProduct[] => {
+    const mine = fromRoutine
+      ? fit.lows.flatMap(({ item, score }): CheckedProduct[] => {
+          if (!item.analysis) return []
+          const { brand, title } = readMyProduct(item.analysis)
+          return [{ key: item.analysis.id, brand, name: title, imageUrl: null, score, analysisId: item.analysis.id }]
+        })
+      : checked.filter((c) => c.score < GOOD_FOR_YOU)
+    return mine.sort((a, b) => a.score - b.score)
+  }, [fromRoutine, fit.lows, checked])
   const mineQuery = useQuery({
     queryKey: ['swap-mine', userId, low.map((c) => `${c.key}:${c.analysisId ?? ''}`)],
     enabled: Boolean(userId) && low.length > 0,
@@ -99,8 +128,9 @@ export function useSwapList(): SwapList {
   // Déjà vérifié : son vrai score, celui de sa fiche.
   const known = new Map(person.personal ? checked.map((c) => [c.key, c.score]) : [])
   const asks = mine.flatMap((m, i): SwapLine[] => {
-    const product = low.find((c) => c.key === m.key)
-    if (!product) return []
+    const line = low.find((c) => c.key === m.key)
+    if (!line) return []
+    const product = line.imageUrl ? line : { ...line, imageUrl: m.imageUrl }
     const { data: found, isError, fetchStatus } = searches[i]
     const least = wantedScore('better', searchFloor(product.score))
     const data = found && { ...found, list: withChecked(found.list, known, least) }
@@ -108,6 +138,7 @@ export function useSwapList(): SwapList {
       {
         product,
         mine: m,
+        checked: !unchecked.has(product.key),
         code: m.code,
         score: product.score,
         search: !m.product ? SHELF_UNKNOWN : (data ?? { kind: isError && fetchStatus !== 'fetching' ? 'unread' : 'loading' }),
@@ -116,7 +147,7 @@ export function useSwapList(): SwapList {
       },
     ]
   })
-  const all = swapRows(asks)
+  const all = swapRows(asks, owned)
   const offer = toOffer(all)
 
   // Une fois par ouverture. Le serveur, lui, n'en donne jamais deux.
@@ -147,17 +178,17 @@ export function useSwapList(): SwapList {
       helps: row.best ? (helpedConcern([row.best], draft.concerns, skin)?.concern ?? null) : null,
       skin,
       score: row.best?.score ?? 0,
-      mine: row.ask.score,
+      mine: row.ask.checked || !person.personal ? row.ask.score : null,
       personal: person.personal,
     })
   }
 
   const kind: SwapList['kind'] =
-    failed || (mineQuery.isError && !mineQuery.data)
+    failed || routineFailed || (mineQuery.isError && !mineQuery.data)
       ? mineQuery.isFetching
         ? 'loading'
         : 'failed'
-      : isLoading || !profile
+      : isLoading || !profile || routineWaits
         ? 'loading'
         : low.length === 0
           ? 'empty'
@@ -168,12 +199,13 @@ export function useSwapList(): SwapList {
   return {
     kind,
     rows,
-    count: isLoading || failed ? null : low.length,
+    count: isLoading || failed || routineFailed || routineWaits ? null : low.length,
     personal: person.personal,
     settled: kind === 'ready' && rows.every((r) => r.state !== 'waiting'),
     why,
     retry: () => {
       if (failed) retryPerson()
+      if (routineFailed) routine.refresh()
       if (mineQuery.isError) void mineQuery.refetch()
       searches.forEach((q) => {
         if (q.isError) void q.refetch()

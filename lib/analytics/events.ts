@@ -150,6 +150,10 @@ export const EVENTS = {
   scan_code_confirmed: { reads: 'count', contradictions: 'count', helped: 'bool', where: WHERE },
   history_scan_opened: {},
   routine_item_added: {},
+  /** L'écran « Tes remplacements » s'ouvre. La question : d'où vient-on, l'accueil ou la routine ? */
+  swaps_opened: { from: ['home', 'sheet', 'purchase', 'routine', 'other'] },
+  /** Le remplaçant prend la place de l'ancien dans la routine. `undone` : elle a annulé. */
+  routine_item_replaced: { undone: 'bool' },
   notification_permission: { granted: 'bool', where: ['onboarding', 'credits', 'app'] },
   /** `kind` : `notificationKind(url)`, jamais l'adresse (elle porte un identifiant). */
   notification_opened: { kind: NOTIFICATIONS },

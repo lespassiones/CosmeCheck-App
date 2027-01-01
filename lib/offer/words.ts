@@ -464,12 +464,8 @@ export const BETTER = {
 /** Les remplaçants de toute sa routine, d'un seul bouton. */
 export const ROUTINE_SWAPS = {
   button: (n: number): string => `Voir par quoi ${n > 1 ? 'les' : 'le'} remplacer`,
-  searching: 'Je cherche mieux pour ta routine…',
-  title: (n: number): string => `Par quoi ${n > 1 ? 'les' : 'le'} remplacer`,
   allGood: (personal: boolean): string =>
     personal ? 'Rien à remplacer : tes produits te vont.' : 'Rien à remplacer : tes produits sont bien notés.',
-  nothing: "Je n'ai pas trouvé mieux pour l'instant.",
-  unread: "Je n'ai pas pu chercher. Réessaie dans un instant.",
 }
 
 /** L'écran « Tes remplacements » : à gauche le sien, à droite ce qu'on met à la place. */
@@ -488,14 +484,24 @@ export const SWAPS = {
     helps: string | null
     skin: string | null
     score: number
-    mine: number
+    /** `null` : pas vérifié pour elle, on ne compare pas. */
+    mine: number | null
     personal: boolean
   }): string => {
     const without = f.avoided === null ? null : `sans ${f.avoided.join(' ni ') || 'ce que tu évites'}`
     const parts = [without, f.helps && `bon pour ${f.helps}`].filter((p): p is string => Boolean(p))
     if (parts.length > 0) return upper(parts.join(', '))
     if (f.personal && f.skin) return `Vérifié pour ${f.skin}`
+    if (f.mine === null) return `${scoreText(f.score, f.personal)} pour toi`
     return `${scoreText(f.score, f.personal)} au lieu de ${scoreText(f.mine, f.personal)}`
+  },
+  /** À la place du score : on ne fait pas passer un calcul pour une vérification. */
+  unchecked: 'Pas vérifié',
+  routine: {
+    put: 'Mettre dans ma routine',
+    in: 'Dans ta routine',
+    undo: 'Annuler',
+    failed: "Ta routine n'a pas changé. Réessaie.",
   },
   searching: 'Je cherche…',
   none: 'Rien de mieux dans ce rayon.',

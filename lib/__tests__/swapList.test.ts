@@ -34,6 +34,14 @@ describe('le remplaçant d un produit', () => {
 })
 
 describe('jamais deux fois le même', () => {
+  it('depuis sa routine : jamais un produit qu elle utilise déjà', () => {
+    const [row] = swapRows([ask('p', 40, read(alt('b', 90), alt('c', 80)))], new Set(['ean-b']))
+    expect(row.best?.name).toBe('c')
+  })
+  it('le même produit deux fois dans sa routine : un seul offert, pas deux', () => {
+    const twice = ask('p', 40, read(alt('a', 95), alt('b', 90)), 'one', 'ean-a')
+    expect(picks([twice, twice])).toEqual([['p', 'a', 'open'], ['p', null, 'same']])
+  })
   it('le deuxième prend son suivant', () => {
     const same = read(alt('a', 95), alt('b', 90))
     expect(picks([ask('p', 10, same), ask('q', 20, same)]).map((p) => p[1])).toEqual(['a', 'b'])
@@ -120,5 +128,6 @@ describe('les mots', () => {
     expect(SWAPS.why({ ...f, helps: 'tes rides' })).toBe('Bon pour tes rides')
     expect(SWAPS.why({ ...f, skin: 'ta peau mixte' })).toBe('Vérifié pour ta peau mixte')
     expect(plain(SWAPS.why(f))).toBe('92 % au lieu de 40 %')
+    expect(plain(SWAPS.why({ ...f, mine: null }))).toBe('92 % pour toi')
   })
 })

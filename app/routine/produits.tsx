@@ -111,7 +111,7 @@ const ProduitsScreen: FC = () => {
             </ScrollView>
             <View style={[styles.footer, { paddingBottom: insets.bottom + spacing.xs }]}>
               <PaperGrain bar />
-              <RoutineSwaps items={items} fit={fit} />
+              <RoutineSwaps fit={fit} />
               <Pressable onPress={() => router.push(ROUTES.ROUTINE.FAVORIS)} style={styles.favorites} accessibilityRole="link">
                 <Text style={styles.favoritesText}>Voir mes favoris</Text>
               </Pressable>

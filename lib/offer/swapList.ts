@@ -64,8 +64,8 @@ export function swapChoices(ask: SwapAsk, mine: ReadonlySet<string> = new Set())
 }
 
 /** Un remplaçant pour chacun, jamais deux fois le même. Dans l'ordre reçu. */
-function assign(asks: readonly SwapAsk[]): (BetterProduct | null)[] {
-  const mine = new Set(asks.map((a) => a.code))
+function assign(asks: readonly SwapAsk[], owned: ReadonlySet<string>): (BetterProduct | null)[] {
+  const mine = new Set([...asks.map((a) => a.code), ...owned])
   const picks: (BetterProduct | null)[] = asks.map(() => null)
   const takenBy = new Map<string, number>()
   const fixed = new Set<number>()
@@ -97,15 +97,16 @@ function assign(asks: readonly SwapAsk[]): (BetterProduct | null)[] {
     }
     return false
   }
-  asks.forEach((_, i) => {
-    if (!fixed.has(i)) place(i, new Set())
+  // Le même produit deux fois, et l'offert déjà posé sur l'un : l'autre n'en donne pas un deuxième.
+  asks.forEach((ask, i) => {
+    if (!fixed.has(i) && ask.access !== 'one') place(i, new Set())
   })
   return picks
 }
 
-/** Les rangées, dans l'ordre reçu. */
-export function swapRows<T extends SwapAsk>(asks: readonly T[]): SwapRow<T>[] {
-  const picks = assign(asks)
+/** Les rangées, dans l'ordre reçu. `owned` : les codes de ce qu'elle utilise déjà, à ne pas lui proposer. */
+export function swapRows<T extends SwapAsk>(asks: readonly T[], owned: ReadonlySet<string> = new Set()): SwapRow<T>[] {
+  const picks = assign(asks, owned)
   return asks.map((ask, i) => {
     const best = picks[i]
     const { search } = ask

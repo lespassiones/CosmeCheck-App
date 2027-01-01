@@ -102,7 +102,7 @@ const RoutineScreen: FC = () => {
               ) : null}
             </WhiteCard>
             <View style={styles.swaps}>
-              <RoutineSwaps items={items} fit={fit} />
+              <RoutineSwaps fit={fit} />
             </View>
           </View>
 

@@ -152,8 +152,8 @@ describe('remplacer', () => {
     expect(W.BETTER.nothing('also', true)).toBe("Rien d'autre à te proposer dans ce rayon.")
   })
   it('sa routine : un seul produit, « le remplacer »', () => {
-    expect([W.ROUTINE_SWAPS.button(1), W.ROUTINE_SWAPS.title(1)]).toEqual(['Voir par quoi le remplacer', 'Par quoi le remplacer'])
-    expect([W.ROUTINE_SWAPS.button(4), W.ROUTINE_SWAPS.title(4)]).toEqual(['Voir par quoi les remplacer', 'Par quoi les remplacer'])
+    expect(W.ROUTINE_SWAPS.button(1)).toBe('Voir par quoi le remplacer')
+    expect(W.ROUTINE_SWAPS.button(4)).toBe('Voir par quoi les remplacer')
   })
   it('celui qui lui va : on ne vend rien', () => {
     expect(W.keepTitle(true, false).text).toBe('Celui-là te va. Garde-le.')

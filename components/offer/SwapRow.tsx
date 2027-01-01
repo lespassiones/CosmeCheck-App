@@ -7,7 +7,7 @@
  * lecteur d'écran. Son score et ses étoiles, eux, sont les vrais.
  */
 import type { FC, ReactNode } from 'react'
-import { StyleSheet, Text, View, useWindowDimensions } from 'react-native'
+import { ActivityIndicator, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import Svg, { Path } from 'react-native-svg'
 
@@ -22,6 +22,7 @@ import { HapticPressable as Pressable } from '@/components/shared/HapticPressabl
 import { colors } from '@/constants/colors'
 import { spacing } from '@/constants/spacing'
 import { fontFamilies } from '@/constants/typography'
+import type { SwapPlace } from '@/hooks/useSwapIntoRoutine'
 import type { SwapLine } from '@/hooks/useSwapList'
 import type { BandTone } from '@/lib/analysis/band'
 import { noteOf } from '@/lib/offer/betterRow'
@@ -47,8 +48,8 @@ const Arrow: FC = () => (
   </Svg>
 )
 
-/** Étoiles, bande et score : la même suite des deux côtés. `null` : pas de note, pas de liste lue. */
-const Marks: FC<{ note: number | null; band: readonly BandTone[] | null; score: number; personal: boolean }> = ({
+/** Étoiles, bande et score : la même suite des deux côtés. `null` : pas de note, pas de liste lue, pas vérifié. */
+const Marks: FC<{ note: number | null; band: readonly BandTone[] | null; score: number | null; personal: boolean }> = ({
   note,
   band,
   score,
@@ -57,16 +58,22 @@ const Marks: FC<{ note: number | null; band: readonly BandTone[] | null; score: 
   <>
     <View style={styles.stars}>{note === null ? null : <NoteStars note={note} size={15} />}</View>
     <View style={styles.band}>{band ? <Band band={band} height={8} silent /> : null}</View>
-    <Text style={[styles.score, { color: scoreColor(score) }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
-      {scoreText(score, personal)}
-    </Text>
+    {score === null ? (
+      <Text style={[styles.score, styles.unchecked]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
+        {SWAPS.unchecked}
+      </Text>
+    ) : (
+      <Text style={[styles.score, { color: scoreColor(score) }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
+        {scoreText(score, personal)}
+      </Text>
+    )}
   </>
 )
 
-const Name: FC<{ brand: string | null; name: string; height: number }> = ({ brand, name, height }) => (
+const Name: FC<{ brand: string | null; name: string; height: number; lines: number }> = ({ brand, name, height, lines }) => (
   <View style={[styles.names, { height }]}>
     {brand ? <Text style={styles.brand} numberOfLines={1}>{brand}</Text> : null}
-    <Text style={styles.name} numberOfLines={2}>{name}</Text>
+    <Text style={styles.name} numberOfLines={lines}>{name}</Text>
   </View>
 )
 
@@ -79,6 +86,34 @@ const Side: FC<{ label: string; onPress?: () => void; children: ReactNode }> = (
     <View style={styles.side} accessible accessibilityLabel={label}>
       {children}
     </View>
+  )
+
+/** Le remplaçant dans sa routine, à la place de l'ancien : un toucher, et un autre pour revenir. */
+const InRoutine: FC<{ place: SwapPlace; onPut: () => void; onUndo: () => void }> = ({ place, onPut, onUndo }) =>
+  place.state === 'in' ? (
+    <View style={styles.place}>
+      <Ionicons name="checkmark-circle" size={18} color={colors.rating.vert.DEFAULT} />
+      <Text style={styles.whyText}>{SWAPS.routine.in}</Text>
+      {place.undo ? (
+        <Pressable onPress={onUndo} hitSlop={12} accessibilityRole="button" style={styles.undo}>
+          <Text style={styles.placeText}>{SWAPS.routine.undo}</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  ) : (
+    <Pressable
+      onPress={onPut}
+      disabled={place.state === 'busy'}
+      accessibilityRole="button"
+      accessibilityState={{ busy: place.state === 'busy' }}
+      style={[styles.place, styles.put]}
+    >
+      {place.state === 'busy' ? (
+        <ActivityIndicator size="small" color={colors.roseDeep} />
+      ) : (
+        <Text style={styles.placeText}>{SWAPS.routine.put}</Text>
+      )}
+    </Pressable>
   )
 
 const said = (...parts: (string | null)[]): string => parts.filter(Boolean).join(', ')
@@ -94,19 +129,27 @@ export const SwapRow: FC<{
   onBest: () => void
   onClosed: () => void
   onRetry: () => void
-}> = ({ row, index, personal, why, onMine, onBest, onClosed, onRetry }) => {
+  /** Le mettre dans sa routine. `null` : rien à proposer. */
+  place: SwapPlace | null
+  onPut: () => void
+  onUndo: () => void
+}> = ({ row, index, personal, why, onMine, onBest, onClosed, onRetry, place, onPut, onUndo }) => {
   const { fontScale } = useWindowDimensions()
   const { ask, best, state } = row
   const { product, mine } = ask
   // La même hauteur des deux côtés, même en gros caractères : les repères restent face à face.
-  const nameHeight = Math.ceil((BRAND_LINE + NAME_LINE * 2) * Math.max(1, fontScale)) + 2
+  // En très gros, deux lignes ne tiennent plus que trois mots : une troisième.
+  const lines = fontScale > 1.25 ? 3 : 2
+  // Pas vérifié pour elle : ses étoiles, et pas de « % ».
+  const myScore = personal && !ask.checked ? null : product.score
+  const nameHeight = Math.ceil((BRAND_LINE + NAME_LINE * lines) * Math.max(1, fontScale)) + 2
 
   const right = () => {
     if (best && state === 'open') {
       return (
         <Side label={said(best.brand, best.name, starsSaid(noteOf(best)), scoreText(best.score, personal), why)} onPress={onBest}>
           <ProductPhoto uri={best.imageUrl} size={PHOTO} />
-          <Name brand={best.brand} name={best.name} height={nameHeight} />
+          <Name brand={best.brand} name={best.name} height={nameHeight} lines={lines} />
           <Marks note={noteOf(best)} band={best.band ?? null} score={best.score} personal={personal} />
         </Side>
       )
@@ -150,10 +193,10 @@ export const SwapRow: FC<{
   return (
     <WhiteCard padding={spacing.md}>
       <View style={styles.row}>
-        <Side label={said(product.brand, product.name, starsSaid(mine.note), scoreText(product.score, personal))} onPress={onMine}>
+        <Side label={said(product.brand, product.name, starsSaid(mine.note), myScore === null ? SWAPS.unchecked : scoreText(myScore, personal))} onPress={onMine}>
           <ProductPhoto uri={product.imageUrl} size={PHOTO} />
-          <Name brand={product.brand} name={product.name} height={nameHeight} />
-          <Marks note={mine.note} band={mine.band} score={product.score} personal={personal} />
+          <Name brand={product.brand} name={product.name} height={nameHeight} lines={lines} />
+          <Marks note={mine.note} band={mine.band} score={myScore} personal={personal} />
         </Side>
         <View style={styles.gap} />
         {right()}
@@ -169,6 +212,7 @@ export const SwapRow: FC<{
           <Text style={styles.whyText}>{why}</Text>
         </View>
       ) : null}
+      {place ? <InRoutine place={place} onPut={onPut} onUndo={onUndo} /> : null}
     </WhiteCard>
   )
 }
@@ -181,7 +225,12 @@ const styles = StyleSheet.create({
   arrow: { position: 'absolute', top: 0, left: 0, right: 0, height: PHOTO, alignItems: 'center', justifyContent: 'center' },
   brand: { fontFamily: fontFamilies.medium, fontSize: 12, lineHeight: BRAND_LINE, color: colors.inkMuted, textAlign: 'center' },
   name: { fontFamily: fontFamilies.semiBold, fontSize: 14, lineHeight: NAME_LINE, color: colors.ink, textAlign: 'center' },
-  names: { alignSelf: 'stretch' },
+  names: { alignSelf: 'stretch', paddingHorizontal: 2 },
+  unchecked: { fontSize: 15, color: colors.inkMuted, letterSpacing: 0 },
+  place: { minHeight: 44, marginTop: spacing.sm, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  put: { borderRadius: 22, borderWidth: 1, borderColor: colors.border, paddingHorizontal: spacing.md },
+  placeText: { fontFamily: fontFamilies.semiBold, fontSize: 15, lineHeight: 20, color: colors.roseDeep, textAlign: 'center' },
+  undo: { minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.sm },
   stars: { height: 16, justifyContent: 'center' },
   band: { height: 8, alignSelf: 'stretch' },
   score: { fontFamily: fontFamilies.bold, fontSize: 22, lineHeight: 28, letterSpacing: -0.4, textAlign: 'center' },

@@ -31,6 +31,8 @@ export interface SwapMine {
   band: BandTone[] | null
   /** Ce qu'on cherche à remplacer. `null` : sa liste est illisible. */
   product: ScannedProduct | null
+  /** Sa photo au catalogue. */
+  imageUrl: string | null
 }
 
 /** Deux recherches à la fois : chacune lit une dizaine de listes. */
@@ -75,6 +77,7 @@ export async function readSwapMine(low: readonly CheckedProduct[]): Promise<Swap
   const notes = new Map(
     catalog.flatMap((r) => (typeof r.score === 'number' ? [[canonicalCode(r.ean) ?? r.ean, applyColorCap(r.score, r.count_orange ?? 0, r.count_rouge ?? 0)] as const] : [])),
   )
+  const photos = new Map(catalog.flatMap((r) => (r.image_url ? [[canonicalCode(r.ean) ?? r.ean, r.image_url] as const] : [])))
   return Promise.all(
     low.map(async (c): Promise<SwapMine> => {
       const a = c.analysisId ? analyses.get(c.analysisId) : undefined
@@ -87,6 +90,7 @@ export async function readSwapMine(low: readonly CheckedProduct[]): Promise<Swap
         note: notes.get(canonicalCode(a.ean) ?? '') ?? product?.score ?? null,
         band: bandOf(parseAnalyseResponse(a.result_json)?.items),
         product,
+        imageUrl: photos.get(canonicalCode(a.ean) ?? '') ?? null,
       }
     }),
   )
@@ -105,5 +109,6 @@ async function fromCatalog(c: CheckedProduct): Promise<SwapMine> {
     note: product?.score ?? null,
     band: read?.ok ? bandOf(read.list.map((i) => ({ position: i.position, colorRating: i.rating }))) : null,
     product,
+    imageUrl: product?.imageUrl ?? null,
   }
 }

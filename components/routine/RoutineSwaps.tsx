@@ -1,38 +1,27 @@
 /**
- * « Voir par quoi les remplacer » : le bouton de la routine, et ce qui s'ouvre derrière.
- * Le même sur l'onglet et sur la liste entière.
+ * « Voir par quoi les remplacer » : le bouton de la routine, vers l'écran à deux colonnes
+ * (`app/remplacements`). Le même sur l'onglet et sur la liste entière, et jamais de cadenas :
+ * l'écran s'ouvre pour tout le monde (Brian, 01/01/2027).
  *
  * Il ne s'affiche que s'il y a quelque chose à remplacer (sous 70). Quand tout va bien, on
  * le dit, avec une coche : on ne vend jamais une recherche qui ne trouverait rien.
  */
-import { type FC, useEffect } from 'react'
+import type { FC } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
+import { router } from 'expo-router'
 
 import { PrimaryButton } from '@/components/onboarding/flow/ui'
-import { SuggestionsDeck } from '@/components/routine/SuggestionsDeck'
-import { SuggestionsLoadingOverlay } from '@/components/routine/SuggestionsLoadingOverlay'
 import { colors } from '@/constants/colors'
+import { ROUTES } from '@/constants/routes'
 import { typography } from '@/constants/typography'
-import { useAlternativesDeck } from '@/hooks/useAlternativesDeck'
 import { useAppConfig } from '@/hooks/useAppConfig'
-import { useIsPremium } from '@/hooks/useIsPremium'
-import type { RoutineItem } from '@/hooks/useRoutine'
 import type { RoutineFit } from '@/hooks/useRoutineFit'
-import { phCapture } from '@/lib/analytics/posthog'
 import { ROUTINE_SWAPS } from '@/lib/offer/words'
 
-export const RoutineSwaps: FC<{ items: RoutineItem[]; fit: RoutineFit }> = ({ items, fit }) => {
+export const RoutineSwaps: FC<{ fit: RoutineFit }> = ({ fit }) => {
   const { config } = useAppConfig()
-  const premium = useIsPremium()
-  const deck = useAlternativesDeck(items)
-  const shown = config.flag_suggestions && fit.scores.length > 0
-  const closed = shown && !premium && fit.ready && fit.low > 0
-  useEffect(() => {
-    if (closed) phCapture('lock_viewed', { source: 'routine' })
-  }, [closed])
-
-  if (!shown) return null
+  if (!config.flag_suggestions || fit.scores.length === 0) return null
   return (
     // La place du bouton, même avant de savoir : rien ne bouge ensuite.
     <View style={styles.room}>
@@ -44,24 +33,10 @@ export const RoutineSwaps: FC<{ items: RoutineItem[]; fit: RoutineFit }> = ({ it
       ) : (
         <PrimaryButton
           compact
-          icon={premium ? undefined : 'lock-closed'}
-          label={ROUTINE_SWAPS.button(items.length)}
-          loading={deck.deckLoading}
-          onPress={() => void deck.openSuggestions()}
+          label={ROUTINE_SWAPS.button(fit.low)}
+          onPress={() => router.push(ROUTES.REMPLACEMENTS.FROM('routine'))}
         />
       )}
-      <SuggestionsLoadingOverlay visible={deck.deckLoading && !deck.deckOpen} message={ROUTINE_SWAPS.searching} />
-      <SuggestionsDeck
-        visible={deck.deckOpen}
-        suggestions={deck.deck}
-        keepingKey={deck.keepingKey}
-        comparingKey={deck.comparingKey}
-        keptKeys={deck.keptKeys}
-        onClose={deck.closeDeck}
-        onKeep={deck.handleKeep}
-        onCompare={deck.handleCompare}
-        onOpenAlternative={deck.handleOpenAlternative}
-      />
     </View>
   )
 }

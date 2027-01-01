@@ -80,7 +80,7 @@ const PremiumWelcomeScreen: FC = () => {
       return router.dismissTo({ pathname: ROUTES.TABS.SCAN, params: { mode: 'barcode' } })
     }
     goHome()
-    router.push(ROUTES.REMPLACEMENTS.INDEX)
+    router.push(ROUTES.REMPLACEMENTS.FROM('purchase'))
   }
 
   return (

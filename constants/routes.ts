@@ -59,6 +59,8 @@ export const ROUTES = {
   // ── Remplacements : « on remplace ce produit par celui-là » ──────
   REMPLACEMENTS: {
     INDEX: '/remplacements',
+    /** `from` : d'où elle vient. Depuis sa routine, l'écran ne montre que les produits de sa routine. */
+    FROM: (from: 'home' | 'sheet' | 'purchase' | 'routine') => `/remplacements?from=${from}` as const,
   },
 
   // ── Promesses ───────────────────────────────────────────────────

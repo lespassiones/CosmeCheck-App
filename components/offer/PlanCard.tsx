@@ -71,7 +71,7 @@ export const PlanCard: FC<{
   const go = () => {
     if (where === 'home') phCapture('home_plan_tapped', { action: plan.action })
     if (plan.does === 'offer') return openOffer('credits')
-    if (plan.does === 'swaps') return router.push(ROUTES.REMPLACEMENTS.INDEX)
+    if (plan.does === 'swaps') return router.push(ROUTES.REMPLACEMENTS.FROM(where))
     const scan = { pathname: ROUTES.TABS.SCAN, params: { mode: 'barcode' } } as const
     // Depuis une fiche, on revient aux onglets : jamais deux copies de l'appli empilées.
     if (where === 'sheet') router.dismissTo(scan)

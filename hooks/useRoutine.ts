@@ -70,6 +70,8 @@ interface UseRoutineReturn {
     kind?: RoutineItemKind,
   ) => Promise<void>
   removeFromRoutine: (itemId: string) => Promise<void>
+  /** Un autre produit à la même place : même moment, même fréquence. L'erreur remonte. */
+  replaceInRoutine: (itemId: string, analysisId: string) => Promise<void>
   updateFrequency: (itemId: string, frequency: RoutineFrequency) => Promise<void>
   setTimeOfDay: (itemId: string, timeOfDay: RoutineTimeOfDay) => Promise<void>
   setKind: (itemId: string, kind: RoutineItemKind) => Promise<void>
@@ -328,6 +330,17 @@ export function useRoutine(): UseRoutineReturn {
     [removeMutation],
   )
 
+  const replaceInRoutine = useCallback(
+    async (itemId: string, analysisId: string) => {
+      const { data, error } = await db().from('routine_items').update({ analysis_id: analysisId }).eq('id', itemId).select('id')
+      if (error) throw error
+      // Retiré de la routine entre-temps : rien n'a changé, il faut le dire.
+      if (!data || data.length === 0) throw new Error('routine_item_gone')
+      await queryClient.invalidateQueries({ queryKey })
+    },
+    [queryClient, queryKey],
+  )
+
   const updateFrequency = useCallback(
     async (itemId: string, frequency: RoutineFrequency) => {
       await frequencyMutation.mutateAsync({ itemId, frequency })
@@ -375,6 +388,7 @@ export function useRoutine(): UseRoutineReturn {
     error,
     addToRoutine,
     removeFromRoutine,
+    replaceInRoutine,
     updateFrequency,
     setTimeOfDay,
     setKind,

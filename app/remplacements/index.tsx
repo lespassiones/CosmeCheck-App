@@ -8,7 +8,7 @@
 import { useEffect, useRef, type FC } from 'react'
 import { ActivityIndicator, Platform, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { router } from 'expo-router'
+import { router, useLocalSearchParams } from 'expo-router'
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 
 import { PaperGrain } from '@/components/design/PaperGrain'
@@ -23,6 +23,7 @@ import { spacing } from '@/constants/spacing'
 import { fontFamilies, typography } from '@/constants/typography'
 import { useAuth } from '@/hooks/useAuth'
 import { useLaunchAlternative } from '@/hooks/useLaunchAlternative'
+import { useSwapIntoRoutine } from '@/hooks/useSwapIntoRoutine'
 import { useSwapList, type SwapLine } from '@/hooks/useSwapList'
 import { myAnalysisOf } from '@/lib/analysis/myAnalysis'
 import { phCapture } from '@/lib/analytics/posthog'
@@ -33,6 +34,9 @@ import { asCatalogProduct, type BetterProduct } from '@/lib/onboarding/alternati
 
 /** Dans la mesure, jamais un produit ni un score. */
 const SPOT = { place: 'swaps', case: 'below' } as const
+
+/** D'où elle vient (`ROUTES.REMPLACEMENTS.FROM`). */
+const ORIGINS = ['home', 'sheet', 'purchase', 'routine'] as const
 
 const back = () => {
   if (router.canGoBack()) router.back()
@@ -65,7 +69,11 @@ const Message: FC<{ text: string; button: string; onPress: () => void }> = ({ te
 
 const SwapsScreen: FC = () => {
   const { user } = useAuth()
-  const { kind, rows, count, personal, settled, why, retry } = useSwapList()
+  const params = useLocalSearchParams<{ from?: string }>()
+  const from = ORIGINS.find((o) => o === params.from) ?? 'other'
+  useEffect(() => phCapture('swaps_opened', { from }), [from])
+  const { kind, rows, count, personal, settled, why, retry } = useSwapList(from === 'routine')
+  const { placeOf, put, undo } = useSwapIntoRoutine()
   const { analyze, isAnalyzing } = useLaunchAlternative()
 
   const closed = rows.flatMap((r) => (r.state === 'closed' && r.best ? [r.best] : []))
@@ -170,6 +178,9 @@ const SwapsScreen: FC = () => {
                   onBest={() => row.best && openBest(row.best)}
                   onClosed={sell}
                   onRetry={retry}
+                  place={placeOf(row)}
+                  onPut={() => void put(row)}
+                  onUndo={() => void undo(row)}
                 />
               ))}
             </ScrollView>
