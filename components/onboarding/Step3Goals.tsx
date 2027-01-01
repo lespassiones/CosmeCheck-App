@@ -28,11 +28,13 @@ import { PackedChips } from '@/components/onboarding/PackedChips'
 import { ChoiceChip, FormGroupLabel, formInput } from '@/components/profile/ProfileFormKit'
 
 interface Props {
+  /** Ce que ses objectifs vont servir à faire, ici. */
+  intro?: string
   value: SkinProfile
   onChange: (patch: Partial<SkinProfile>) => void
 }
 
-export const Step3Goals: FC<Props> = ({ value, onChange }) => {
+export const Step3Goals: FC<Props> = ({ intro = 'Perle en tient compte quand elle te répond.', value, onChange }) => {
   const goals = value.goals ?? []
   const [general] = useState(() => Boolean(value.otherGoals?.trim()))
 
@@ -45,7 +47,7 @@ export const Step3Goals: FC<Props> = ({ value, onChange }) => {
 
   return (
     <View style={styles.root}>
-      <Text style={styles.intro}>Perle en tient compte quand elle te répond.</Text>
+      <Text style={styles.intro}>{intro}</Text>
 
       {/* Groupes (Visage / Corps / Cheveux / Routine) : sous-libellé gris + puces. */}
       <Reveal stagger={80} style={styles.groups}>
