@@ -192,6 +192,16 @@ export function offerTitle(source: PaywallSource, f: OfferFacts): OfferTitle {
         strong: f.goals > 1 ? `tes ${f.goals} objectifs` : f.goals === 1 ? 'ton objectif' : 'tes objectifs',
         sub: 'Premium regarde produit par produit : ce qui aide, ce qui manque.',
       }
+    case 'goal_products': {
+      // Sans l'accord santé, rien n'a été cherché pour elle.
+      if (n < 1 || !f.personal) return general(f)
+      const strong = n > 1 ? counted(n, f.others) : f.others ? 'un autre produit' : 'un produit'
+      return {
+        text: `On a trouvé ${strong} pour toi`,
+        strong,
+        sub: `${n > 1 ? 'Ils te vont' : 'Il te va'}${f.avoids ? ', sans ce que tu évites' : ''}. Premium te montre ${n > 1 ? 'lesquels' : 'lequel'}.`,
+      }
+    }
     case 'coach':
       return { text: 'Perle peut te répondre maintenant', strong: 'maintenant', sub: orWait(f) }
     case 'promise':
@@ -551,6 +561,9 @@ export const GOALS_CLOSED = {
   button: 'Voir ma routine en entier',
 }
 
+/** Sous ses objectifs, dans la routine : l'écran « Pour toi ». */
+export const GOALS_SEARCH = 'Chercher des produits pour toi'
+
 /** Tout le rayon, trié pour elle : avec Premium. */
 export const AISLE_CLOSED = 'Premium te montre tous les produits du rayon qui te vont mieux, sans ce que tu évites.'
 
@@ -847,6 +860,8 @@ export const AFTER_PURCHASE = {
     }
     return b.replace > 0 ? 'Regardons par quoi remplacer ce qui ne te va pas.' : 'Scanne chaque produit avant de l\'acheter.'
   },
+  /** Elle s'est abonnée depuis l'écran « Pour toi » : elle y retourne, ouvert. */
+  goals: { line: 'Tes produits sont ouverts. Compare-les, puis choisis.', button: 'Voir mes produits' },
   later: "Aller à l'accueil",
   waiting: 'Ton abonnement arrive sur ton compte…',
 }

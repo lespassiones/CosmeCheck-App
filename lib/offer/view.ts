@@ -90,7 +90,7 @@ export function offerView(input: OfferViewInput): OfferView {
   // Sans l'accord santé, rien n'est « vérifié pour elle » : on ne compte pas.
   const left = counts && personal ? (bilan.left ?? 0) : 0
   const slots =
-    source === 'replacement' || source === 'routine'
+    source === 'replacement' || source === 'routine' || source === 'goal_products'
       ? buildSlots([], numbers?.count ?? 0, numbers?.best ?? null)
       : buildSlots(bilan.checked, left)
 

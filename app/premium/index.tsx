@@ -2,7 +2,7 @@
  * Juste après l'achat : « Tu reprends le pouvoir sur ta beauté. », puis le geste qui
  * sert tout de suite (`OFFRE.md`, partie 5). L'essai dure 7 jours : la valeur doit
  * arriver le premier. Le bouton mène donc au produit suivant, jamais à une liste de
- * promesses.
+ * promesses. Abonnée depuis l'écran « Pour toi » (`from`), elle retrouve ses produits.
  *
  * Le passage en Premium se joue à deux endroits, et l'écran attend les deux :
  *   - le magasin confirme l'achat au SDK RevenueCat, côté appareil ;
@@ -15,7 +15,7 @@
 import { useEffect, useState, type FC } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { Image } from 'expo-image'
-import { router } from 'expo-router'
+import { router, useLocalSearchParams } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import Animated from 'react-native-reanimated'
@@ -47,6 +47,7 @@ const TIER_POLL_TRIES = 6
 const TIER_POLL_MS = 1200
 
 const PremiumWelcomeScreen: FC = () => {
+  const fromGoals = useLocalSearchParams<{ from?: string }>().from === 'goal_products'
   const queryClient = useQueryClient()
   const { profile } = useProfile()
   const { person } = useOfferPerson()
@@ -76,6 +77,7 @@ const PremiumWelcomeScreen: FC = () => {
   // `replace` vers les onglets en empilait une deuxième copie.
   const goHome = () => router.dismissTo(ROUTES.TABS.HOME)
   const goOn = () => {
+    if (fromGoals) return router.dismissTo(ROUTES.GOALS)
     if (plan.does !== 'swaps') {
       return router.dismissTo({ pathname: ROUTES.TABS.SCAN, params: { mode: 'barcode' } })
     }
@@ -99,12 +101,12 @@ const PremiumWelcomeScreen: FC = () => {
           </Animated.View>
           {slots ? <Slots slots={slots} /> : null}
           <Animated.View entering={fadeUp(260)}>
-            <Text style={styles.line}>{AFTER_PURCHASE.line(bilan)}</Text>
+            <Text style={styles.line}>{fromGoals ? AFTER_PURCHASE.goals.line : AFTER_PURCHASE.line(bilan)}</Text>
           </Animated.View>
         </View>
 
         <View style={styles.footer}>
-          <PrimaryButton label={plan.button} onPress={goOn} />
+          <PrimaryButton label={fromGoals ? AFTER_PURCHASE.goals.button : plan.button} onPress={goOn} />
           <Pressable onPress={goHome} style={styles.later} accessibilityRole="button" hitSlop={6}>
             <Text style={styles.laterText}>{AFTER_PURCHASE.later}</Text>
           </Pressable>

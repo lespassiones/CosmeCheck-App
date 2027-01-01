@@ -6,6 +6,8 @@
  *                      déjà fait reste affiché, sans pouvoir le refaire ;
  *   - à calculer     : un bouton (3 réponses) ;
  *   - calculé        : les jauges, et de quoi les refaire quand la routine a changé.
+ *
+ * Avec l'accord santé, elle mène aux produits trouvés pour ses objectifs (`ROUTES.GOALS`).
  */
 import { type FC, useEffect, useState } from 'react'
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
@@ -22,9 +24,10 @@ import { fontFamilies, typography } from '@/constants/typography'
 import { useGoalsCoverage } from '@/hooks/useGoalsCoverage'
 import { useIsPremium } from '@/hooks/useIsPremium'
 import { useOfferRules } from '@/hooks/useOfferRules'
+import { useProfile } from '@/hooks/useProfile'
 import { phCapture } from '@/lib/analytics/posthog'
 import { openOffer } from '@/lib/offer/openOffer'
-import { GOALS_CLOSED, premiumUsedLine } from '@/lib/offer/words'
+import { GOALS_CLOSED, GOALS_SEARCH, premiumUsedLine } from '@/lib/offer/words'
 import type { CoverageItem } from '@/lib/routine/goalsCoverage'
 
 /** Un objectif : son nom en entier, puis sa jauge. Rien à toucher, tout est là. */
@@ -45,6 +48,7 @@ export const GoalsCoverageCard: FC = () => {
     useGoalsCoverage()
   const premium = useIsPremium()
   const rules = useOfferRules()
+  const { dataConsentGiven } = useProfile()
   const [all, setAll] = useState(false)
   const closed = !premium && state === 'needs_eval'
   useEffect(() => {
@@ -53,13 +57,15 @@ export const GoalsCoverageCard: FC = () => {
 
   if (state === 'empty_routine') return null
 
+  const search = () => router.push({ pathname: ROUTES.GOALS, params: { from: 'routine' } })
+
   const body = () => {
     if (state === 'loading') return <View style={styles.room} />
     if (state === 'no_goals') {
       return (
         <>
           <Text style={styles.text}>Dis ce que tu veux pour ta peau ou tes cheveux.</Text>
-          <QuietButton label="Choisir mes objectifs" onPress={() => router.push(ROUTES.PROFILE.OBJECTIVES)} />
+          <QuietButton label="Choisir mes objectifs" onPress={dataConsentGiven ? search : () => router.push(ROUTES.PROFILE.OBJECTIVES)} />
         </>
       )
     }
@@ -126,7 +132,12 @@ export const GoalsCoverageCard: FC = () => {
     <View>
       <SectionHead title="Mes objectifs" />
       <WhiteCard>
-        <View style={styles.body}>{body()}</View>
+        <View style={styles.body}>
+          {body()}
+          {dataConsentGiven && state !== 'no_goals' ? (
+            <QuietButton label={GOALS_SEARCH} onPress={search} />
+          ) : null}
+        </View>
       </WhiteCard>
     </View>
   )

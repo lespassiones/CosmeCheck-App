@@ -221,3 +221,31 @@ describe('le solde, dit en réponses de Perle', () => {
     )
   })
 })
+
+describe('les produits trouvés pour ses objectifs', () => {
+  const facts = (over: Partial<W.OfferFacts> = {}): W.OfferFacts => ({
+    firstName: 'Léa', personal: true, mine: 'ta peau mixte', concerns: null, avoids: true, goals: 5, bilan: buildBilan([], null), nextAnswer: null, count: 12, ...over,
+  })
+  const title = (over: Partial<W.OfferFacts> = {}) => {
+    const t = W.offerTitle('goal_products', facts(over))
+    expect(t.text).toContain(t.strong)
+    return [plain(t.text), plain(t.strong), t.sub]
+  }
+  const THEY = 'Ils te vont, sans ce que tu évites. Premium te montre lesquels.'
+  const IT = 'Il te va, sans ce que tu évites. Premium te montre lequel.'
+  it('plusieurs, un seul, et « les autres » quand elle en voit déjà un', () => {
+    expect(title()).toEqual(['On a trouvé 12 produits pour toi', '12 produits', THEY])
+    expect(title({ count: 11, others: true })).toEqual(['On a trouvé 11 autres produits pour toi', '11 autres produits', THEY])
+    expect(title({ count: 1 })).toEqual(['On a trouvé un produit pour toi', 'un produit', IT])
+    expect(title({ count: 1, others: true })).toEqual(['On a trouvé un autre produit pour toi', 'un autre produit', IT])
+  })
+  it('elle n évite rien : on ne le dit pas', () => {
+    expect(title({ avoids: false })[2]).toBe('Ils te vont. Premium te montre lesquels.')
+    expect(title({ avoids: false, count: 1 })[2]).toBe('Il te va. Premium te montre lequel.')
+  })
+  it('sans nombre ou sans son accord : le titre général', () => {
+    for (const over of [{ count: undefined }, { count: 0 }, { personal: false }]) {
+      expect(W.offerTitle('goal_products', facts(over))).toEqual(W.offerTitle('profile', facts(over)))
+    }
+  })
+})

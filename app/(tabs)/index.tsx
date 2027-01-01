@@ -2,7 +2,8 @@
  * DashboardScreen (onglet Accueil) : où elle en est, et quoi faire maintenant.
  *
  * L'ordre est celui de Brian (01/01/2027, `DESIGN-EPURE.md`) : chercher un produit ; ce
- * qu'il lui reste à faire et LE bouton rose (`PlanCard`) ; « Vérifie ta compatibilité » ;
+ * qu'il lui reste à faire et LE bouton rose (`PlanCard`) ; les produits trouvés pour ses
+ * objectifs (`GoalsCard`) ; « Vérifie ta compatibilité » ;
  * « Est-ce qu'il tient sa promesse ? » ; et tout en bas le questionnaire « Vrai ou faux »,
  * entier. Les pépites du jour passent juste avant lui, quand le serveur l'allume. La routine a
  * son onglet. Rien n'y bouge tout seul, rien n'y est montré deux fois.
@@ -24,6 +25,7 @@ import { PaperGrain } from '@/components/design/PaperGrain'
 import { Reveal } from '@/components/design/Reveal'
 import { ScreenHeader } from '@/components/shared/ScreenHeader'
 import { DailyPicksCard } from '@/components/home/DailyPicksCard'
+import { GoalsCard } from '@/components/home/GoalsCard'
 import { Nugget } from '@/components/home/Nugget'
 import { PromiseDoor } from '@/components/home/PromiseDoor'
 import { RecentProducts, useRecentProducts } from '@/components/home/RecentProducts'
@@ -88,6 +90,7 @@ const DashboardScreen: FC = () => {
         <Reveal>
           <PlanCard where="home" />
         </Reveal>
+        <Reveal><GoalsCard /></Reveal>
         {recent.ready ? (
           <Reveal stagger={60}>
             <RecentProducts list={recent.list} personal={recent.personal} />
