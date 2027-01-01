@@ -532,7 +532,7 @@ export const ROUTINE_ITEM = {
       .slice(0, 3),
   /** Ce que le remplacement change dans la note de sa routine, calculé par le vrai moteur. */
   gain: (from: string, to: string): { before: string; strong: string } => ({
-    before: `Avec lui, ta routine passe de ${from} à `,
+    before: `Avec lui, ta routine passe de ${from} à${NB}`,
     strong: `${to}/20.`,
   }),
   put: 'Le mettre à la place',
