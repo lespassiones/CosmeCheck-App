@@ -28,6 +28,9 @@
  * `compact` (01/01/2027, demande de Brian) : le produit ne lui va pas, ou il a 3 étoiles ou
  * moins. La réponse tient en une rangée, pour que les alternatives, juste en dessous, se
  * voient sans défiler. L'anneau de 132 reste la règle pour tout le reste.
+ *
+ * Une carte basse (01/01/2027, retour de Brian : « un peu gros ») : mêmes lignes, même
+ * ordre, seuls les blancs et l'anneau vide ont maigri.
  */
 
 /**
@@ -138,6 +141,8 @@ interface Props {
 
 const RING_SIZE = 132
 const RING_COMPACT = 88
+/** Rien à lire dedans encore : il montre la place du score, sans la prendre. */
+const RING_EMPTY = 76
 /** L'anneau garde ses proportions : un tube épais (le relief 3D se lit), et sa tranche en dessous. */
 const ringOf = (size: number) => {
   const stroke = Math.round(size / 11)
@@ -396,7 +401,8 @@ export const CompatibilityCard: FC<Props> = ({
       disabled={!onShowRestrictedFamilies}
       accessibilityRole="button"
       accessibilityLabel={`${avoided.before}${avoided.strong}${avoided.after}`}
-      style={[styles.alert, compact && (inOneRow ? styles.alertUnder : styles.alertCompact)]}
+      hitSlop={{ top: 6, bottom: 4 }}
+      style={[styles.alert, inOneRow && styles.alertUnder]}
     >
       <Ionicons name="alert-circle" size={18} color={colors.rating.rouge.DEFAULT} />
       <Text style={styles.alertText} numberOfLines={3}>
@@ -409,10 +415,10 @@ export const CompatibilityCard: FC<Props> = ({
   ) : null
 
   return (
-    <WhiteCard padding={compact ? spacing.base : spacing.lg}>
+    <WhiteCard padding={spacing.base} style={styles.card}>
       {inOneRow ? null : (
         <>
-          <Text style={[styles.cardTitle, compact && styles.cardTitleCompact]} accessibilityRole="header">
+          <Text style={styles.cardTitle} accessibilityRole="header">
             {checkTitle(me.hair)}
           </Text>
           {alert}
@@ -533,6 +539,7 @@ export const CompatibilityCard: FC<Props> = ({
           <Pressable
             onPress={onManageRestrictions}
             disabled={!onManageRestrictions}
+            hitSlop={12}
             accessibilityRole="button"
             style={[styles.restrictionRow, compact && styles.restrictionRowCompact]}
           >
@@ -656,20 +663,19 @@ const BreakdownCard: FC<{
 }
 
 const styles = StyleSheet.create({
-  cardTitle: { ...typography.cardTitle, color: colors.ink, marginBottom: spacing.md },
-  cardTitleCompact: { marginBottom: spacing.sm },
+  card: { paddingVertical: 14 },
+  cardTitle: { ...typography.cardTitle, color: colors.ink, marginBottom: spacing.sm },
   alert: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 7,
     paddingHorizontal: 10,
-    paddingVertical: 10,
-    marginBottom: spacing.base,
+    paddingVertical: 7,
+    marginBottom: 10,
     borderRadius: radius.md,
     backgroundColor: colors.rating.rouge.bg,
   },
-  alertCompact: { marginBottom: spacing.md },
-  alertUnder: { marginTop: spacing.md, marginBottom: 0 },
+  alertUnder: { marginTop: 10, marginBottom: 0 },
   alertText: { flex: 1, fontFamily: fontFamilies.regular, fontSize: 14.5, lineHeight: 20, color: colors.rating.rouge.ink },
   alertStrong: { fontFamily: fontFamilies.bold },
   // Rangée principale : anneau gauche + colonne texte droite
@@ -697,7 +703,7 @@ const styles = StyleSheet.create({
   ringPct: { fontFamily: fontFamilies.bold, color: colors.ink, marginLeft: 1 },
   verdict: { flex: 1, minWidth: 0, gap: 4 },
   verdictText: { fontFamily: fontFamilies.bold, fontSize: 18, lineHeight: 24, letterSpacing: -0.2 },
-  retain: { marginTop: spacing.base },
+  retain: { marginTop: spacing.md },
   // La réponse en une rangée.
   rowTitle: { fontFamily: fontFamilies.medium, fontSize: 14.5, lineHeight: 19, color: colors.inkMuted },
   more: { flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: 2 },
@@ -706,29 +712,29 @@ const styles = StyleSheet.create({
   divider: {
     height: 1,
     backgroundColor: colors.borderMuted,
-    marginVertical: spacing.md,
+    marginVertical: 10,
   },
   restrictionRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  restrictionRowCompact: { marginTop: spacing.md },
+  restrictionRowCompact: { marginTop: 10 },
   restrictionText: { flex: 1, fontFamily: fontFamilies.medium, fontSize: 14.5, lineHeight: 20, color: colors.ink },
-  // Avant la réponse : même place et même taille que l'anneau du score.
+  // Avant la réponse : à la place de l'anneau du score.
   emptyRing: {
-    width: RING_SIZE - 28,
-    height: RING_SIZE - 28,
-    borderRadius: RING_SIZE,
-    borderWidth: 12,
+    width: RING_EMPTY,
+    height: RING_EMPTY,
+    borderRadius: RING_EMPTY,
+    borderWidth: 9,
     borderColor: colors.gray200,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
   },
   emptyRingFound: { borderColor: colors.rating.orange.DEFAULT },
-  emptyMark: { fontFamily: fontFamilies.bold, fontSize: 40, lineHeight: 48, color: colors.inkLight },
+  emptyMark: { fontFamily: fontFamilies.bold, fontSize: 29, lineHeight: 35, color: colors.inkLight },
   emptyMarkFound: { color: colors.ink },
   waitStrong: { fontFamily: fontFamilies.bold, fontSize: 17, lineHeight: 23, color: colors.ink },
   waitText: { fontFamily: fontFamilies.regular, fontSize: 15, lineHeight: 21, color: colors.ink },
-  wait: { gap: spacing.base },
-  waitCompact: { gap: spacing.md },
+  wait: { gap: spacing.md },
+  waitCompact: { gap: 10 },
   waitAction: { gap: spacing.sm },
   lines: { gap: 2 },
   small: { fontFamily: fontFamilies.regular, fontSize: 13.5, lineHeight: 19, color: colors.inkMuted, textAlign: 'center' },

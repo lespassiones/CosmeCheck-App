@@ -26,7 +26,7 @@ import { useCredits } from '@/hooks/useCredits'
 import { useIsPremium } from '@/hooks/useIsPremium'
 import { useNoAnswerLine } from '@/hooks/useNoAnswerLine'
 import { phCapture } from '@/lib/analytics/posthog'
-import { COMPARE, answersLeftLine } from '@/lib/offer/words'
+import { COMPARE } from '@/lib/offer/words'
 import { openOffer } from '@/lib/offer/openOffer'
 import { colors } from '@/constants/colors'
 import { spacing } from '@/constants/spacing'
@@ -104,7 +104,7 @@ export const CompareInsights: FC<Props> = ({
   const queryClient = useQueryClient()
   const premium = useIsPremium()
   const noAnswer = useNoAnswerLine()
-  const { credits, remaining, renewalPeriod } = useCredits()
+  const { credits, remaining } = useCredits()
   const mayAsk = premium || asked
 
   useEffect(() => setAsked(false), [aId, bId])
@@ -207,10 +207,7 @@ export const CompareInsights: FC<Props> = ({
             }}
           />
         ) : noCredits ? null : (
-          <>
-            <PrimaryButton label={COMPARE.button} onPress={() => setAsked(true)} />
-            {credits?.ok ? <Text style={styles.askLeft}>{answersLeftLine(remaining, renewalPeriod ?? 'daily')}</Text> : null}
-          </>
+          <PrimaryButton label={COMPARE.button} onPress={() => setAsked(true)} />
         )}
       </GlassCard>
     )
@@ -423,14 +420,6 @@ const styles = StyleSheet.create({
     color: colors.inkMuted,
     marginTop: spacing.xs,
     marginBottom: spacing.base,
-  },
-  askLeft: {
-    fontFamily: fontFamilies.regular,
-    fontSize: 13,
-    lineHeight: 18,
-    color: colors.inkMuted,
-    textAlign: 'center',
-    marginTop: spacing.sm,
   },
   bold: {
     fontFamily: fontFamilies.semiBold,

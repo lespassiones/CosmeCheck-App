@@ -40,7 +40,6 @@ import { StaggerItem } from '@/components/design/motion'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 import { db } from '@/lib/supabase/client'
 import { useAuth } from '@/hooks/useAuth'
-import { PROMISE_COST } from '@/lib/offer/words'
 
 interface Props {
   visible: boolean
@@ -219,10 +218,6 @@ export const PromesseChooserSheet: FC<Props> = ({ visible, onClose, returnTo }) 
               </StaggerItem>
             ))}
           </View>
-
-          <Text style={styles.footnote}>
-            {PROMISE_COST}
-          </Text>
         </Animated.View>
       </View>
     </Modal>
@@ -283,12 +278,5 @@ const styles = StyleSheet.create({
     lineHeight: 19,
     color: colors.inkMuted,
     marginTop: 2,
-  },
-  footnote: {
-    fontFamily: fontFamilies.regular,
-    fontSize: 12.5,
-    color: colors.inkMuted,
-    marginTop: spacing.md,
-    paddingHorizontal: spacing.xs,
   },
 })

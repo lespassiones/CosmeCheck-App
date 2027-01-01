@@ -870,7 +870,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 20,
   },
-  primaryCompact: { height: 50 },
+  primaryCompact: { height: 48 },
   primaryOff: { backgroundColor: colors.border, shadowOpacity: 0, elevation: 0 },
   primaryText: { fontFamily: fontFamilies.semiBold, fontSize: 17, color: colors.surface },
   primaryTextOff: { color: colors.inkLight },

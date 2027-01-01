@@ -483,9 +483,6 @@ export const COMPARE = {
   button: 'Demander à Perle',
 }
 
-/** Vérifier une promesse : une réponse en tout, prise à la fin. */
-export const PROMISE_COST = 'Vérifier sa promesse prend 1 réponse de Perle.'
-
 // ── La page des réponses ─────────────────────────────────────────────────
 
 export const ANSWERS_PAGE = {
