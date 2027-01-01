@@ -24,8 +24,27 @@ const POSTHOG_HOST = 'https://eu.i.posthog.com'
 type PostHogClient = any // eslint-disable-line @typescript-eslint/no-explicit-any
 
 let cached: PostHogClient | null | undefined
+let ours: boolean | undefined
+
+/**
+ * Nos essais (développement, émulateur, copie branchée à un serveur local) ne se comptent
+ * pas : l'entonnoir ne voit que quelques personnes par jour, une soirée d'essais suffit à
+ * le fausser. Même règle que Sentry ; dans le doute, c'est un vrai téléphone.
+ */
+function isOurs(): boolean {
+  if (ours === undefined) {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-var-requires, global-require
+      ours = (require('@/lib/reporting/thisDevice') as typeof import('@/lib/reporting/thisDevice')).TRIAL
+    } catch {
+      ours = false
+    }
+  }
+  return ours
+}
 
 function getClient(): PostHogClient | null {
+  if (isOurs()) return null
   if (cached !== undefined) return cached
   try {
     // eslint-disable-next-line @typescript-eslint/no-var-requires, global-require
@@ -56,9 +75,8 @@ function getClient(): PostHogClient | null {
  */
 export function phCapture(event: EventName, properties?: Record<string, unknown>): void {
   const clean = cleanEvent(event, properties)
-  // En dev, affiché et pas envoyé (comme Sentry) : nos essais fausseraient
-  // l'entonnoir, qui ne compte que quelques personnes par jour.
-  if (typeof __DEV__ !== 'undefined' && __DEV__) {
+  // Un de nos essais : affiché, pas envoyé.
+  if (isOurs()) {
     if (!clean) console.warn('[mesure] REFUSÉ', event)
     else {
       console.log('[mesure]', event, JSON.stringify(clean.properties))

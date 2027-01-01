@@ -1,5 +1,5 @@
 /**
- * Nos essais ne parlent pas à Sentry ; un vrai téléphone, toujours.
+ * Nos essais ne parlent ni à Sentry ni à PostHog ; un vrai téléphone, toujours.
  *
  * Le 01/01/2027 à 3 h 48, une copie construite sur le PC, sans clé RevenueCat et
  * branchée à la base locale, a envoyé `PAYWALL_SDK_UNAVAILABLE` au projet de

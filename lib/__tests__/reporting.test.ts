@@ -3,7 +3,7 @@ import { isTrial } from '@/lib/reporting/trial'
 const PRODUCTION = 'https://rogesnduejmqpxolhbif.supabase.co'
 const phone = { dev: false, os: 'android', isDevice: true, names: ['SM-S918B', 'dm3qxxx'], server: PRODUCTION }
 
-describe('nos essais ne parlent pas à Sentry, un vrai téléphone toujours', () => {
+describe('nos essais se taisent, un vrai téléphone jamais', () => {
   it('la nuit du 01/01/2027 : émulateur Android, même avec une appli de production', () => {
     const names = ['sdk_gphone16k_x86_64', 'sdk_gphone16k_x86_64']
     expect(isTrial({ ...phone, isDevice: false, names })).toBe(true)
@@ -67,5 +67,35 @@ describe('report.ts branche la règle sur Sentry', () => {
     expect(sentry.init).toHaveBeenCalledWith(expect.objectContaining({ enabled: true, enableNative: true }))
     expect(sentry.captureMessage).toHaveBeenCalledTimes(1)
     expect(sentry.captureException).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('posthog.ts branche la même règle sur la mesure', () => {
+  const measure = (device: { isDevice: boolean; modelName: string; productName: string }) => {
+    jest.resetModules()
+    const posthog = { capture: jest.fn(), identify: jest.fn(), register: jest.fn(), flush: jest.fn(), reset: jest.fn() }
+    jest.doMock('posthog-react-native', () => ({ PostHog: jest.fn(() => posthog) }), { virtual: true })
+    jest.doMock('expo-device', () => device, { virtual: true })
+    jest.doMock('react-native', () => ({ Platform: { OS: 'android' } }), { virtual: true })
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { phCapture, phIdentify } = require('@/lib/analytics/posthog') as typeof import('@/lib/analytics/posthog')
+    phIdentify('6f1c2a7e')
+    phCapture('lock_viewed', { source: 'replacement', place: 'top', case: 'below' })
+    return posthog
+  }
+
+  it('émulateur : affiché, rien ne part', () => {
+    const log = jest.spyOn(console, 'log').mockImplementation(() => {})
+    const posthog = measure({ isDevice: false, modelName: 'sdk_gphone16k_x86_64', productName: 'sdk_gphone16k_x86_64' })
+    expect(log).toHaveBeenCalledWith('[mesure]', 'lock_viewed', JSON.stringify({ source: 'replacement', place: 'top', case: 'below' }))
+    expect(posthog.capture).not.toHaveBeenCalled()
+    expect(posthog.identify).not.toHaveBeenCalled()
+    log.mockRestore()
+  })
+
+  it('vrai téléphone : compté', () => {
+    const posthog = measure({ isDevice: true, modelName: 'SM-S918B', productName: 'dm3qxxx' })
+    expect(posthog.identify).toHaveBeenCalledTimes(1)
+    expect(posthog.capture).toHaveBeenCalledWith('lock_viewed', expect.objectContaining({ place: 'top', case: 'below' }))
   })
 })
