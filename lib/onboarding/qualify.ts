@@ -12,6 +12,7 @@
  *     deux reviennent dans la phrase la plus forte de l'offre (`storyLine`) ;
  *   - E : l'engagement à garder appuyé, juste avant l'offre (`COMMIT_*`) ;
  *   - G : sur ce même écran, ce que signer n'est pas : un achat (`commitNotice`).
+ * Ce que l'offre en relit est dans `lib/offer/person.ts`.
  *
  * Règle tenue partout : chaque chiffre vient des réponses de la personne,
  * jamais d'une statistique inventée. Tutoiement, aucun accord de genre, aucun
@@ -32,7 +33,19 @@ export const PAIN_FIXES: Record<PainKey, string> = {
   serum: 'Plus de sérum à 40 € pour rien : tu sais avant de payer',
   naturel: 'Le « naturel » vérifié, pas supposé',
   etiquette: 'Chaque étiquette lue pour toi en 2 secondes',
-  boutons: 'Les ingrédients qui peuvent relancer tes boutons, signalés',
+  boutons: 'Les ingrédients à surveiller avec des boutons, signalés',
+}
+
+/** Sans l'accord santé, on ne parle pas de sa peau. */
+const PAIN_FIXES_PLAIN: Partial<Record<PainKey, string>> = {
+  pique: 'Plus de crème qui pique : ce qui irrite souvent est signalé',
+  etiquette: 'Chaque étiquette lue en 2 secondes',
+}
+
+/** Ce qui change, pour les situations cochées (`preferences.onboarding.pains`), trois au plus. */
+export function painFixes(pains: unknown, personal: boolean): string[] {
+  const known = Array.isArray(pains) ? PAIN_KEYS.filter((k) => pains.includes(k)) : []
+  return known.slice(0, 3).map((k) => (personal ? undefined : PAIN_FIXES_PLAIN[k]) ?? PAIN_FIXES[k])
 }
 
 /** Question de l'écran des situations vécues. */
@@ -229,33 +242,4 @@ export function commitNotice(free: { amount: number; per: string } | null): { le
       ? `CosmeCheck marche aussi en gratuit, avec ${free.amount} crédit${free.amount > 1 ? 's' : ''} ${free.per}.`
       : 'CosmeCheck marche aussi en gratuit.',
   }
-}
-
-// ── F : récapitulatif du paywall ─────────────────────────────────────────
-export interface PaywallRecap {
-  product: { brand: string | null; name: string; score: number | null; label: string | null; watch: number } | null
-  wasted: number | null
-  fixes: string[]
-}
-
-/** Lit la trace du parcours (`preferences.onboarding`) écrite à l'inscription. */
-export function readPaywallRecap(onboarding: unknown): PaywallRecap | null {
-  if (!onboarding || typeof onboarding !== 'object') return null
-  const o = onboarding as Record<string, unknown>
-  const pains = Array.isArray(o.pains) ? (o.pains as unknown[]).filter((k): k is PainKey => PAIN_KEYS.includes(k as PainKey)) : []
-  const wasted = typeof o.wastedEuros === 'number' && o.wastedEuros > 0 ? o.wastedEuros : null
-  const sp = o.scannedProduct && typeof o.scannedProduct === 'object' ? (o.scannedProduct as Record<string, unknown>) : null
-  const product =
-    sp && typeof sp.name === 'string'
-      ? {
-          brand: typeof sp.brand === 'string' ? sp.brand : null,
-          name: sp.name,
-          score: typeof sp.compatScore === 'number' ? sp.compatScore : null,
-          label: typeof sp.compatLabel === 'string' ? sp.compatLabel : null,
-          watch: typeof sp.watch === 'number' ? sp.watch : 0,
-        }
-      : null
-  const fixes = pains.map((k) => PAIN_FIXES[k]).slice(0, 3)
-  if (!product && !wasted && fixes.length === 0) return null
-  return { product, wasted, fixes }
 }

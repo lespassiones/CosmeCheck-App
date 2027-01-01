@@ -185,11 +185,11 @@ describe('aucun mur ne peut revenir sans casser ces tests', () => {
       'components/onboarding/flow/steps/Commit.tsx',
       'components/onboarding/flow/OnboardingPaywall.tsx',
       'lib/onboarding/qualify.ts',
-      'lib/onboarding/paywallDiagnostic.ts',
+      'lib/offer/words.ts',
     ].map(code)
     for (const t of textes) {
       expect(t).not.toMatch(/nécessite ensuite un abonnement|fonctionne avec un abonnement|premier scan était offert/)
-      // Le gratuit a toutes les fonctions : seul le nombre de crédits change.
+      // Rien d'illimité, ni le gratuit ni Premium : on dit les vrais nombres.
       expect(t).not.toMatch(/débloques tout|ce que tu débloques|scans illimités/i)
     }
   })

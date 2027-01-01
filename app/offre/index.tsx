@@ -23,6 +23,8 @@ import { useEffect, useState, useSyncExternalStore, type FC } from 'react'
 import { router, useLocalSearchParams } from 'expo-router'
 
 import { ROUTES } from '@/constants/routes'
+import { useCredits } from '@/hooks/useCredits'
+import { useOfferPerson } from '@/hooks/useOfferPerson'
 import { usePaywallCheckout } from '@/hooks/usePaywallCheckout'
 import { OnboardingPaywall } from '@/components/onboarding/flow/OnboardingPaywall'
 import { MySubscriptionView } from '@/components/profile/MySubscriptionView'
@@ -33,8 +35,10 @@ import { getPendingPurchase, subscribePendingPurchase } from '@/lib/paywall/pend
 import { isStoreEntitled, subscribeStoreEntitlement } from '@/lib/revenucat/entitlementStore'
 
 const OffreScreen: FC = () => {
-  const params = useLocalSearchParams<{ fromOnboarding?: string; source?: string; count?: string; below?: string }>()
+  const params = useLocalSearchParams<Record<string, string>>()
   const offer = readOffer(params)
+  const { person } = useOfferPerson()
+  const { credits } = useCredits()
   const baseCheckout = usePaywallCheckout({ source: offer.source })
   // Achat lancé ICI : le SDK annonce l'abonnement avant que `handlePurchase` ait
   // fini. Sans ce drapeau, l'écran se croyait « déjà abonné » et partait vers
@@ -83,7 +87,15 @@ const OffreScreen: FC = () => {
   }
 
   if (!isPremium || isReviewAccount) {
-    return <OnboardingPaywall checkout={checkout} onLater={leave} />
+    return (
+      <OnboardingPaywall
+        checkout={checkout}
+        person={person}
+        numbers={offer}
+        answersLeft={credits?.remaining ?? null}
+        onLater={leave}
+      />
+    )
   }
 
   return <MySubscriptionView initialCustomerInfo={checkout.customerInfo} onClose={leave} />

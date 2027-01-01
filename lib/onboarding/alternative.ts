@@ -38,6 +38,7 @@ import { fetchFamilyIngredientNames } from '@/lib/catalog/familyIngredientNames'
 import { KNOWN_BRANDS, brandHouse, isKnownBrand } from '@/lib/catalog/knownBrands'
 import { CANONICAL_LEAF, resolveAlternativesQuery } from '@/lib/catalog/productTypeCategory'
 import { classifyFormulation, type Galenic } from '@/lib/inci/formulation'
+import { GOOD_FOR_YOU } from '@/lib/offer/goodForYou'
 import { draftRestrictionFamilies } from '@/lib/onboarding/buildPreferences'
 import { buildOnboardingCompat, type OnboardingCompat } from '@/lib/onboarding/compat'
 import type { OnboardingDraft, ScannedProduct } from '@/lib/onboarding/draft'
@@ -48,7 +49,7 @@ import type { MatchedIngredient } from '@/lib/onboarding/verdict'
 import { db, supabase } from '@/lib/supabase/client'
 
 /** Dès ce score, un produit « te va » : on ne lui cherche pas de remplaçant. */
-export const GOOD_FOR_YOU = 70
+export { GOOD_FOR_YOU }
 /** En dessous de cet écart, « mieux » ne se voit pas : on se tait. */
 export const MIN_GAIN = 10
 /** Sous 14 sur 20, une formule n'est pas un « mieux », même sans ce qu'elle évite. */

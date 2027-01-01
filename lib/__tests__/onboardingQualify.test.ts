@@ -10,7 +10,7 @@ import {
   PAIN_FIXES,
   PAIN_KEYS,
   commitLines,
-  readPaywallRecap,
+  painFixes,
   storyLine,
   triedReaction,
   wastedEuros,
@@ -148,16 +148,40 @@ describe('trace écrite à l’inscription et récapitulatif du paywall', () => 
     expect(r.tried).toEqual([])
   })
 
-  it('le paywall relit tout', () => {
-    const prefs = buildOnboardingPreferences({}, d, '2026-12-12T10:05:00Z')
-    const recap = readPaywallRecap(prefs.onboarding)
-    expect(recap?.product).toEqual({ brand: 'Marque', name: 'Crème', score: 48, label: 'Peu adapté', watch: 2 })
-    expect(recap?.wasted).toBe(60)
-    expect(recap?.fixes).toEqual([PAIN_FIXES.pique, PAIN_FIXES.boutons])
+  it('garde son produit, sa photo et le remplaçant offert', () => {
+    const better = { ean: '9', brand: 'Autre', name: 'Baume', imageUrl: 'https://x/y.jpg', score: 91, label: 'Compatible', tone: 'vert' as const, goodPoints: [], promise: null }
+    const o = buildOnboardingPreferences({}, { ...d, better: [better, { ...better, ean: '10' }] }, 'x').onboarding as Record<string, unknown>
+    expect(o.scannedProduct).toEqual({
+      brand: 'Marque',
+      name: 'Crème',
+      imageUrl: null,
+      part: 'visage',
+      compatScore: 48,
+      compatLabel: 'Peu adapté',
+      watch: 2,
+    })
+    expect(o.better).toEqual({ count: 2, ean: '9', brand: 'Autre', name: 'Baume', imageUrl: 'https://x/y.jpg', score: 91 })
   })
 
-  it('rien à relire : pas de récapitulatif (ancien compte)', () => {
-    expect(readPaywallRecap(undefined)).toBeNull()
-    expect(readPaywallRecap({ v: 1, motivations: [] })).toBeNull()
+  it('déduit ses objectifs de ses soucis, sans toucher à ceux déjà choisis', () => {
+    const goals = (current: Record<string, unknown>, patch: Partial<OnboardingDraft> = {}) =>
+      (buildOnboardingPreferences(current, { ...d, ...patch }, 'x').skin as { goals?: string[] }).goals
+    expect(goals({})).toEqual(['attenuer_boutons'])
+    expect(goals({ skin: { goals: ['peau_douce'] } })).toEqual(['peau_douce'])
+    expect(goals({}, { goals: [], goalsTouched: true })).toEqual([])
+    expect(goals({}, { concerns: [] })).toBeUndefined()
+  })
+})
+
+describe('ce qui change, pour ses situations', () => {
+  it('trois au plus, dans l ordre des cartes', () => {
+    expect(painFixes(['boutons', 'pique'], true)).toEqual([PAIN_FIXES.pique, PAIN_FIXES.boutons])
+    expect(painFixes([...PAIN_KEYS], true)).toHaveLength(3)
+  })
+  it("sans l'accord santé, jamais « ta peau » ni « pour toi »", () => {
+    for (const k of PAIN_KEYS) expect(painFixes([k], false)[0]).not.toMatch(/ta peau|pour toi|tes boutons/)
+  })
+  it('rien à relire : rien à dire (ancien compte)', () => {
+    for (const x of [undefined, null, 'pique', ['inconnu']]) expect(painFixes(x, true)).toEqual([])
   })
 })

@@ -23,6 +23,7 @@ import {
   RESTRICTION_OPTIONS,
   bodyPrecision,
   facePrecision,
+  preselectedGoals,
 } from '@/lib/onboarding/content'
 
 /** Même borne que les lecteurs serveur (`readShort(…, 120)`). */
@@ -36,6 +37,7 @@ function joinPrecision(...parts: (string | null | undefined)[]): string | undefi
   return text ? text.slice(0, PRECISION_MAX) : undefined
 }
 import type { OnboardingDraft } from '@/lib/onboarding/draft'
+import { productPart } from '@/lib/onboarding/product'
 import { wastedEuros } from '@/lib/onboarding/qualify'
 
 export const ONBOARDING_CONSENT_VERSION = 1
@@ -88,7 +90,14 @@ export function buildOnboardingPreferences(
 
   if (granted) {
     const skin = readSkinProfile(current)
-    next.skin = { ...skin, ...draftToSkinPatch(d) }
+    const answers = draftToSkinPatch(d)
+    // Les objectifs ne sont plus demandés (31/12/2026) : ceux qui suivent ses
+    // soucis, sans jamais remplacer des objectifs déjà choisis.
+    if (!answers.goals && !skin.goals?.length) {
+      const guessed = preselectedGoals(d.concerns)
+      if (guessed.length > 0) answers.goals = guessed
+    }
+    next.skin = { ...skin, ...answers }
 
     const existing = readRestrictions(current)
     const families = [...existing.families]
@@ -138,12 +147,26 @@ export function buildOnboardingPreferences(
       ? {
           brand: d.scanned.brand,
           name: d.scanned.name,
+          imageUrl: d.scanned.imageUrl,
+          part: productPart(d.scanned),
           compatScore: d.compatSummary?.score ?? null,
           compatLabel: d.compatSummary?.label ?? null,
           watch: d.compatSummary?.watch ?? 0,
         }
       : null,
     scannedEan: d.scanned?.ean ?? null,
+    // Le remplaçant montré en entier pendant le parcours : c'est celui qui est
+    // offert, il reste ouvert ensuite.
+    better: d.better?.length
+      ? {
+          count: d.better.length,
+          ean: d.better[0].ean,
+          brand: d.better[0].brand,
+          name: d.better[0].name,
+          imageUrl: d.better[0].imageUrl,
+          score: d.better[0].score,
+        }
+      : null,
     purchasedBeforeAccount: d.purchased === true,
     consent: granted ? 'granted' : d.consent ? 'refused' : 'unknown',
   }

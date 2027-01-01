@@ -11,15 +11,12 @@
  */
 import { useEffect, useMemo, useRef, type FC } from 'react'
 
-import { OnboardingPaywall, type PaywallPerson } from '@/components/onboarding/flow/OnboardingPaywall'
+import { OnboardingPaywall } from '@/components/onboarding/flow/OnboardingPaywall'
 import type { StepProps } from '@/components/onboarding/flow/types'
 import { trackPaywall } from '@/lib/analytics/funnel'
 import { usePaywallCheckout } from '@/hooks/usePaywallCheckout'
-import {
-  buildOnboardingPreferences,
-  draftRestrictionFamilies,
-  draftToSkinPatch,
-} from '@/lib/onboarding/buildPreferences'
+import { readOfferPerson } from '@/lib/offer/person'
+import { buildOnboardingPreferences } from '@/lib/onboarding/buildPreferences'
 import { markPurchaseToLink } from '@/lib/paywall/pendingPurchase'
 
 export const PaywallStep: FC<
@@ -39,17 +36,11 @@ export const PaywallStep: FC<
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [checkout.isPremium, checkout.isPurchasing])
 
-  const person = useMemo<PaywallPerson>(() => {
-    const skin = draft.consent?.granted ? draftToSkinPatch(draft) : {}
-    return {
-      firstName: firstName || null,
-      skinTypeFace: skin.skinTypeFace,
-      concerns: skin.concerns ?? [],
-      goals: skin.goals ?? [],
-      restrictionFamilies: draft.consent?.granted ? draftRestrictionFamilies(draft) : [],
-      onboarding: buildOnboardingPreferences({}, draft, new Date().toISOString()).onboarding,
-    }
-  }, [draft, firstName])
+  // Ce que l'inscription écrira dans son profil : l'offre est la même avant et après.
+  const person = useMemo(
+    () => readOfferPerson(buildOnboardingPreferences({}, draft, new Date().toISOString()), { firstName: firstName || null }),
+    [draft, firstName],
+  )
 
   return (
     <OnboardingPaywall

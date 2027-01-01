@@ -41,6 +41,16 @@ export interface AppConfig {
   notif_bilan_weekday: number // ISO 1 (lundi) .. 7 (dimanche)
   notif_bilan_hour: number // 0..23
   notif_conflict_alerts: boolean
+  /**
+   * Offre « gratuit serré » (31/12/2026). `null` : le serveur ne connaît pas encore
+   * ce réglage ; c'est `readOfferRules` qui dit quoi en faire.
+   */
+  /** Remplaçants ouverts par compte. -1 : tous, plus aucun verrou. */
+  free_replacements: number | null
+  /** Jours sans ouvrir l'appli avant que l'offre puisse se montrer au retour. */
+  paywall_return_days: number | null
+  /** Réponses offertes une seule fois, à l'arrivée. */
+  free_welcome_credits: number | null
   maintenance_mode: boolean
   maintenance_message: string | null
 }
@@ -58,11 +68,14 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
   notif_bilan_weekday: 7,
   notif_bilan_hour: 18,
   notif_conflict_alerts: true,
+  free_replacements: null,
+  paywall_return_days: null,
+  free_welcome_credits: null,
   maintenance_mode: false,
   maintenance_message: null,
 }
 
-function coerce(raw: unknown): AppConfig {
+export function readAppConfig(raw: unknown): AppConfig {
   const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
   const bool = (k: keyof AppConfig): boolean =>
     typeof o[k] === 'boolean' ? (o[k] as boolean) : (DEFAULT_APP_CONFIG[k] as boolean)
@@ -70,6 +83,10 @@ function coerce(raw: unknown): AppConfig {
     const v = o[k]
     if (typeof v === 'number' && Number.isFinite(v)) return Math.min(max, Math.max(min, Math.round(v)))
     return DEFAULT_APP_CONFIG[k] as number
+  }
+  const known = (k: keyof AppConfig, min: number): number | null => {
+    const v = o[k]
+    return typeof v === 'number' && Number.isInteger(v) && v >= min ? v : null
   }
   return {
     signups_open: bool('signups_open'),
@@ -84,6 +101,9 @@ function coerce(raw: unknown): AppConfig {
     notif_bilan_weekday: int('notif_bilan_weekday', 1, 7),
     notif_bilan_hour: int('notif_bilan_hour', 0, 23),
     notif_conflict_alerts: bool('notif_conflict_alerts'),
+    free_replacements: known('free_replacements', -1),
+    paywall_return_days: known('paywall_return_days', 1),
+    free_welcome_credits: known('free_welcome_credits', 0),
     maintenance_mode: bool('maintenance_mode'),
     maintenance_message:
       typeof o.maintenance_message === 'string' ? o.maintenance_message : null,
@@ -109,7 +129,7 @@ export const appConfigQueryOptions = queryOptions<AppConfig>({
   queryFn: async () => {
     const { data: row, error } = await supabase.rpc('cosme_check_get_app_config')
     if (error) throw error
-    return coerce(row)
+    return readAppConfig(row)
   },
 })
 

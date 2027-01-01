@@ -1,0 +1,53 @@
+/** Un produit dans l'offre : sa photo, et son score posé au bord. Une case « ? » quand il reste à vérifier. */
+import type { FC } from 'react'
+import { StyleSheet, Text, View } from 'react-native'
+import { Image } from 'expo-image'
+import { Ionicons } from '@expo/vector-icons'
+
+import { colors } from '@/constants/colors'
+import { fontFamilies } from '@/constants/typography'
+import { NIGHT_LINE, NIGHT_TILE, ROSE_ON_NIGHT } from '@/components/offer/theme'
+import { toneForScore } from '../../supabase/functions/personal-insights/compat'
+
+/** Mêmes paliers de couleur que l'écran du score. */
+export const scoreColor = (score: number): string => colors.rating[toneForScore(score)].DEFAULT
+
+const ScoreChip: FC<{ score: number }> = ({ score }) => (
+  <View style={[styles.chip, { backgroundColor: scoreColor(score) }]}>
+    <Text style={styles.chipText}>{`${score}\u00a0%`}</Text>
+  </View>
+)
+
+export const ProductTile: FC<{ imageUrl: string | null; score: number; size: number }> = ({ imageUrl, score, size }) => (
+  <View style={[styles.tile, styles.photo, { width: size, height: size }]}>
+    {imageUrl ? (
+      <Image
+        source={{ uri: imageUrl }}
+        style={{ width: size * 0.84, height: size * 0.84 }}
+        contentFit="contain"
+        cachePolicy="memory-disk"
+      />
+    ) : (
+      <Ionicons name="flask-outline" size={Math.round(size * 0.42)} color={colors.inkLight} />
+    )}
+    <ScoreChip score={score} />
+  </View>
+)
+
+/** `text` : « ? », ou « +6 » pour ce qui ne tient pas dans la rangée. */
+export const ClosedTile: FC<{ size: number; text?: string; best?: number | null }> = ({ size, text = '?', best = null }) => (
+  <View style={[styles.tile, styles.closed, { width: size, height: size }]}>
+    <Text style={[styles.mark, text !== '?' && styles.more]}>{text}</Text>
+    {best !== null ? <ScoreChip score={best} /> : null}
+  </View>
+)
+
+const styles = StyleSheet.create({
+  tile: { borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  photo: { backgroundColor: colors.surface },
+  closed: { backgroundColor: NIGHT_TILE, borderWidth: 1.5, borderStyle: 'dashed', borderColor: NIGHT_LINE },
+  mark: { fontFamily: fontFamilies.bold, fontSize: 22, lineHeight: 27, color: ROSE_ON_NIGHT },
+  more: { fontSize: 16, lineHeight: 20, color: colors.surface },
+  chip: { position: 'absolute', bottom: -9, borderRadius: 999, paddingHorizontal: 7, paddingVertical: 2 },
+  chipText: { fontFamily: fontFamilies.bold, fontSize: 11.5, lineHeight: 15, color: colors.surface },
+})
