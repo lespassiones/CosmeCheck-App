@@ -2,7 +2,7 @@
  * Une question du jour : l'énoncé, les réponses, puis l'explication. Trois réponses
  * courtes (Vrai, Faux, Ça dépend) tiennent sur une ligne ; sinon, une par ligne.
  *
- * Partagée par l'accueil (`Today`) et la page de la notification (`/quiz/[id]`).
+ * Partagée par le questionnaire (`DailyPicksCard`) et la page de la notification (`/quiz/[id]`).
  */
 import type { FC } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
@@ -51,6 +51,10 @@ export const PickQuestion: FC<Props> = ({ item, picked, onPick, action }) => {
               accessibilityState={{ selected: i === picked, disabled: answered }}
             >
               <Text
+                // Côte à côte, un mot ne se coupe pas : il rétrécit un peu.
+                numberOfLines={inLine ? 1 : undefined}
+                adjustsFontSizeToFit={inLine}
+                minimumFontScale={0.7}
                 style={[
                   styles.optionText,
                   answered && styles.out,
@@ -76,7 +80,7 @@ export const PickQuestion: FC<Props> = ({ item, picked, onPick, action }) => {
             <Text style={styles.verdictText}>{right ? 'Bien vu !' : 'Pas cette fois.'}</Text>
           </View>
           <Text style={styles.reveal}>{revealText(item.reveal)}</Text>
-          {action ? <QuietButton label={action.label} onPress={action.onPress} style={styles.next} /> : null}
+          {action ? <QuietButton label={action.label} after="arrow-forward" onPress={action.onPress} style={styles.next} /> : null}
         </Animated.View>
       ) : null}
     </>

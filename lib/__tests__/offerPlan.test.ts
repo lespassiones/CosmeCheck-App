@@ -12,7 +12,8 @@ const bilan = (scores: number[], perDay: number | null) => buildBilan(scores.map
 const plan = (scores: number[], perDay: number | null, more: Partial<Parameters<typeof planFor>[0]> = {}) => {
   const p = planFor({ bilan: bilan(scores, perDay), personal: true, premium: false, answers: 2, when: 'lundi', ...more })
   expect(p.title.text).toContain(p.title.strong)
-  return { ...p, title: plain(p.title.text), button: plain(p.button) }
+  if (p.short) expect(p.short.text).toContain(p.short.strong)
+  return { ...p, title: plain(p.title.text), short: p.short && plain(p.short.text), button: plain(p.button) }
 }
 
 describe('ce qu il reste à faire', () => {
@@ -32,8 +33,18 @@ describe('ce qu il reste à faire', () => {
   it('tout est vérifié : le moins bon d abord', () => {
     expect(plan([84, 30, 12], 3)).toMatchObject({
       action: 'replace', does: 'sheet', analysisId: 'a2',
-      title: '3 produits vérifiés : 1 à garder, 2 à remplacer', button: 'Commencer par le premier',
+      title: '3 produits vérifiés : 1 à garder, 2 à remplacer', button: 'Voir par quoi les remplacer',
     })
+    expect(plan([84, 90, 12], 3).button).toBe('Voir par quoi le remplacer')
+  })
+  it('trop long pour une ligne : les mêmes comptes, en plus court', () => {
+    expect(plan([84, 90, 12], 3).short).toBe('2 à garder, 1 à remplacer')
+    expect(plan([39, 0, 60], null).title).toBe('3 produits vérifiés : tous à remplacer')
+    expect(plan([39, 0, 60], null).short).toBe('3 produits à remplacer')
+    expect(plan([12], null).short).toBe('1 produit à remplacer')
+    expect(plan([84, 90], 2).short).toBe('2 produits à garder')
+    expect(plan([], 5).short).toBe('Tes 5 produits te vont-ils ?')
+    expect(plan([], 11).short).toBe('Tes produits te vont-ils ?')
   })
   it('tout lui va : rien à remplacer', () => {
     expect(plan([84, 90], 2)).toMatchObject({ action: 'scan', does: 'scan', title: '2 produits vérifiés : tous à garder' })
@@ -44,7 +55,8 @@ describe('ce qu il reste à faire', () => {
   })
   it('sans l accord santé : on ne parle pas d elle', () => {
     for (const perDay of [null, 1, 5, 11]) {
-      expect(plan([], perDay, { personal: false }).title).not.toMatch(/pour toi|te vont|ta peau/)
+      const p = plan([], perDay, { personal: false })
+      expect(`${p.title} ${p.short}`).not.toMatch(/pour toi|te vont|ta peau/)
     }
     expect(plan([], 11).title).toBe('Tu utilises plus de 10 produits. Lesquels te vont ?')
   })

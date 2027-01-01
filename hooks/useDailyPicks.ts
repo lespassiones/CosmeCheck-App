@@ -1,6 +1,6 @@
 /**
  * Les dix questions du jour : laquelle vient, ce qui est déjà répondu, et la réponse
- * qu'on vient de donner. Partagé par l'accueil (`Today`) et la page de la notification
+ * qu'on vient de donner. Partagé par l'accueil et la page de la notification
  * (`/quiz/[id]`) : une question répondue d'un côté l'est de l'autre.
  *
  * Le catalogue vient du serveur, suivi des 1 000 questions embarquées : hors ligne, on
@@ -66,8 +66,10 @@ export interface DailyPicks {
   item: DailyPickItem | null
   /** La réponse qu'elle vient de donner à cette question. */
   picked: number | null
-  /** Déjà répondu aujourd'hui, avant d'arriver ici. */
-  done: boolean
+  /** La combientième elle est : « 3 sur 10 ». */
+  rank: number
+  /** Questions répondues, celle à l'écran comprise. */
+  answered: number
   good: number
   total: number
   answer: (option: number) => void
@@ -79,8 +81,6 @@ interface Session {
   day: string
   progress: Progress
   picked: number | null
-  /** Arrivée avec des réponses déjà données, et rien demandé de plus. */
-  done: boolean
 }
 
 export function useDailyPicks(): DailyPicks {
@@ -103,7 +103,7 @@ export function useDailyPicks(): DailyPicks {
     let here = true
     void readProgress(day).then((progress) => {
       if (!here) return
-      setSession((s) => (s?.day === day && s.progress.index >= progress.index ? s : { day, progress, picked: null, done: progress.index > 0 }))
+      setSession((s) => (s?.day === day && s.progress.index >= progress.index ? s : { day, progress, picked: null }))
     })
     return () => {
       here = false
@@ -120,14 +120,14 @@ export function useDailyPicks(): DailyPicks {
     (option: number) => {
       if (!item || picked !== null) return
       const progress = { index: index + 1, score: (session?.progress.score ?? 0) + (option === item.correct_index ? 1 : 0) }
-      setSession({ day, progress, picked: option, done: false })
+      setSession({ day, progress, picked: option })
       void saveProgress(day, progress)
     },
     [day, index, item, picked, session?.progress.score],
   )
-  const next = useCallback(() => setSession((s) => s && { ...s, picked: null, done: false }), [])
+  const next = useCallback(() => setSession((s) => s && { ...s, picked: null }), [])
   const restart = useCallback(() => {
-    setSession({ day, progress: NOTHING, picked: null, done: false })
+    setSession({ day, progress: NOTHING, picked: null })
     void saveProgress(day, NOTHING)
   }, [day])
 
@@ -135,7 +135,8 @@ export function useDailyPicks(): DailyPicks {
     isLoading: !ready,
     item,
     picked,
-    done: session?.done ?? false,
+    rank: picked === null ? index + 1 : index,
+    answered: index,
     good: session?.progress.score ?? 0,
     total: items?.length ?? 0,
     answer,

@@ -211,6 +211,16 @@ export function offerTitle(source: PaywallSource, f: OfferFacts): OfferTitle {
 
 // ── La fiche d'un produit ────────────────────────────────────────────────
 
+/**
+ * Ses derniers produits, sur l'accueil (Brian, 01/01/2027). « Pas encore vérifiés » ne
+ * voulait rien dire à personne : on pose la question, et chaque ligne a son lien.
+ */
+export const HOME_LIST = {
+  title: (n: number, unscored: boolean): string =>
+    !unscored ? 'Tes derniers produits' : n > 1 ? "Est-ce qu'ils te vont ?" : "Est-ce qu'il te va ?",
+  seeScore: 'Voir mon score',
+}
+
 /** « ta peau » ou « tes cheveux ». */
 const part = (hair: boolean): string => (hair ? 'tes cheveux' : 'ta peau')
 
@@ -522,8 +532,14 @@ export const ANSWERS_PAGE = {
 
 // ── Le bilan ─────────────────────────────────────────────────────────────
 
+/** Une phrase et le morceau mis en avant. */
+export interface Said {
+  text: string
+  strong: string
+}
+
 /** « 3 produits vérifiés : 1 à garder, 2 à remplacer ». `null` : rien de vérifié. */
-export function bilanTitle(b: Bilan): { text: string; strong: string } | null {
+export function bilanTitle(b: Bilan): Said | null {
   const n = b.checked.length
   if (n === 0) return null
   const start = `${products(n)} vérifié${s(n)} : `
@@ -537,6 +553,16 @@ export function bilanTitle(b: Bilan): { text: string; strong: string } | null {
   }
   const strong = `${b.replace} à remplacer`
   return { text: `${start}${b.keep} à garder, ${strong}`, strong }
+}
+
+/** Le même, quand il ne tient pas sur une ligne : « 1 à garder, 2 à remplacer ». */
+export function bilanShort(b: Bilan): Said | null {
+  const n = b.checked.length
+  if (n === 0) return null
+  if (b.replace === 0) return { text: `${products(n)} à garder`, strong: 'à garder' }
+  if (b.keep === 0) return { text: `${products(n)} à remplacer`, strong: 'à remplacer' }
+  const strong = `${b.replace} à remplacer`
+  return { text: `${b.keep} à garder, ${strong}`, strong }
 }
 
 /** La feuille qui s'ouvre quand il n'y a plus de réponse gratuite. `when` : « lundi ». */
@@ -664,7 +690,7 @@ const nth = (n: number): string => (n === 1 ? '1er' : `${n}e`)
 
 export const PLAN = {
   /** Rien de vérifié. Sans l'accord santé, on parle de leur note, jamais d'elle. */
-  start: (b: Bilan, personal: boolean): { text: string; strong: string } => {
+  start: (b: Bilan, personal: boolean): Said => {
     const strong = personal ? 'Lesquels te vont ?' : 'Lesquels sont bien notés ?'
     if (b.total !== null && b.total > 1) {
       return { text: `Tu utilises ${b.atLeast ? 'plus de ' : ''}${products(b.atLeast ? b.total - 1 : b.total)}. ${strong}`, strong }
@@ -673,8 +699,13 @@ export const PLAN = {
       ? { text: 'Tes produits sont-ils faits pour toi ?', strong: 'faits pour toi' }
       : { text: "Que vaut vraiment ce que tu utilises ?", strong: 'vraiment' }
   },
+  /** La même question, quand elle ne tient pas sur une ligne. */
+  startShort: (b: Bilan, personal: boolean): Said => {
+    const mine = b.total !== null && b.total > 1 && !b.atLeast ? `Tes ${products(b.total)}` : 'Tes produits'
+    return personal ? { text: `${mine} te vont-ils ?`, strong: 'te vont-ils' } : { text: 'Que valent tes produits ?', strong: 'valent' }
+  },
   /** « 1 produit vérifié sur 5 ». */
-  progress: (b: Bilan): { text: string; strong: string } => ({
+  progress: (b: Bilan): Said => ({
     text: progressLine(b) ?? '',
     strong: products(b.checked.length),
   }),
@@ -688,8 +719,8 @@ export const PLAN = {
   first: 'Scanner un produit',
   next: (b: Bilan): string => `Scanner mon ${nth(b.checked.length + 1)} produit`,
   finish: "Finir aujourd'hui",
-  /** On cherche, on ne promet pas de trouver : un produit sur cinq n'a rien de mieux dans son rayon. */
-  replace: (b: Bilan): string => (b.replace > 1 ? 'Commencer par le premier' : 'Chercher par quoi le remplacer'),
+  /** Les mots de la routine (Brian, 01/01/2027) : on sait ce qui s'ouvre avant de toucher. */
+  replace: (b: Bilan): string => ROUTINE_SWAPS.button(b.replace),
   another: 'Scanner avant mon prochain achat',
 }
 

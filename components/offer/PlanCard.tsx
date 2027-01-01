@@ -14,11 +14,12 @@ import { router } from 'expo-router'
 import { QuietButton } from '@/components/design/QuietButton'
 import { WhiteCard } from '@/components/design/WhiteCard'
 import { Slots } from '@/components/offer/OfferHero'
+import { OneLineTitle } from '@/components/offer/OneLineTitle'
 import { PrimaryButton } from '@/components/onboarding/flow/ui'
 import { colors } from '@/constants/colors'
 import { ROUTES } from '@/constants/routes'
 import { spacing } from '@/constants/spacing'
-import { fontFamilies, typography } from '@/constants/typography'
+import { fontFamilies } from '@/constants/typography'
 import { useCredits } from '@/hooks/useCredits'
 import { useIsPremium } from '@/hooks/useIsPremium'
 import { useOfferPerson } from '@/hooks/useOfferPerson'
@@ -29,7 +30,7 @@ import { planFor, type Plan } from '@/lib/offer/plan'
 import { nextFreeAnswer } from '@/lib/offer/rules'
 import { bilanSlots } from '@/lib/offer/view'
 import { PLAN } from '@/lib/offer/words'
-import { unbroken } from '@/lib/utils/unbroken'
+import { noOrphan } from '@/lib/utils/unbroken'
 
 const helps = (plan: Plan, premium: boolean): boolean =>
   premium ? plan.action !== 'scan' : plan.action === 'verify' && plan.does === 'scan'
@@ -58,9 +59,6 @@ export const PlanCard: FC<{
 
   const slots = bilanSlots(bilan)
   const mind = where === 'home' && personal ? PLAN.mind(person) : null
-  const title = unbroken(plan.title.text)
-  const strong = unbroken(plan.title.strong)
-  const at = title.indexOf(strong)
   const go = () => {
     if (where === 'home') phCapture('home_plan_tapped', { action: plan.action })
     if (plan.does === 'offer') return openOffer('credits')
@@ -73,16 +71,14 @@ export const PlanCard: FC<{
 
   return (
     <WhiteCard padding={spacing.base}>
-      <Text style={styles.title} accessibilityRole="header" textBreakStrategy="balanced" lineBreakStrategyIOS="push-out">
-        {title.slice(0, at)}
-        <Text style={styles.strong}>{strong}</Text>
-        {title.slice(at + strong.length)}
-      </Text>
-      {mind ? (
-        <Text style={styles.mind} textBreakStrategy="balanced" lineBreakStrategyIOS="push-out">
-          {mind}
-        </Text>
-      ) : null}
+      <View style={styles.wide}>
+        <OneLineTitle title={plan.title} short={plan.short} />
+        {mind ? (
+          <Text style={styles.mind} textBreakStrategy="simple">
+            {noOrphan(mind)}
+          </Text>
+        ) : null}
+      </View>
       {slots ? (
         <View style={styles.slots}>
           <Slots
@@ -107,8 +103,8 @@ export const PlanCard: FC<{
 
 const styles = StyleSheet.create({
   waiting: { height: 236 },
-  title: { ...typography.cardTitle, color: colors.ink, textAlign: 'center' },
-  strong: { color: colors.roseDeep },
+  // Le titre et sa phrase vont plus près des bords que le reste : une ligne au lieu de deux.
+  wide: { marginHorizontal: -spacing.sm },
   // Les cases portent déjà leur marge du haut.
   slots: { marginTop: -4 },
   mind: { fontFamily: fontFamilies.regular, fontSize: 15, lineHeight: 21, color: colors.inkMuted, textAlign: 'center', marginTop: 4 },

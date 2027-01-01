@@ -22,6 +22,8 @@ const PERLE = require('../../assets/images/onboarding/perle.webp')
 
 const GUTTER = 24
 const GAP = 7
+/** Sur une carte, deux ou trois produits prennent leur taille pleine au lieu de laisser la place de six. */
+const FEW = 4
 /** Les cases se posent une à une, après le titre et sa phrase. */
 const SLOTS_AT = 420
 const SLOT_STEP = 70
@@ -43,9 +45,10 @@ export const Slots: FC<{
   onOpen?: (product: CheckedProduct) => void
 }> = ({ slots, on = 'night', inset = GUTTER, onOpen }) => {
   const { width } = useWindowDimensions()
-  const room = Math.min(width, FLOW_MAX_WIDTH) - inset * 2
-  const size = Math.min(60, Math.floor((room - GAP * (MAX_SLOTS - 1)) / MAX_SLOTS))
   const left = slots.closed + slots.more
+  const room = Math.min(width, FLOW_MAX_WIDTH) - inset * 2
+  const across = on === 'white' ? Math.max(FEW, slots.checked.length + slots.closed + (slots.more > 0 ? 1 : 0)) : MAX_SLOTS
+  const size = Math.min(60, Math.floor((room - GAP * (across - 1)) / across))
   const said = [
     ...slots.checked.map((p) => `${p.name}, ${p.score} sur 100`),
     ...(left > 0 ? [`${left} ${left > 1 ? 'autres' : 'autre'}`] : []),

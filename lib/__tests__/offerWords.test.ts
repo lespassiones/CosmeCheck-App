@@ -37,6 +37,14 @@ describe('vérifier', () => {
 /** « pour toi », « te va », « ta peau » : seulement quand c'est calculé avec ses réponses. */
 const PERSONAL = /pour toi|te va|te vont|ta peau|tes (boutons|rougeurs)/
 
+describe('ses derniers produits, sur l accueil', () => {
+  it('sans score : on pose la question ; tous notés : la liste, simplement', () => {
+    expect(W.HOME_LIST.title(3, true)).toBe("Est-ce qu'ils te vont ?")
+    expect(W.HOME_LIST.title(1, true)).toBe("Est-ce qu'il te va ?")
+    expect(W.HOME_LIST.title(3, false)).toBe('Tes derniers produits')
+  })
+})
+
 describe('remplacer', () => {
   const facts = (over: Partial<W.AlternativesFacts> = {}): W.AlternativesFacts => ({
     aim: 'better', count: 4, higher: true, personal: true, warned: false, skin: 'ta peau sèche', avoided: ['parfum'], helped: null, ...over,

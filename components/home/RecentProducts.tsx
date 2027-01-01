@@ -1,7 +1,11 @@
 /**
  * Ses derniers produits, sur l'accueil : trois lignes au plus, et jamais un produit déjà
- * montré dans la carte du haut. S'il reste des produits à vérifier, la liste le dit.
- * Un toucher ouvre la fiche. Rien à montrer : rien du tout.
+ * montré dans la carte du haut. Un toucher ouvre la fiche. Rien à montrer : rien du tout.
+ *
+ * Tant que l'un d'eux n'a pas de score, le titre pose la question (« Est-ce qu'ils te
+ * vont ? ») et sa ligne porte un lien vert, « Voir mon score », qui ouvre la fiche au bon
+ * endroit. Le lien ne lance rien : une réponse ne part que du bouton de la fiche. Sans
+ * l'accord santé, ni question ni lien : on ne lui a pas encore demandé.
  */
 import type { FC } from 'react'
 import { StyleSheet, View } from 'react-native'
@@ -21,9 +25,10 @@ import { useOpenScanned } from '@/hooks/useOpenScanned'
 import { useScreenActive } from '@/hooks/useScreenActive'
 import { besideTop, productKey, readRecentProducts, type RecentProduct } from '@/lib/history/recent'
 import { bilanSlots } from '@/lib/offer/view'
+import { HOME_LIST } from '@/lib/offer/words'
 
 /** `ready` : la liste est lue, et on sait ce que la carte du haut montre déjà. */
-export function useRecentProducts(): { ready: boolean; list: RecentProduct[]; toCheck: boolean } {
+export function useRecentProducts(): { ready: boolean; list: RecentProduct[]; personal: boolean } {
   const { user } = useAuth()
   const userId = user?.id ?? null
   const active = useScreenActive()
@@ -39,28 +44,34 @@ export function useRecentProducts(): { ready: boolean; list: RecentProduct[]; to
   return {
     ready: !isLoading && !personLoading,
     list: besideTop(data ?? [], top),
-    toCheck: person.personal && top.length > 0,
+    personal: person.personal,
   }
 }
 
-export const RecentProducts: FC<{ list: readonly RecentProduct[]; toCheck: boolean }> = ({ list, toCheck }) => {
+/** `personal` : l'accord santé est donné, on peut parler de son score. */
+export const RecentProducts: FC<{ list: readonly RecentProduct[]; personal: boolean }> = ({ list, personal }) => {
   const scores = useMyScores()
   const { openScanned, openingEan, isAnalyzing } = useOpenScanned()
   if (list.length === 0) return null
 
   const scoreOf = (p: RecentProduct): number | null => scores.get(productKey(p)) ?? null
-  const unchecked = toCheck && list.every((p) => scoreOf(p) === null)
+  const unscored = personal && list.some((p) => scoreOf(p) === null)
+  const open = (p: RecentProduct, at?: 'score') => {
+    if (p.kind === 'scan') void openScanned(p.product, at)
+    else router.push(ROUTES.ANALYSE.DETAIL(p.item.id, at))
+  }
 
   return (
     <View style={styles.section}>
       <SectionHead
-        title={unchecked ? 'Pas encore vérifiés' : 'Tes derniers produits'}
+        title={HOME_LIST.title(list.length, unscored)}
         action="Tout voir"
         onAction={() => router.push(ROUTES.TABS.HISTORY)}
       />
       <WhiteCard padding={0}>
         {list.map((p, i) => {
           const { brand, imageUrl } = p.kind === 'scan' ? p.product : p.item
+          const score = scoreOf(p)
           return (
             <ProductLine
               key={p.key}
@@ -68,14 +79,12 @@ export const RecentProducts: FC<{ list: readonly RecentProduct[]; toCheck: boole
               name={p.kind === 'scan' ? p.product.name : p.item.title}
               imageUrl={imageUrl}
               rating={p.score}
-              score={scoreOf(p)}
+              score={score}
               band={p.kind === 'analysis' ? p.item.band : null}
               busy={p.kind === 'scan' && openingEan === p.product.ean}
               divided={i > 0}
-              onPress={() => {
-                if (p.kind === 'scan') void openScanned(p.product)
-                else router.push(ROUTES.ANALYSE.DETAIL(p.item.id))
-              }}
+              link={personal && score === null ? { label: HOME_LIST.seeScore, onPress: () => open(p, 'score') } : undefined}
+              onPress={() => open(p)}
             />
           )
         })}

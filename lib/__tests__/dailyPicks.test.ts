@@ -7,7 +7,7 @@
  * + de la date passée. Le catalogue lui-même n'a pas à être re-fetché à
  * chaque rotation quotidienne.
  */
-import { pickTodaysItems, type DailyPickItem } from '@/lib/dailyPicks/select'
+import { pickTodaysItems, quizResult, type DailyPickItem } from '@/lib/dailyPicks/select'
 
 function makeCatalog(n: number): DailyPickItem[] {
   return Array.from({ length: n }, (_, i) => ({
@@ -24,6 +24,14 @@ function makeCatalog(n: number): DailyPickItem[] {
 
 // Helpers d'epoch days (1 jour = 86 400 000 ms).
 const DAY_MS = 86_400_000
+
+it('le mot de la fin suit son résultat', () => {
+  expect(quizResult(10, 10)).toEqual({ tone: 'vert', words: 'Sans-faute, bravo !' })
+  expect(quizResult(8, 10).tone).toBe('vert')
+  expect(quizResult(5, 10).tone).toBe('jaune')
+  expect(quizResult(4, 10).tone).toBe('rouge')
+  expect(quizResult(0, 0).tone).toBe('rouge')
+})
 
 describe('pickTodaysItems — déterminisme', () => {
   it('catalogue vide → renvoie []', () => {

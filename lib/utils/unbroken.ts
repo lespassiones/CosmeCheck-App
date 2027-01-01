@@ -4,3 +4,6 @@
  */
 export const unbroken = (text: string): string =>
   text.replace(/\d+ (?:à )?(?=\S)/g, (group) => group.replace(/ /g, '\u00a0'))
+
+/** Jamais un mot tout seul sur la dernière ligne : les deux derniers se suivent toujours. */
+export const noOrphan = (text: string): string => text.replace(/ (\S+)$/, '\u00a0$1')

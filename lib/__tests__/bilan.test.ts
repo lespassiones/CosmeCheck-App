@@ -9,6 +9,15 @@ describe('bilan', () => {
     expect([b.keep, b.replace, b.total, b.left]).toEqual([2, 2, 5, 1])
   })
 
+  it('à garder commence à 70, jamais moins (Brian, 01/01/2027)', () => {
+    for (const score of [0, 39, 50, 60, 69]) {
+      expect([score, buildBilan([p('a', score)], null)]).toMatchObject([score, { keep: 0, replace: 1 }])
+    }
+    for (const score of [70, 71, 100]) {
+      expect([score, buildBilan([p('a', score)], null)]).toMatchObject([score, { keep: 1, replace: 0 }])
+    }
+  })
+
   it('un produit vérifié deux fois compte une fois, à sa dernière réponse', () => {
     const b = buildBilan([p('a', 84), p('a', 20), p('b', 30)], 8)
     expect(b.checked.map((x) => x.score)).toEqual([84, 30])
