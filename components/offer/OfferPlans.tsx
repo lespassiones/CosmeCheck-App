@@ -3,9 +3,9 @@
  * 10/11/2026) : l'annuel en haut, présélectionné, le mensuel dessous, « Sans
  * engagement ». Prix, économie et essai viennent du magasin, jamais écrits.
  *
- * Le montant prélevé reste le plus lisible (Apple 3.1.2). Avec un essai
- * (24/12/2026), le badge dit la durée gratuite et la droite montre le prix ANNUEL
- * en grand, sans prix par jour.
+ * Le montant prélevé est le plus gros des prix (Apple 3.1.2) : la droite montre
+ * toujours le prix ANNUEL, le prix par jour n'est qu'une petite ligne sous le
+ * titre, et il disparaît quand un essai est affiché (le badge dit sa durée).
  */
 import type { FC } from 'react'
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
@@ -86,21 +86,16 @@ const AnnualCard: FC<{
         ) : trial ? (
           saving ? <Text style={styles.sub}>{saving}</Text> : null
         ) : (
-          <Text style={styles.billed}>{`${billed} facturés par an`}</Text>
+          perDay ? <Text style={styles.sub}>{nb(`soit ${perDay} par jour`)}</Text> : null
         )}
         {badge && !trial && !compact ? <Text style={styles.compare}>comparé à 12 paiements mensuels</Text> : null}
       </View>
       {!loading ? (
         <View style={styles.side}>
-          <Text
-            style={trial ? styles.sidePrice : styles.sidePriceSoft}
-            numberOfLines={1}
-            adjustsFontSizeToFit
-            minimumFontScale={0.7}
-          >
-            {trial ? billed : (perDay ?? billed)}
+          <Text style={styles.sidePrice} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+            {billed}
           </Text>
-          <Text style={styles.sideUnit}>{!trial && perDay ? 'par jour' : 'par an'}</Text>
+          <Text style={styles.sideUnit}>par an</Text>
         </View>
       ) : null}
       <PlanCheck selected={selected} />
@@ -202,11 +197,9 @@ const styles = StyleSheet.create({
   },
   saveInline: { alignSelf: 'center', marginBottom: 0, paddingHorizontal: 8, paddingVertical: 2 },
   saveText: { fontFamily: fontFamilies.bold, fontSize: 13, color: colors.surface },
-  // Montant prélevé : le plus lisible des prix de la carte (Apple 3.1.2).
-  billed: { fontFamily: fontFamilies.bold, fontSize: 16, lineHeight: 21, color: colors.surface, marginTop: 4 },
   compare: { fontFamily: fontFamilies.regular, fontSize: 12.5, color: 'rgba(255,255,255,0.6)', marginTop: 4 },
   side: { alignItems: 'flex-end', maxWidth: 110 },
-  sidePriceSoft: { fontFamily: fontFamilies.semiBold, fontSize: 20, color: 'rgba(255,255,255,0.72)' },
+  // Montant prélevé : le plus gros des prix de la carte (Apple 3.1.2).
   sidePrice: { fontFamily: fontFamilies.bold, fontSize: 24, color: colors.surface },
   sideUnit: { fontFamily: fontFamilies.regular, fontSize: 14, color: 'rgba(255,255,255,0.7)', marginTop: 1 },
   check: {

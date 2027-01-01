@@ -95,8 +95,6 @@ export const OnboardingPaywall: FC<Props> = ({ checkout, person, onLater, number
       isFallbackPrice || !yearly || !labels.yearlyPrice
         ? null
         : { label: labels.yearlyPrice, price: yearly.price, currency: yearly.currencyCode },
-    yearlyPerDay: isFallbackPrice ? null : labels.yearlyPerDay,
-    trial: yearlyTrial !== null,
   })
 
   // « Vu » = resté affiché une seconde : sur /offre, l'offre peut apparaître un

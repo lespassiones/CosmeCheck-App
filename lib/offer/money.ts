@@ -5,6 +5,9 @@
  * Seulement si ses pertes font au moins une fois et demie le prix de l'année :
  * « ≈ 60 € » à côté de « 59,99 € » disait que ça revient au même.
  *
+ * Le prix montré est toujours celui de l'année, jamais un prix par jour : le
+ * montant prélevé passe devant (Apple 3.1.2).
+ *
  * Pur. Le total vient de ses réponses, le prix du magasin. Un prix indicatif
  * (magasin muet) ou dans une autre monnaie n'est jamais comparé.
  */
@@ -26,18 +29,14 @@ export function offerMoney(p: {
   stopped: { said: string; euros: number } | null
   /** Le prix de l'année au magasin : « 59,99 € », 59.99, EUR. `null` si inconnu ou indicatif. */
   yearly: { label: string; price: number; currency: string | undefined } | null
-  /** « 0,16 € », `null` si inconnu ou indicatif. */
-  yearlyPerDay: string | null
-  /** Un essai est affiché : le montant prélevé reste alors le seul prix mis en avant. */
-  trial: boolean
 }): OfferMoney | null {
   const { stopped, yearly } = p
   // Ses réponses sont en euros : face à un autre prix, rien à comparer.
   if (!stopped || !yearly || yearly.currency !== 'EUR') return null
   if (stopped.euros < yearly.price * WORTH_COMPARING) return null
-  const premium =
-    p.yearlyPerDay && !p.trial
-      ? { value: p.yearlyPerDay, caption: 'par jour avec Premium' }
-      : { value: yearly.label, caption: 'par an avec Premium' }
-  return { euros: Math.round(stopped.euros), said: stopped.said, premium }
+  return {
+    euros: Math.round(stopped.euros),
+    said: stopped.said,
+    premium: { value: yearly.label, caption: 'par an avec Premium' },
+  }
 }
