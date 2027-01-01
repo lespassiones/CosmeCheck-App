@@ -26,7 +26,7 @@ const IA_COMPARE = JSON.stringify({ portraitA: "Plus riche.", portraitB: "Plus l
 const IA_CONFLITS = JSON.stringify({ additional_conflicts: [], overall_note: "Rien de gênant." });
 const IA_RANGE = JSON.stringify({ placements: [{ itemId: "p0", timeOfDay: "morning", reason: "léger" }, { itemId: "p1", timeOfDay: "evening", reason: "riche" }] });
 
-type Ia = "bonne" | "panne" | "fige" | "vide" | "illisible" | "rien";
+type Ia = "bonne" | "panne" | "fige" | "vide" | "illisible" | "rien" | "produits";
 // deno-lint-ignore no-explicit-any
 const monde = { ia: "bonne" as Ia, delai: 0, appels: 0, baseCoupee: false, analyse: {} as any, coherences: [] as any[], partage: null as any, iaCache: new Map<string, unknown>(), texte: "" };
 
@@ -63,6 +63,11 @@ globalThis.fetch = async (entree: RequestInfo | URL, init?: RequestInit) => {
     await pause(monde.delai);
     if (monde.ia === "fige") await new Promise(() => {});
     if (monde.ia === "panne") return rendre({ error: { message: "en panne", code: "server_error" } }, 500);
+    // Perle cherche d'abord dans le catalogue, puis répond avec ce qu'elle a trouvé.
+    if (monde.ia === "produits") {
+      const outil = monde.appels === 1 ? ["search_products", { form: "crème visage", terms: [] }] : ["answer", { text: "Trois crèmes simples pour ta peau sèche.", product_eans: ["3000000000001"], followup_question: null, product_offer: "offer" }];
+      return rendre({ id: "c", object: "chat.completion", model: "essai", choices: [{ index: 0, finish_reason: "tool_calls", message: { role: "assistant", content: null, tool_calls: [{ id: `o${monde.appels}`, type: "function", function: { name: outil[0], arguments: JSON.stringify(outil[1]) } }] } }], usage: { prompt_tokens: 1, completion_tokens: 1 } });
+    }
     const contenu = monde.ia === "vide" ? "" : texte.includes("search_products") ? "Bois de l'eau et mets une crème simple matin et soir." : monde.ia === "illisible" ? "{}" : monde.ia === "rien" ? '{"product_type":"serum","promises":[],"unverifiable":[]}' : texte.includes("json_schema") ? IA_PROMESSES : monde.texte;
     return rendre({ id: "c", object: "chat.completion", model: "essai", choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant", content: contenu } }], usage: { prompt_tokens: 1, completion_tokens: 1 } });
   }
@@ -72,6 +77,7 @@ globalThis.fetch = async (entree: RequestInfo | URL, init?: RequestInit) => {
     if (monde.baseCoupee) return rendre({ message: "base injoignable" }, 503);
     return await rpcReelle(rpc, JSON.parse(texte || "{}"), req.headers.get("authorization") === "Bearer cle-service");
   }
+  if (rpc === "cosme_check_recommend_products") return rendre([1, 2, 3].map((i) => ({ ean: `300000000000${i}`, brand: "Essai", name: `Crème ${i}`, category: "creme visage", score: 17, score_label: "Excellent", score_tone: "vert", count_total: 9, image_url: null, ingredients_text: "AQUA, GLYCERIN" })));
   if (rpc) return rendre(rpc === "cosme_check_check_rate_limit" ? { ok: true, remaining: 10, reset_at: "" } : []);
   const table = url.pathname.split("/").pop();
   const un = (req.headers.get("accept") ?? "").includes("vnd.pgrst.object");
@@ -285,6 +291,15 @@ essai("Perle au fil de l'eau : succès gardé, panne rendue, appli partie rendue
   assert((await (await perle(true)).text()).includes('"type":"result"'));
   assertEquals(await reste(), 0);
 });
+for (const direct of [false, true]) {
+  essai(`Perle avec des produits${direct ? ", au fil de l'eau" : ""} : une seule réponse prise`, async () => {
+    await depart(2);
+    monde.ia = "produits";
+    const texte = await (await perle(direct)).text();
+    const r = JSON.parse(direct ? texte.split("\n").filter((l) => l.startsWith("data: ")).pop()!.slice(6) : texte);
+    assertEquals([r.products.length, r.creditsCharged, await reste()], [3, 1, 1]);
+  });
+}
 essai("Perle : réponse vide de l'IA, rendue", async () => {
   await depart(1);
   monde.ia = "vide";

@@ -622,8 +622,9 @@ async function advisorAgent(req: Request, ticket: Ticket): Promise<Response> {
   );
 
   // Crédits : 1 réponse RÉSERVÉE avant tout travail (épuisé → 429 no_credits), gardée quand la
-  // réponse part, rendue si Perle échoue (_shared/reponse.ts). Seuls les scripts d'éval (clé
-  // service) passent charge:false. Un 2ᵉ crédit est débité en fin si reco.
+  // réponse part, rendue si Perle échoue (_shared/reponse.ts). Avec ou sans produits, une
+  // question ne prend qu'UNE réponse : c'est ce que l'appli annonce. Seuls les scripts d'éval
+  // (clé service) passent charge:false.
   const g = await gate(req, {
     feature: "advisor",
     costCredits: 0,
@@ -739,20 +740,12 @@ async function advisorAgent(req: Request, ticket: Ticket): Promise<Response> {
   });
   const streamRequested = (body as { stream?: unknown }).stream === true;
 
-  // Débit du 2ᵉ crédit (reco) + assemblage du payload final. Logique IDENTIQUE à
-  // l'ancienne, factorisée pour être partagée par les modes bloquant et streaming.
+  // Assemblage du payload final, partagé par les modes bloquant et streaming.
   const finalize = async (out: AgentOutput) => {
     // Rien à lire ni à voir (« Je n'ai pas bien saisi ») : la réponse réservée est rendue.
     const vide = !out.reply && !out.followup && out.products.length === 0;
     if (vide) await ticket.rendre();
     else await ticket.garder();
-    // Si l'agent a proposé des produits (reco), on débite un 2ᵉ crédit (best-effort : s'il
-    // n'en reste plus, on ne bloque pas la réponse).
-    let creditsCharged = doCharge && !vide ? 1 : 0;
-    if (doCharge && out.products.length > 0) {
-      const c = await g.consumeCredit("advisor");
-      if (c.ok) creditsCharged++;
-    }
     return {
       reply: out.reply || "Je n'ai pas bien saisi, peux-tu reformuler ?",
       products: out.products,
@@ -760,7 +753,7 @@ async function advisorAgent(req: Request, ticket: Ticket): Promise<Response> {
       product_offer: out.productOffer,
       searches: out.searches,
       model,
-      creditsCharged,
+      creditsCharged: doCharge && !vide ? 1 : 0,
       ...(evalCaller ? { trace: out.trace } : {}),
     };
   };
