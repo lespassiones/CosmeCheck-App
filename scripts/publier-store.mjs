@@ -19,6 +19,7 @@
  * `npx eas-cli build -p ios --profile production --auto-submit --non-interactive --no-wait`.
  * Textes a relire a chaque version : NOTES_PLAY et NOTES_ACHAT ci-dessous.
  */
+import { spawnSync } from 'node:child_process'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -59,6 +60,10 @@ const b64url = (b) => Buffer.from(b).toString('base64').replace(/\+/g, '-').repl
 /** `aab` absent : la version d'app.json est deja sur la piste interne, on ne redepose rien. */
 async function play(aab, piste = 'production') {
   if ([...NOTES_PLAY].length > 500) throw new Error(`notes Play : ${[...NOTES_PLAY].length} / 500`)
+  // Un paquet sans cle RevenueCat ou branche a un serveur local ne part jamais.
+  if (aab && spawnSync('python', ['-X', 'utf8', path.join(RACINE, 'scripts/verifier-paquet.py'), aab], { stdio: 'inherit' }).status !== 0) {
+    throw new Error('paquet refuse par scripts/verifier-paquet.py : rien n est envoye')
+  }
   const key = JSON.parse(fs.readFileSync(path.join(RACINE, 'secrets/play-service-account.json'), 'utf8'))
   const now = Math.floor(Date.now() / 1000)
   const h = b64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }))

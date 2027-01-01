@@ -7,16 +7,27 @@
  */
 
 import * as Sentry from '@sentry/react-native'
+import * as Device from 'expo-device'
+import { Platform } from 'react-native'
 
-function isDev(): boolean {
-  return typeof __DEV__ !== 'undefined' && __DEV__ === true
-}
+import { isTrial } from './trial'
+
+/** Développement, émulateur ou copie branchée à un serveur local : voir `trial.ts`. */
+const trial = isTrial({
+  dev: typeof __DEV__ !== 'undefined' && __DEV__ === true,
+  os: Platform.OS,
+  isDevice: Device.isDevice,
+  names: [Device.modelName, Device.productName],
+  server: process.env.EXPO_PUBLIC_SUPABASE_URL ?? '',
+})
 
 export function initSentry(): void {
   Sentry.init({
     dsn: 'https://10704bac96253f6579f7bc2459625abd@o4511507951386624.ingest.de.sentry.io/4511875471179856',
-    // Désactivé en dev pour ne pas polluer le tableau de bord Sentry.
-    enabled: !isDev(),
+    enabled: !trial,
+    // `enabled` ne coupe que le JavaScript : sans ceci, la partie native
+    // enverrait encore les plantages de nos essais.
+    enableNative: !trial,
     tracesSampleRate: 0.1,
   })
 }
@@ -25,7 +36,7 @@ export function reportError(
   error: unknown,
   context?: Record<string, unknown>,
 ): void {
-  if (isDev()) {
+  if (trial) {
     // eslint-disable-next-line no-console
     console.error('[reportError]', error, context ?? '')
     return
@@ -46,7 +57,7 @@ export function reportError(
  * vente refusée coûte plus cher qu'une exception rattrapée.
  */
 export function reportMessage(message: string, context?: Record<string, unknown>): void {
-  if (isDev()) {
+  if (trial) {
     // eslint-disable-next-line no-console
     console.warn('[reportMessage]', message, context ?? '')
     return
