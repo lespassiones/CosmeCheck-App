@@ -97,19 +97,15 @@ const BREVE_PLAY = champ(
  * bougent le même jour, ici, dans publier-store.mjs et sur le site.
  */
 const NOUVEAUTES = champ(
-  'nouveautés 1.0.11 (Apple)',
-  `Cosme Check redevient gratuit pour commencer, et il répond à la vraie question : est-ce que ce produit est fait pour moi ?
+  'nouveautés 1.0.12 (Apple)',
+  `Par quoi le remplacer ? La réponse est maintenant sur la fiche du produit, sans rien chercher.
 
-• Plus d'abonnement obligatoire. Scan, note et ingrédients : gratuits, sans limite.
-• Nouveau : dis ce que ton produit te promet. Cosme Check regarde si sa liste d'ingrédients a de quoi tenir cette promesse, et te montre comment il le sait.
-• Nouveau : un produit ne te va pas ? Vois par quoi le remplacer. Le premier remplaçant est offert.
-• Nouveau : ton historique garde tous tes scans, même ceux dont tu n'as pas ouvert la fiche, rangés par jour.
-• L'essai gratuit de l'abonnement à l'année passe de 3 à 7 jours.
-• Le scan lit chaque code deux fois : moins de « produit inconnu » par erreur.
+• Il est mal noté, ou il ne te va pas ? Les mieux notés du même rayon s'affichent en haut de sa fiche.
+• Il te va ? Garde-le. D'autres qui te vont aussi t'attendent en bas.
+• Toujours le même usage, et sans ce que tu évites. Un solaire ne se remplace que par un solaire.
 
-En gratuit, tu as 3 produits vérifiés pour toi la première semaine, puis 1 par semaine.
-Tu avais déjà un compte ? Tout ce que tu as analysé reste ouvert. Tu reçois 2 réponses et 1 remplaçant offerts pour essayer. Ensuite, c'est 1 réponse par semaine au lieu de 5.
-Tu es déjà Premium ? Rien ne change pour toi.`,
+Une alternative est offerte en entier, une fois par compte. Pour les autres, tu vois leur vraie note, et Premium te dit lesquelles.
+Tu es déjà Premium ? Tout est ouvert.`,
   4000,
 )
 
@@ -359,7 +355,7 @@ function ecrireDoc() {
   bloc('sous-titre (Apple)', 'Sous-titre')
   bloc('mots-clés (Apple)', 'Mots-clés')
   bloc('texte promotionnel (Apple)', 'Texte promotionnel (modifiable sans vérification)')
-  bloc('nouveautés 1.0.11 (Apple)', 'Nouveautés de la 1.0.11 (à relire)')
+  bloc('nouveautés 1.0.12 (Apple)', 'Nouveautés de la 1.0.12 (à relire)')
   bloc('description (Apple)', 'Description')
   A('> ⚠️ **Aucun prix dans la description.** Les prix vivent dans les magasins et')
   A('> changent sans republication ; un montant recopié finit faux. La règle 3.1.2')
