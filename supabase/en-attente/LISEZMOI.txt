@@ -9,6 +9,12 @@ Offre « gratuit serré » (31/12/2026), dans l'ordre :
   offre_2_retour_arriere.sql     annule la bascule (retour à 5 par semaine).
   offre_1_retour_arriere.sql     retire le socle (seulement si la nouvelle version n'est plus utilisée).
 
+Messages plus commerciaux (01/01/2027), sans rapport avec la version de l'appli :
+  messages_1_textes.sql          nouveaux textes, même nombre, mêmes jours, mêmes heures. Se rejoue sans risque.
+                                 À REJOUER juste après offre_2_bascule.sql, qui réécrit sept de ces messages.
+  messages_1_retour_arriere.sql  remet les textes et les fonctions d'avant.
+  Textes : scripts/messages/textes.py ; fabrication : construire.py ; essais à blanc : essais.py.
+
 Desserrer sans nouvelle version, en une ligne :
   update cosme_check.credit_tiers set credit_amount = 2, updated_at = now() where tier = 'free';       -- 2 produits par semaine
   update cosme_check.app_config set free_replacements = 3 where id = 1;                                 -- 3 remplaçants offerts

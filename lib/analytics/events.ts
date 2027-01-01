@@ -62,6 +62,13 @@ const SCREENS = [
 ] as const
 
 const NOTIFICATIONS = ['home', 'routine', 'history', 'scan', 'advisor', 'offer', 'product', 'ingredient', 'quiz', 'other'] as const
+/** De quel message vient l'ouverture : la clé du serveur (`notification_scenarios.key`), jamais le texte. */
+const MESSAGES = [
+  'reactivation_90d', 'reactivation_60d', 'reactivation_30d', 'winback_14d', 'winback_7d', 'routine_weak_product',
+  'onboarding_no_scan', 'first_scan_next_step', 'bad_score_alternatives', 'promesse_discovery', 'routine_empty', 'routine_thin',
+  'advisor_discovery', 'goals_progress', 'power_user_upsell', 'quiz_du_jour', 'ingredient_du_jour', 'bad_score_24h',
+  'credits_unused', 'seasonal_spf', 'routine_soir', 'phone', 'other',
+] as const
 const OUTCOMES = ['cancelled', 'pending', 'already_owned', 'network', 'store', 'not_allowed', 'no_product', 'identity', 'unknown'] as const
 const WHERE = ['onboarding', 'app'] as const
 /** Où sont les alternatives : haut de fiche (il ne lui va pas), bas de fiche (il est bon), parcours, ou l'écran « Tes remplacements » (`swaps`). */
@@ -157,7 +164,7 @@ export const EVENTS = {
   routine_item_replaced: { undone: 'bool' },
   notification_permission: { granted: 'bool', where: ['onboarding', 'credits', 'app'] },
   /** `kind` : `notificationKind(url)`, jamais l'adresse (elle porte un identifiant). */
-  notification_opened: { kind: NOTIFICATIONS },
+  notification_opened: { kind: NOTIFICATIONS, message: MESSAGES },
 
   // Les produits trouvés pour ses objectifs
   /** La carte de l'accueil, vue. La question : un vrai nombre donne-t-il plus envie que « que veux-tu ? » ? */
@@ -247,6 +254,13 @@ export function notificationKind(url: string | null | undefined): (typeof NOTIFI
     routine: 'routine', history: 'history', scan: 'scan', advisor: 'advisor', offre: 'offer', analyse: 'product', ingredient: 'ingredient', quiz: 'quiz',
   }
   return Object.prototype.hasOwnProperty.call(kinds, first) ? kinds[first] : 'other'
+}
+
+/** Le message touché, à partir de `data.scenario`. `phone` : un rappel posé par le téléphone, sans passer par le serveur. */
+export function notificationMessage(data: unknown): (typeof MESSAGES)[number] {
+  const key = typeof data === 'object' && data !== null ? (data as Record<string, unknown>).scenario : undefined
+  if (key === undefined) return 'phone'
+  return (MESSAGES as readonly unknown[]).includes(key) ? (key as (typeof MESSAGES)[number]) : 'other'
 }
 
 /** La pépite est-elle forte ? La sorte exacte ne part jamais (« interdit » décrirait le produit, donc la personne). */

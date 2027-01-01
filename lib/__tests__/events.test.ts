@@ -1,7 +1,7 @@
 /** La mesure : une liste blanche. Ce qui n'y est pas ne part pas. */
 import { readFileSync, readdirSync, statSync } from 'fs'
 import { join } from 'path'
-import { cleanEvent, EVENTS, gemForMeasure, notificationKind, PAYWALL_SOURCES, screenName } from '@/lib/analytics/events'
+import { cleanEvent, EVENTS, gemForMeasure, notificationKind, notificationMessage, PAYWALL_SOURCES, screenName } from '@/lib/analytics/events'
 
 /** Ce qu'une personne nous confie, et ce qui permettrait de le deviner. */
 const SECRET: Record<string, unknown> = {
@@ -33,6 +33,14 @@ describe('la mesure ne dit jamais rien de la personne ni de son produit', () => 
     expect(screenName(['analyse', '[id]'])).toBe('analyse/[id]')
     expect(cleanEvent('screen_viewed', { screen: 'analyse/6f1c2a7e-0000-4000-8000-000000000000' })!.properties).toEqual({ screen: '?' })
     expect(cleanEvent('screen_viewed', { screen: 'ingredient/hydroquinone' })!.properties).toEqual({ screen: '?' })
+  })
+
+  it('la notification dit de quel message elle vient, jamais son texte', () => {
+    expect(notificationMessage({ url: '/(tabs)', scenario: 'credits_unused', slot: 'midi' })).toBe('credits_unused')
+    expect(notificationMessage({ url: '/(tabs)' })).toBe('phone')
+    expect(notificationMessage(null)).toBe('phone')
+    expect(notificationMessage({ scenario: 'Ta crème a 9/20' })).toBe('other')
+    expect(cleanEvent('notification_opened', { kind: 'scan', message: 'credits_unused' })?.problems).toEqual([])
   })
 
   it('la notification donne sa sorte, pas sa cible', () => {
