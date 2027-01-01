@@ -58,6 +58,7 @@ import { useProfile } from '@/hooks/useProfile'
 import { useRoutine } from '@/hooks/useRoutine'
 import { useAppConfig } from '@/hooks/useAppConfig'
 import { createPageScroll } from '@/hooks/useSeen'
+import { useShowBlock } from '@/hooks/useShowBlock'
 import { readSavedCheck } from '@/lib/analysis/personalBlocks'
 import { opensTight } from '@/lib/offer/sheetAlternatives'
 
@@ -86,7 +87,7 @@ type LoadState =
     }
 
 const AnalyseDetailScreen: FC = () => {
-  const { id } = useLocalSearchParams<{ id: string }>()
+  const { id, voir } = useLocalSearchParams<{ id: string; voir?: string }>()
   const [state, setState] = useState<LoadState>({ status: 'loading' })
   const [productImageUrl, setProductImageUrl] = useState<string | null>(null)
   // Score catalogue propriétaire CosmeCheck (catalog.score) + dernière sous-catégorie,
@@ -104,6 +105,7 @@ const AnalyseDetailScreen: FC = () => {
   const [catalogCategorySlug, setCatalogCategorySlug] = useState<string | null>(null)
   /** La page dit quand elle défile : un bloc ne compte comme vu que s'il est à l'écran. */
   const [pageScroll] = useState(createPageScroll)
+  const show = useShowBlock(voir === 'score')
   const { restrictions } = useProfile()
   const { addToRoutine, isInRoutine } = useRoutine()
   const { config: appConfig } = useAppConfig()
@@ -415,6 +417,9 @@ const AnalyseDetailScreen: FC = () => {
         </View>
       ) : (
         <ScrollView
+          ref={show.scrollRef}
+          onLayout={show.onView}
+          onTouchStart={show.onTouch}
           style={styles.scroll}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
@@ -447,6 +452,8 @@ const AnalyseDetailScreen: FC = () => {
             createdAt={state.createdAt}
             tight={tight}
             page={pageScroll}
+            onLayout={show.onParent}
+            onScoreLayout={show.onBlock}
             inciText={state.inciText}
             result={state.result}
             onIngredientPress={handleIngredientPress}

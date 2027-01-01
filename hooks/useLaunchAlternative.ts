@@ -29,7 +29,8 @@ import { cacheProductImage } from '@/lib/storage/productImageCache'
 import { cacheAnalysisRow } from '@/lib/storage/session'
 
 export function useLaunchAlternative(): {
-  analyze: (product: AlternativeProduct) => Promise<void>
+  /** `at` : ouvre la fiche sur « Est-ce qu'il te va ? ». */
+  analyze: (product: AlternativeProduct, at?: 'score') => Promise<void>
   isAnalyzing: boolean
 } {
   const { user } = useAuth()
@@ -43,7 +44,7 @@ export function useLaunchAlternative(): {
   const launching = useRef(false)
 
   const launch = useCallback(
-    async (product: AlternativeProduct, userId: string, inci: string) => {
+    async (product: AlternativeProduct, userId: string, inci: string, at?: 'score') => {
       // ── CHEMIN RAPIDE : analyse déjà cachée → insert direct + nav instantanée ──
       try {
         const cached = product.ean ? await ensureEanAnalysis(qc, product.ean) : null
@@ -74,7 +75,7 @@ export function useLaunchAlternative(): {
             // Nouvelle analyse insérée ici sans passer par useAnalysis.
             invalidateAnalysisLists(qc)
             if (product.imageUrl) void cacheProductImage(row.id, product.imageUrl).catch(() => {})
-            cappedPush(ROUTES.ANALYSE.DETAIL(row.id))
+            cappedPush(ROUTES.ANALYSE.DETAIL(row.id, at))
             return
           }
         }
@@ -96,7 +97,7 @@ export function useLaunchAlternative(): {
         if (product.imageUrl) {
           void cacheProductImage(result.analysisId, product.imageUrl).catch(() => {})
         }
-        cappedPush(ROUTES.ANALYSE.DETAIL(result.analysisId))
+        cappedPush(ROUTES.ANALYSE.DETAIL(result.analysisId, at))
       }
     },
     [restrictions, runAnalysis, cappedPush, qc],
@@ -104,14 +105,14 @@ export function useLaunchAlternative(): {
 
 
   const analyze = useCallback(
-    async (product: AlternativeProduct) => {
+    async (product: AlternativeProduct, at?: 'score') => {
       const userId = user?.id
       const inci = product.ingredientsText?.trim()
       if (!userId || !inci || inci.length < 10) return
       if (launching.current) return
       launching.current = true
       try {
-        await launch(product, userId, inci)
+        await launch(product, userId, inci, at)
       } finally {
         launching.current = false
       }

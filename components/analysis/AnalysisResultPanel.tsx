@@ -11,7 +11,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FC } from 'react'
-import { Platform, StyleSheet, View } from 'react-native'
+import { Platform, StyleSheet, View, type LayoutChangeEvent } from 'react-native'
 
 import { QuietButton } from '@/components/design/QuietButton'
 import { spacing } from '@/constants/spacing'
@@ -61,6 +61,9 @@ interface Props {
   tight?: boolean
   /** La page qui défile, pour savoir ce qui a vraiment été vu. */
   page: PageScroll
+  /** Où est ce panneau dans la page, et où est « Est-ce qu'il te va ? » dedans. */
+  onLayout?: (e: LayoutChangeEvent) => void
+  onScoreLayout?: (e: LayoutChangeEvent) => void
   /** La liste d'ingrédients telle que lue. */
   inciText?: string
   result: AnalyseResponse
@@ -88,6 +91,8 @@ export const AnalysisResultPanel: FC<Props> = ({
   createdAt,
   tight = false,
   page,
+  onLayout,
+  onScoreLayout,
   inciText,
   result,
   onIngredientPress,
@@ -265,20 +270,22 @@ export const AnalysisResultPanel: FC<Props> = ({
   )
 
   return (
-    <View style={styles.root}>
+    <View style={styles.root} onLayout={onLayout}>
       {/* Une réponse gratuite ne part que quand elle touche le bouton. */}
-      <CompatibilityCard
-        state={checkState}
-        compact={tight || plan?.place === 'top'}
-        onCheck={check}
-        me={me}
-        premium={premium}
-        rules={rules}
-        avoided={avoidedSentence(restrictionGroups, restrictions.families)}
-        watching={avoidsSomething(restrictions)}
-        onManageRestrictions={onViewRestrictionsPress}
-        onShowRestrictedFamilies={() => setRestrictionsSheetOpen(true)}
-      />
+      <View onLayout={onScoreLayout}>
+        <CompatibilityCard
+          state={checkState}
+          compact={tight || plan?.place === 'top'}
+          onCheck={check}
+          me={me}
+          premium={premium}
+          rules={rules}
+          avoided={avoidedSentence(restrictionGroups, restrictions.families)}
+          watching={avoidsSomething(restrictions)}
+          onManageRestrictions={onViewRestrictionsPress}
+          onShowRestrictedFamilies={() => setRestrictionsSheetOpen(true)}
+        />
+      </View>
 
       {plan?.aim === 'also' ? <KeepCard me={me} warned={containsAvoided} /> : null}
 
