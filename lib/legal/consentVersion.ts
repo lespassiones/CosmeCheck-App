@@ -6,6 +6,6 @@
  * texte raccourci, et le prénom ne part plus chez une IA. 4 : le détail dit que Claude
  * peut répondre en premier pour Perle (la ligne sous les yeux n'a pas bougé). À augmenter quand le texte
  * change vraiment. Personne n'est interrogé à nouveau. Un seul lecteur : `advisor-agent/accord.ts`,
- * qui ne met Claude devant qu'à partir de la version 3.
+ * qui ne met Claude devant qu'à partir de la version 4.
  */
 export const CONSENT_VERSION = 4
