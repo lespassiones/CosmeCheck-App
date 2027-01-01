@@ -136,7 +136,9 @@ horloge()
 avant, avant_ete = simuler(), simuler('2027-06-01', 40)
 psql(liens[:liens.index('-- 4. Destinations')])
 ok('les fonctions de départ sont bien celles de la migration', psql(EMPREINTE) == depart)
-APPLI = (ATT / 'messages_1_textes.sql').read_text(encoding='utf-8')
+# De nouveaux textes pas encore passés (construire.py), sinon ceux qui sont en ligne.
+NOUVEAUX = ATT / 'messages_1_textes.sql'
+APPLI = (NOUVEAUX if NOUVEAUX.exists() else MIG / '20270101_4_messages_textes.sql').read_text(encoding='utf-8')
 REGLES = "select jsonb_agg(jsonb_build_array(key, slot, priority, cooldown_days, enabled, segment, fallback) order by key) from cosme_check.notification_scenarios"
 regles = psql(REGLES)
 psql(APPLI)
@@ -221,7 +223,7 @@ ok('rejoué deux fois : même résultat', psql(EMPREINTE) == pose)
 psql((ATT / 'messages_1_retour_arriere.sql').read_text(encoding='utf-8'))
 ok('retour en arrière : fonctions identiques à celles de départ', psql(EMPREINTE) == depart)
 ok('retour en arrière : textes et écrans identiques à ceux de départ', textes_depart == psql("select md5(string_agg(to_jsonb(s)::text, '' order by key)) from (select key,label,description,deeplink,variants,slot,priority,cooldown_days,enabled,segment,fallback from cosme_check.notification_scenarios) s"))
-bascule = (ATT / 'offre_2_bascule.sql').read_text(encoding='utf-8')
+bascule = (MIG / '20270101_3_offre_bascule.sql').read_text(encoding='utf-8')
 bascule = bascule[bascule.index('update cosme_check.notification_scenarios s'):bascule.rindex('commit;')]
 psql(APPLI); psql(bascule)
 ok('la bascule de l’offre remet bien 7 anciens textes', psql("select count(*) from cosme_check.notification_scenarios where enabled and not variants->0 ? 'm'") == '7')

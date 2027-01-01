@@ -1,6 +1,6 @@
 /**
  * Une réponse de Perle : réservée AVANT l'appel à l'IA, gardée si la réponse arrive, rendue
- * sinon (supabase/en-attente/reponses_1_reserver.sql).
+ * sinon (supabase/migrations/20270101_2_reponses_reserver.sql).
  *
  * Pourquoi ne pas débiter à la fin : dix appels lancés ensemble passeraient tous avec une
  * seule réponse en poche. Pourquoi ne pas débiter au début : si l'IA tombe, la personne

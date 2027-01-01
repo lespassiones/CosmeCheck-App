@@ -2,7 +2,7 @@
  * Une réponse de Perle : jamais perdue si l'IA tombe, jamais prise deux fois pour la même
  * analyse. Les vraies fonctions, avec une IA et des tables simulées, mais le VRAI SQL des
  * réponses, dans une base à part (jamais la base locale partagée ni la vraie) :
- *   ESSAI_PG=postgres://postgres:postgres@127.0.0.1:54799/postgres  (schéma, puis reponses_1_reserver.sql)
+ *   ESSAI_PG=postgres://postgres:postgres@127.0.0.1:54799/postgres  (schéma, puis 20270101_2_reponses_reserver.sql)
  *   deno test --no-lock --no-check --allow-env --allow-net --allow-read \
  *     --config supabase/functions/deno.json supabase/functions/_shared/reponse.test.ts
  */

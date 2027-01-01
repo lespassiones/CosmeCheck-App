@@ -1,10 +1,10 @@
--- Notifications : textes plus commerciaux (décision de Brian, 01/01/2027). PRÉPARÉ, PAS APPLIQUÉ.
+-- Notifications : textes plus commerciaux (décision de Brian). APPLIQUÉ le 01/01/2027 à 23 h 53.
 -- Fichier écrit par scripts/messages/construire.py, à partir de scripts/messages/textes.py.
 --
 -- Ne change PAS : le nombre, les jours, les heures, les personnes, le refus des notifications.
 -- Change : les mots, l'écran ouvert par quelques textes, et l'ordre (chacun son tour au lieu d'un tirage au sort).
--- Se rejoue sans risque. À REJOUER après offre_2_bascule.sql, qui réécrit sept de ces messages.
--- Annuler : messages_1_retour_arriere.sql.
+-- Se rejoue sans risque. À REJOUER si 20270101_3_offre_bascule.sql repasse : il réécrit sept de ces messages.
+-- Annuler : ../en-attente/messages_1_retour_arriere.sql.
 
 begin;
 set local statement_timeout = '60s';

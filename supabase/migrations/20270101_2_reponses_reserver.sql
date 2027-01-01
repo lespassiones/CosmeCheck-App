@@ -2,7 +2,8 @@
 -- ou rendue si elle échoue. Une fonction coupée en plein appel ne dit rien : sa réservation
 -- a une heure limite, et la réponse revient toute seule à la lecture ou au débit suivant.
 --
--- À passer AVANT de mettre en ligne les sept fonctions qui s'en servent (en-attente/LISEZMOI.txt).
+-- APPLIQUÉ le 01/01/2027 au soir, AVANT de mettre en ligne les sept fonctions qui s'en servent.
+-- Retour arrière : ../en-attente/reponses_1_retour_arriere.sql, après avoir remis les sept fonctions d'avant.
 -- Les applis installées ne voient rien changer : cosme_check_consume_credit et
 -- cosme_check_get_credits gardent leur nom, leurs paramètres, leurs droits et leur réponse.
 

@@ -1,38 +1,30 @@
-Ce dossier contient des changements de base PRÉPARÉS mais PAS ENCORE APPLIQUÉS.
-Rien ici n'est en production tant que Brian n'a pas dit oui. Une fois appliqué, le fichier part dans supabase/migrations/.
+Ce dossier contient des changements de base PRÊTS mais PAS APPLIQUÉS. Une fois passé, un fichier part dans supabase/migrations/.
 
-Offre « gratuit serré » (31/12/2026), dans l'ordre :
-  1. offre_1_socle.sql           à appliquer AVANT d'envoyer la version aux magasins. N'enlève rien, ne change rien pour personne.
-                                 Jusqu'à la bascule, la nouvelle version dit « 5 réponses par semaine », ce que le serveur donne.
-  2. offre_2_bascule.sql         à appliquer LE JOUR où la version est en ligne. Change le gratuit : 3 produits la première
-                                 semaine, puis 1 par semaine.
-  offre_2_retour_arriere.sql     annule la bascule (retour à 5 par semaine).
-  offre_1_retour_arriere.sql     retire le socle (seulement si la nouvelle version n'est plus utilisée).
+Aujourd'hui il n'y reste que les RETOURS ARRIÈRE de ce qui est en ligne depuis le 01/01/2027 :
 
-Messages plus commerciaux (01/01/2027), sans rapport avec la version de l'appli :
-  messages_1_textes.sql          nouveaux textes, même nombre, mêmes jours, mêmes heures. Se rejoue sans risque.
-                                 À REJOUER juste après offre_2_bascule.sql, qui réécrit sept de ces messages.
-  messages_1_retour_arriere.sql  remet les textes et les fonctions d'avant.
-  Textes : scripts/messages/textes.py ; fabrication : construire.py ; essais à blanc : essais.py.
+  offre_2_retour_arriere.sql     le gratuit revient à 5 réponses par semaine
+                                 (annule migrations/20270101_3_offre_bascule.sql, passé à 23 h 53).
+  messages_1_retour_arriere.sql  remet les textes et les fonctions d'avant pour les notifications
+                                 (annule migrations/20270101_4_messages_textes.sql, passé à 23 h 53).
+  reponses_1_retour_arriere.sql  enlève les réponses réservées, APRÈS avoir remis en ligne les sept fonctions d'avant
+                                 (annule migrations/20270101_2_reponses_reserver.sql).
+  offre_1_retour_arriere.sql     retire le socle, seulement si plus aucune version récente n'est utilisée
+                                 (annule migrations/20270101_1_offre_socle.sql).
+
+Si la bascule repasse un jour, rejouer les messages juste après : elle en réécrit sept.
 
 Desserrer sans nouvelle version, en une ligne :
-  update cosme_check.credit_tiers set credit_amount = 2, updated_at = now() where tier = 'free';       -- 2 produits par semaine
+  update cosme_check.credit_tiers set credit_amount = 2, updated_at = now() where tier = 'free';       -- 2 réponses par semaine
   update cosme_check.app_config set free_replacements = 3 where id = 1;                                 -- 3 remplaçants offerts
   update cosme_check.app_config set free_replacements = -1 where id = 1;                                -- remplaçants ouverts à tous
   update cosme_check.app_config set paywall_return_days = 14 where id = 1;                              -- l'offre revient tous les 14 jours
 
-Essais : C:\Chantier\cosmecheck-conversion\base (base locale, comptes fictifs), « python -X utf8 outils/essais_offre.py » (66 essais)
-et « outils/essais_api.py --sans-ia » (14 essais par la vraie porte d'entrée : demandes en même temps, limites du jour).
+Claude répond en premier à Perle (comptes dont l'accord est en version 4 ou plus) : secret PERLE_CLAUDE_DEVANT=1.
+  L'éteindre : supabase secrets unset PERLE_CLAUDE_DEVANT --project-ref rogesnduejmqpxolhbif
 
-Fonctions du serveur changées, à mettre en ligne avec le socle : product-suggest (recherche internet à 0 crédit, 1 par jour, si l'appli envoie
-« deep: true » ; les anciennes versions ne voient aucune différence) et ocr-scan (0 crédit, 3 par jour).
-promesse-identify et promesse-fetch-description (0 crédit, 3 par jour chacune, s'il reste une réponse en réserve) : vérifier une promesse
-coûtait jusqu'à 3 crédits, elle en coûte 1, pris au verdict. Avec 1 réponse par semaine, elle partait sinon à la première étape, sans verdict.
+Réponses rendues parce que l'IA n'a pas répondu :
+  select reason, count(*) from cosme_check.credit_reservations where status = 'released' group by 1;
 
-Réponses jamais perdues (01/01/2027), indépendant de l'offre :
-  reponses_1_reserver.sql        à appliquer AVANT de mettre en ligne les sept fonctions qui s'en servent (personal-insights, coherence-analyze,
-                                 advisor-agent, synthesis, compare-insights, routine-conflicts-ai, routine-organize-ai) : la réponse
-                                 est réservée avant l'appel à l'IA, gardée si la réponse arrive, rendue sinon.
-  reponses_1_retour_arriere.sql  annule, APRÈS avoir remis en ligne les sept fonctions d'avant.
-Essais : supabase/functions/_shared/reponse.test.ts (71 essais, vrai SQL dans une base à part).
-Réponses rendues depuis la mise en ligne : select reason, count(*) from cosme_check.credit_reservations where status = 'released' group by 1;
+Changer un message : scripts/messages/textes.py, puis construire.py (écrit ici), puis essais.py (à blanc).
+Essais de l'offre : C:\Chantier\cosmecheck-conversion\base, « python -X utf8 outils/essais_offre.py » et « outils/essais_api.py --sans-ia ».
+Essais des réponses réservées : supabase/functions/_shared/reponse.test.ts.

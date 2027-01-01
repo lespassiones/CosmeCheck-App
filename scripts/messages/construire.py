@@ -1,5 +1,7 @@
 """Écrit supabase/en-attente/messages_1_textes.sql et messages_1_retour_arriere.sql à partir de textes.py.
 
+Les textes en ligne depuis le 01/01/2027 : supabase/migrations/20270101_4_messages_textes.sql.
+
 Ne se connecte à rien. Les fonctions de départ sont lues dans la migration du 26/10/2026 (la dernière en ligne).
 """
 import json, pathlib, re

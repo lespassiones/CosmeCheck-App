@@ -1,6 +1,6 @@
 -- ═══════════════════════════════════════════════════════════════════════════
 -- Offre « gratuit serré », 2 sur 2 : LA BASCULE (31/12/2026)
--- PAS ENCORE APPLIQUÉE : attend le oui de Brian, et la nouvelle version en ligne.
+-- APPLIQUÉE le 01/01/2027 à 23 h 53, la 1.0.12 lue en ligne chez Google.
 --
 -- Ce qui change pour une personne en gratuit :
 --   avant  5 produits vérifiés par semaine ;
@@ -11,7 +11,7 @@
 -- À passer de préférence un lundi matin : la semaine de crédits commence ce jour-là,
 -- personne ne perd de crédits en cours de semaine.
 -- Peut être relancée sans risque : aucun versement ne se fait deux fois.
--- Retour arrière : offre_2_retour_arriere.sql
+-- Retour arrière : ../en-attente/offre_2_retour_arriere.sql
 -- ═══════════════════════════════════════════════════════════════════════════
 begin;
 set local lock_timeout = '3s';

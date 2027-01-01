@@ -1,10 +1,10 @@
 -- ═══════════════════════════════════════════════════════════════════════════
 -- Offre « gratuit serré », 1 sur 2 : LE SOCLE (31/12/2026)
--- PAS ENCORE APPLIQUÉ : attend le oui de Brian.
+-- APPLIQUÉ le 01/01/2027 au matin, avant l'envoi de la 1.0.11.
 --
 -- N'enlève rien et ne change rien pour personne tant que la nouvelle version
 -- n'est pas installée : trois réglages en plus, une table, une fonction, un index.
--- Retour arrière : offre_1_retour_arriere.sql
+-- Retour arrière : ../en-attente/offre_1_retour_arriere.sql
 -- ═══════════════════════════════════════════════════════════════════════════
 begin;
 
