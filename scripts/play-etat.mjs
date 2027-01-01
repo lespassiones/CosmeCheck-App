@@ -91,10 +91,15 @@ for (const s of subs.body?.subscriptions ?? []) {
 if (!subs.body?.subscriptions) console.log(' ', JSON.stringify(subs.body))
 
 // ── Etat reel : « completed » sur une piste veut dire envoye, pas publie ───────
+// Google limite cette lecture sans dire a combien (refusee le 01/01/2027 apres un releve toutes les quelques minutes) :
+// ne pas boucler dessus. La page publique, elle, dit toujours ce que les gens recoivent.
 const VIE = { IN_REVIEW: 'en examen', PUBLISHED: 'publiee' }
 console.log('\nETAT REEL')
+const page = await fetch('https://play.google.com/store/apps/details?id=com.cosmecheck.app&hl=fr&gl=FR').then((r) => r.text()).catch(() => '')
+console.log(`  page du Play Store (ce que le public recoit)  ${page.match(/\[\[\["(\d+\.\d+\.\d+)"\]\]/)?.[1] ?? 'illisible'}`)
 for (const piste of ['production', 'internal']) {
-  const { body } = await get(`${API}/tracks/${piste}/releases`)
+  const { status, body } = await get(`${API}/tracks/${piste}/releases`)
+  if (status !== 200) console.log(`  ${piste.padEnd(12)} lecture refusee par Google : ${body?.error?.message ?? status}`)
   for (const r of body?.releases ?? []) {
     const vie = r.releaseLifecycleState.replace('RELEASE_LIFECYCLE_STATE_', '')
     const codes = (r.activeArtifacts ?? []).map((a) => a.versionCode).join(', ')
