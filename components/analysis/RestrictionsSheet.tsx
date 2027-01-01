@@ -19,9 +19,12 @@ import { Ionicons } from '@expo/vector-icons'
 import { colors } from '@/constants/colors'
 import { fontFamilies } from '@/constants/typography'
 import { radius, spacing } from '@/constants/spacing'
-import { PressableScale, StaggerItem } from '@/components/design/motion'
+import { StaggerItem } from '@/components/design/motion'
+import { QuietButton } from '@/components/design/QuietButton'
+import { SheetTop } from '@/components/shared/SheetParts'
 import type { RestrictionGroup } from '@/lib/restrictions/group'
 import { runAfterModalClose } from '@/lib/navigation/afterModalClose'
+import { inciName } from '@/lib/utils/inciName'
 
 interface Props {
   visible: boolean
@@ -31,10 +34,6 @@ interface Props {
   onIngredientPress: (slug: string) => void
   /** Ouvre /profile/restrictions. */
   onManage: () => void
-}
-
-function prettyName(s: string): string {
-  return s.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase())
 }
 
 export const RestrictionsSheet: FC<Props> = ({
@@ -70,10 +69,7 @@ export const RestrictionsSheet: FC<Props> = ({
           accessibilityLabel="Fermer"
         />
         <View style={[styles.sheet, { paddingBottom: insets.bottom + spacing.base }]}>
-          <View style={styles.handle} />
-          <Text style={styles.title} accessibilityRole="header">
-            {groups.length} de tes restrictions
-          </Text>
+          <SheetTop title={`${groups.length} de tes restrictions`} onClose={onClose} />
 
           <ScrollView
             style={styles.scroll}
@@ -95,18 +91,14 @@ export const RestrictionsSheet: FC<Props> = ({
             </View>
           </ScrollView>
 
-          <PressableScale
-            style={styles.manageButton}
+          <QuietButton
+            label="Gérer mes restrictions"
             onPress={() => {
               onClose()
               runAfterModalClose(onManage)
             }}
-            haptic="primary"
-            accessibilityRole="button"
-            accessibilityLabel="Gérer mes restrictions"
-          >
-            <Text style={styles.manageText}>Gérer mes restrictions</Text>
-          </PressableScale>
+            style={styles.manage}
+          />
         </View>
       </View>
     </Modal>
@@ -122,7 +114,7 @@ const RestrictionRow: FC<{
   onToggle: () => void
   onOpenIngredient: (slug: string) => void
 }> = ({ group, first, expanded, onToggle, onOpenIngredient }) => {
-  const names = group.ingredients.map((it) => prettyName(it.name))
+  const names = group.ingredients.map((it) => inciName(it.name))
   const subtitle =
     group.kind === 'family' ? names.join(', ') : 'Ingrédient que tu évites'
   const linkable = group.ingredients.filter((it) => it.slug)
@@ -171,11 +163,11 @@ const RestrictionRow: FC<{
               onPress={it.slug ? () => onOpenIngredient(it.slug!) : undefined}
               disabled={!it.slug}
               accessibilityRole="button"
-              accessibilityLabel={`Voir la fiche de ${prettyName(it.name)}`}
+              accessibilityLabel={`Voir la fiche de ${inciName(it.name)}`}
               style={({ pressed }) => [styles.subRow, pressed && styles.rowPressed]}
             >
               <Text style={styles.subName} numberOfLines={1}>
-                {prettyName(it.name)}
+                {inciName(it.name)}
               </Text>
               {it.slug ? (
                 <Ionicons name="chevron-forward" size={16} color={colors.inkMuted} />
@@ -191,7 +183,7 @@ const RestrictionRow: FC<{
 const ICON_COL = 24 + spacing.md
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(15,23,42,0.45)' },
+  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.scrim },
   sheet: {
     backgroundColor: colors.bg,
     borderTopLeftRadius: radius.card,
@@ -199,28 +191,12 @@ const styles = StyleSheet.create({
     maxHeight: '85%',
     paddingTop: spacing.sm,
   },
-  handle: {
-    alignSelf: 'center',
-    width: 40,
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: colors.gray300,
-    marginBottom: spacing.lg,
-  },
-  title: {
-    fontFamily: fontFamilies.bold,
-    fontSize: 24,
-    lineHeight: 30,
-    color: colors.ink,
-    paddingHorizontal: spacing.lg,
-    marginBottom: spacing.base,
-  },
   scroll: { flexGrow: 0 },
-  scrollContent: { paddingHorizontal: spacing.lg },
+  scrollContent: { paddingHorizontal: spacing.base, paddingTop: spacing.sm },
   card: {
     backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.card,
+    borderWidth: 1,
     borderColor: colors.border,
     overflow: 'hidden',
   },
@@ -232,10 +208,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.base,
   },
   rowPressed: { backgroundColor: colors.gray50 },
-  rowDivider: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
-  },
+  rowDivider: { borderTopWidth: 1, borderTopColor: colors.borderMuted },
   rowText: { flex: 1, minWidth: 0 },
   // Titre en rouge, même teinte que « Contient N de tes restrictions ».
   rowTitle: { fontFamily: fontFamilies.semiBold, fontSize: 16, color: colors.rating.rouge.text },
@@ -253,17 +226,8 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     paddingLeft: spacing.base + ICON_COL,
     paddingRight: spacing.base,
-    paddingVertical: spacing.sm + 2,
+    minHeight: 44,
   },
-  subName: { flex: 1, fontFamily: fontFamilies.medium, fontSize: 14, color: colors.ink },
-  manageButton: {
-    marginHorizontal: spacing.lg,
-    marginTop: spacing.lg,
-    height: 56,
-    borderRadius: radius.full,
-    backgroundColor: colors.ink,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  manageText: { fontFamily: fontFamilies.semiBold, fontSize: 16, color: '#FFFFFF' },
+  subName: { flex: 1, fontFamily: fontFamilies.medium, fontSize: 15, color: colors.ink },
+  manage: { marginHorizontal: spacing.base, marginTop: spacing.base },
 })

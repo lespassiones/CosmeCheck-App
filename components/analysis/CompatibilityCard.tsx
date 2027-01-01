@@ -64,6 +64,7 @@ import { ConsentSheet } from '@/components/consent/ConsentSheet'
 import { QuietButton } from '@/components/design/QuietButton'
 import { WhiteCard } from '@/components/design/WhiteCard'
 import { PrimaryButton } from '@/components/onboarding/flow/ui'
+import { SheetTop } from '@/components/shared/SheetParts'
 import type { AvoidedSentence } from '@/lib/restrictions/group'
 import { colors } from '@/constants/colors'
 import { radius, spacing } from '@/constants/spacing'
@@ -146,6 +147,9 @@ const ringOf = (size: number) => {
 }
 const FILL_MS = 900
 
+/** La phrase de Perle arrive parfois sans majuscule. */
+const firstUpper = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1)
+
 const AnimatedCircle = Animated.createAnimatedComponent(Circle)
 
 /** Compteur 0 → target, easing cubic-out, synchronisé avec l'arc. */
@@ -195,7 +199,7 @@ const FillRing: FC<{ score: number; tone: CompatTone; size?: number }> = ({ scor
     <View style={[styles.ringBox, { width: size, height: size }]}>
       <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
         {/* Épaisseur du rail (même forme, décalée, plus sombre) */}
-        <Circle cx={cx} cy={cy + depth} r={r} stroke="#CBD0D8" strokeWidth={stroke} fill="none" />
+        <Circle cx={cx} cy={cy + depth} r={r} stroke={colors.gray300} strokeWidth={stroke} fill="none" />
         {/* Rail */}
         <Circle cx={cx} cy={cy} r={r} stroke={colors.gray200} strokeWidth={stroke} fill="none" />
         {/* Épaisseur de l'arc */}
@@ -394,13 +398,13 @@ export const CompatibilityCard: FC<Props> = ({
       accessibilityLabel={`${avoided.before}${avoided.strong}${avoided.after}`}
       style={[styles.alert, compact && (inOneRow ? styles.alertUnder : styles.alertCompact)]}
     >
-      <Ionicons name="alert-circle" size={20} color={colors.rating.rouge.DEFAULT} />
+      <Ionicons name="alert-circle" size={18} color={colors.rating.rouge.DEFAULT} />
       <Text style={styles.alertText} numberOfLines={3}>
         {avoided.before}
         <Text style={styles.alertStrong}>{avoided.strong}</Text>
         {avoided.after}
       </Text>
-      <Ionicons name="chevron-forward" size={16} color={colors.rating.rouge.DEFAULT} />
+      <Ionicons name="chevron-forward" size={15} color={colors.rating.rouge.DEFAULT} />
     </Pressable>
   ) : null
 
@@ -507,7 +511,7 @@ export const CompatibilityCard: FC<Props> = ({
                 </Text>
                 {state.compatibility.subtitle ? (
                   <Animated.Text entering={FadeIn.duration(420).delay(320)} style={styles.waitText} numberOfLines={4}>
-                    {state.compatibility.subtitle}
+                    {firstUpper(state.compatibility.subtitle)}
                   </Animated.Text>
                 ) : null}
               </Animated.View>
@@ -545,7 +549,7 @@ export const CompatibilityCard: FC<Props> = ({
 
       <ConsentSheet visible={consentOpen} hair={me.hair} product onClose={() => setConsentOpen(false)} />
 
-      {/* Modal « Ce qu'il faut retenir » : détail du calcul + les 3 blocs IA */}
+      {/* Modal « Ce qu'il faut retenir » : les 3 blocs IA, puis le détail du calcul */}
       <Modal
         visible={modalOpen}
         animationType="slide"
@@ -553,18 +557,7 @@ export const CompatibilityCard: FC<Props> = ({
         onRequestClose={() => setModalOpen(false)}
       >
         <SafeAreaView style={styles.modalSafe} edges={['top', 'bottom']}>
-          <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>Ce qu'il faut retenir</Text>
-            <Pressable
-              onPress={() => setModalOpen(false)}
-              hitSlop={10}
-              accessibilityRole="button"
-              accessibilityLabel="Fermer"
-              style={styles.modalClose}
-            >
-              <Ionicons name="close" size={22} color={colors.ink} />
-            </Pressable>
-          </View>
+          <SheetTop title="Ce qu'il faut retenir" onClose={() => setModalOpen(false)} />
           <ScrollView style={styles.modalScroll} contentContainerStyle={styles.modalContent}>
             {/* Le score, UNE seule fois, tout en haut : anneau + verdict. */}
             {state.status === 'ready' && state.compatibility ? (
@@ -576,15 +569,9 @@ export const CompatibilityCard: FC<Props> = ({
                   {state.compatibility.label}
                 </Text>
                 {state.compatibility.subtitle ? (
-                  <Text style={styles.modalScoreSub}>{state.compatibility.subtitle}</Text>
+                  <Text style={styles.modalScoreSub}>{firstUpper(state.compatibility.subtitle)}</Text>
                 ) : null}
               </View>
-            ) : null}
-            {state.status === 'ready' && state.compatibility?.breakdown ? (
-              <BreakdownCard
-                relevance={state.compatibility.relevance}
-                breakdown={state.compatibility.breakdown}
-              />
             ) : null}
             {state.status === 'ready' ? (
               <PersonalBlocksList
@@ -594,6 +581,12 @@ export const CompatibilityCard: FC<Props> = ({
                 hideSkin={(state.compatibility?.score ?? 100) < 60}
               />
             ) : null}
+            {state.status === 'ready' && state.compatibility?.breakdown ? (
+              <BreakdownCard
+                relevance={state.compatibility.relevance}
+                breakdown={state.compatibility.breakdown}
+              />
+            ) : null}
           </ScrollView>
         </SafeAreaView>
       </Modal>
@@ -601,14 +594,18 @@ export const CompatibilityCard: FC<Props> = ({
   )
 }
 
-/** Une puce du détail : dot coloré + libellé court. SANS chiffres (choix user) :
- *  la couleur du dot porte le sens (vert = joue pour toi, rouge = joue contre). */
-const BdBullet: FC<{ dot: string; label: string }> = ({ dot, label }) => (
-  <View style={styles.bdRow}>
-    <View style={[styles.bdDot, { backgroundColor: dot }]} />
-    <Text style={styles.bdLabel} numberOfLines={2}>
-      {label}
-    </Text>
+/** Ce qui fait monter le score, ce qui le fait baisser, ou rien. */
+const BULLETS = {
+  up: { icon: 'arrow-up', color: colors.rating.vert.DEFAULT, said: 'Fait monter ton score : ' },
+  down: { icon: 'arrow-down', color: colors.rating.rouge.DEFAULT, said: 'Fait baisser ton score : ' },
+  flat: { icon: 'remove', color: colors.inkLight, said: '' },
+} as const
+
+/** Une ligne du détail : une flèche et quelques mots. SANS chiffres (choix user). */
+const BdBullet: FC<{ kind: keyof typeof BULLETS; label: string }> = ({ kind, label }) => (
+  <View style={styles.bdRow} accessible accessibilityLabel={`${BULLETS[kind].said}${label}`}>
+    <Ionicons name={BULLETS[kind].icon} size={18} color={BULLETS[kind].color} />
+    <Text style={styles.bdLabel}>{label}</Text>
   </View>
 )
 
@@ -623,22 +620,22 @@ const BreakdownCard: FC<{
 }> = ({ relevance, breakdown }) => {
   return (
     <WhiteCard padding={spacing.lg}>
-      <Text style={styles.bdTitle}>Le calcul de ton score</Text>
+      <Text style={styles.bdTitle} accessibilityRole="header">Le calcul de ton score</Text>
 
       {/* 1. Le point de départ : la qualité de la formule (note du produit). */}
-      <BdBullet dot={colors.ink} label="Point de départ : la qualité de la composition" />
+      <BdBullet kind="flat" label="Point de départ : la qualité de la composition" />
 
       {/* 2. Pourquoi rien ne bouge, quand rien ne bouge. La puce « aucun actif »
           n'apparaît QUE si AUCUNE ligne ne suit (sinon elle contredirait la
           restriction/le plafond affichés juste en dessous). */}
       {relevance === 'product_only' ? (
         <BdBullet
-          dot={colors.gray300}
+          kind="flat"
           label="Produit du quotidien : le score suit la qualité de la composition"
         />
       ) : breakdown.lines.length === 0 ? (
         <BdBullet
-          dot={colors.gray300}
+          kind="flat"
           label="Aucun actif marquant pour ton profil : ni bonus ni malus"
         />
       ) : null}
@@ -650,7 +647,7 @@ const BreakdownCard: FC<{
       {breakdown.lines.filter((l) => !/^Plafond\b/i.test(l.label)).map((l, i) => (
         <BdBullet
           key={i}
-          dot={l.points >= 0 ? colors.rating.vert.DEFAULT : colors.rating.rouge.DEFAULT}
+          kind={l.points >= 0 ? 'up' : 'down'}
           label={l.label}
         />
       ))}
@@ -664,8 +661,8 @@ const styles = StyleSheet.create({
   alert: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 12,
+    gap: 7,
+    paddingHorizontal: 10,
     paddingVertical: 10,
     marginBottom: spacing.base,
     borderRadius: radius.md,
@@ -696,8 +693,8 @@ const styles = StyleSheet.create({
   },
   spinnerLayer: { ...StyleSheet.absoluteFillObject },
   ringCenter: { flexDirection: 'row', alignItems: 'baseline' },
-  ringScore: { fontFamily: fontFamilies.bold, letterSpacing: -1, color: colors.gray900 },
-  ringPct: { fontFamily: fontFamilies.bold, color: colors.gray900, marginLeft: 1 },
+  ringScore: { fontFamily: fontFamilies.bold, letterSpacing: -1, color: colors.ink },
+  ringPct: { fontFamily: fontFamilies.bold, color: colors.ink, marginLeft: 1 },
   verdict: { flex: 1, minWidth: 0, gap: 4 },
   verdictText: { fontFamily: fontFamilies.bold, fontSize: 18, lineHeight: 24, letterSpacing: -0.2 },
   retain: { marginTop: spacing.base },
@@ -735,57 +732,17 @@ const styles = StyleSheet.create({
   waitAction: { gap: spacing.sm },
   lines: { gap: 2 },
   small: { fontFamily: fontFamilies.regular, fontSize: 13.5, lineHeight: 19, color: colors.inkMuted, textAlign: 'center' },
-  errorText: { fontFamily: fontFamilies.regular, fontSize: 13, color: colors.inkMuted },
+  errorText: { ...typography.small, color: colors.inkMuted },
   retry: { fontFamily: fontFamilies.semiBold, fontSize: 15, color: colors.roseDeep, marginTop: 6 },
   // modal
   modalSafe: { flex: 1, backgroundColor: colors.bg },
-  modalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.base,
-    paddingVertical: spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderMuted,
-  },
-  modalTitle: { fontFamily: fontFamilies.semiBold, fontSize: 18, color: colors.ink },
-  modalClose: {
-    width: 36,
-    height: 36,
-    borderRadius: radius.full,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.gray100,
-  },
   modalScroll: { flex: 1 },
-  modalContent: { padding: spacing.base, gap: spacing.md },
-  modalScoreHead: { alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.sm },
-  modalScoreLabel: { fontFamily: fontFamilies.bold, fontSize: 18 },
+  modalContent: { padding: spacing.base, paddingTop: spacing.sm, gap: spacing.md },
+  modalScoreHead: { alignItems: 'center', gap: spacing.sm, paddingBottom: spacing.sm },
+  modalScoreLabel: { ...typography.h4 },
   modalScoreSub: { fontFamily: fontFamilies.regular, fontSize: 15, lineHeight: 21, color: colors.ink, textAlign: 'center' },
   // Breakdown (détail du calcul)
-  bdTitle: {
-    fontFamily: fontFamilies.bold,
-    fontSize: 15,
-    color: colors.ink,
-    marginBottom: spacing.sm,
-  },
-  bdRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingVertical: 5,
-  },
-  bdDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    flexShrink: 0,
-  },
-  bdLabel: {
-    flex: 1,
-    fontFamily: fontFamilies.regular,
-    fontSize: 13,
-    lineHeight: 18,
-    color: colors.inkMuted,
-  },
+  bdTitle: { ...typography.smallSemiBold, color: colors.ink, marginBottom: spacing.xs },
+  bdRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, paddingVertical: 5 },
+  bdLabel: { ...typography.small, flex: 1, minWidth: 0, color: colors.ink },
 })

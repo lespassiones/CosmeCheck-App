@@ -1,16 +1,13 @@
 /**
  * ProductRow : ligne d'ingrédient dans la liste détaillée d'une analyse.
  *
- * Refonte du 28/09/2026 (sur maquette) : une ligne de TABLEAU, sans libellé de
- * couleur en texte.
- *   - à gauche, le rang dans la composition (« 01 ») puis une pastille de
- *     couleur (vert, jaune, orange, rouge ; gris si non reconnu) ;
- *   - le nom INCI en gras, puis « traduction · fonction » sur une seule ligne,
- *     ou « Non reconnu », ou « Dans tes restrictions » ;
- *   - à droite, le badge « ≤ 1 % » (ingrédient en trace), l'icône d'alerte si
- *     l'ingrédient est dans les restrictions, et le chevron vers la fiche.
- * Les séparateurs sont portés par la ligne (`first` = pas de filet au-dessus) ;
- * le cadre du tableau est posé par le parent.
+ * La liste, c'est la bande du produit posée debout (01/01/2027) : à gauche, le trait de
+ * l'ingrédient, à la même couleur et à la même place, presque collé au suivant. Puis :
+ *   - sa place dans la liste, et son nom en gras ;
+ *   - « traduction · fonction » sur une seule ligne, ou « Non reconnu », ou « Tu l'évites » ;
+ *   - à droite, le chevron vers sa fiche.
+ * Le filet ne passe que sous les mots : rien ne coupe la bande. « Moins de 1 % » est dit une
+ * fois pour toutes, au-dessus du premier concerné (`IngredientTable`).
  *
  * Purement présentationnel : `onPress(slug)` est émis uniquement si un slug
  * existe. Tap sur toute la ligne.
@@ -22,24 +19,22 @@ import { HapticPressable as Pressable } from '@/components/shared/HapticPressabl
 import { Ionicons } from '@expo/vector-icons'
 
 import { colors } from '@/constants/colors'
-import { fontFamilies } from '@/constants/typography'
-import { normalizeColor, type AnalyseItem } from '@/lib/analysis/types'
+import { spacing } from '@/constants/spacing'
+import { typography } from '@/constants/typography'
+import { traitColor } from '@/lib/analysis/colorWords'
+import { colorOf } from '@/lib/analysis/composition'
+import type { AnalyseItem } from '@/lib/analysis/types'
+import { inciName } from '@/lib/utils/inciName'
 
 interface Props {
   item: AnalyseItem
   onPress: (slug: string) => void
   isRestricted?: boolean
+  /** Celui qu'elle vient de toucher sur la bande. */
   isHighlighted?: boolean
   /** Première ligne du tableau : pas de filet au-dessus. */
   first?: boolean
 }
-
-/** Capitalise chaque mot d'un nom INCI ("aqua" → "Aqua"). */
-function prettyName(s: string): string {
-  return s.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase())
-}
-
-const UNKNOWN_DOT = '#9CA3AF'
 
 const ProductRowBase: FC<Props> = ({
   item,
@@ -49,59 +44,43 @@ const ProductRowBase: FC<Props> = ({
   first = false,
 }) => {
   const slug = item.slug
-  const hasSlug = !!slug
-  const displayName = prettyName(item.name ?? item.input ?? '-')
-  const effective = normalizeColor(item.colorRating ?? item.dbColorRating ?? null)
-  const showThreshold =
-    item.thresholdContext === 'after_fragrance' || item.thresholdContext === 'after_preservative'
-  const dotColor = effective ? colors.rating[effective].DEFAULT : UNKNOWN_DOT
-  const rank = String(item.position).padStart(2, '0')
+  const displayName = inciName(item.name ?? item.input ?? '-')
 
-  // Sous-titre sur une ligne : restriction d'abord, sinon « traduction · fonction ».
+  // Sous-titre sur une ligne : ce qu'elle évite d'abord, sinon « traduction · fonction ».
   const sub = isRestricted
-    ? 'Dans tes restrictions'
+    ? "Tu l'évites"
     : [item.translationFr, item.primaryFunction].filter(Boolean).join(' · ') ||
       (item.matchKind == null ? 'Non reconnu' : '')
 
   return (
     <Pressable
-      onPress={() => hasSlug && onPress(slug as string)}
-      disabled={!hasSlug}
-      accessibilityRole={hasSlug ? 'button' : undefined}
-      accessibilityLabel={
-        hasSlug ? `${item.position}. Voir la fiche de ${displayName}` : `${item.position}. ${displayName}`
-      }
+      onPress={() => slug && onPress(slug)}
+      disabled={!slug}
+      accessibilityRole={slug ? 'button' : 'text'}
+      accessibilityLabel={`${item.position}. ${displayName}${sub ? `, ${sub}` : ''}`}
+      accessibilityHint={slug ? 'Ouvre sa fiche' : undefined}
       style={({ pressed }) => [
         styles.row,
-        !first && styles.rowDivider,
-        isRestricted && styles.rowRestricted,
         isHighlighted && styles.rowHighlighted,
-        pressed && hasSlug && styles.rowPressed,
+        pressed && slug && styles.rowPressed,
       ]}
     >
-      <Text style={styles.rank}>{rank}</Text>
-      <View style={[styles.dot, { backgroundColor: dotColor }]} />
-
-      <View style={styles.nameCol}>
-        <Text style={styles.name} numberOfLines={1}>
-          {displayName}
-        </Text>
-        {sub ? (
-          <Text style={styles.sub} numberOfLines={1}>
-            {sub}
+      <View style={[styles.trait, { backgroundColor: traitColor(colorOf(item)) }]} />
+      <View style={[styles.words, !first && styles.divided]}>
+        <Text style={styles.rank}>{item.position}</Text>
+        <View style={styles.nameCol}>
+          <Text style={styles.name} numberOfLines={1}>
+            {displayName}
           </Text>
-        ) : null}
-      </View>
-
-      {showThreshold ? (
-        <View style={styles.traceBadge}>
-          <Text style={styles.traceText}>≤ 1 %</Text>
+          {sub ? (
+            <Text style={[styles.sub, isRestricted && styles.subRestricted]} numberOfLines={1}>
+              {sub}
+            </Text>
+          ) : null}
         </View>
-      ) : null}
-      {isRestricted ? (
-        <Ionicons name="warning-outline" size={18} color={colors.rating.orange.text} />
-      ) : null}
-      {hasSlug ? <Ionicons name="chevron-forward" size={16} color={colors.inkLight} /> : null}
+        {isRestricted ? <Ionicons name="alert-circle" size={18} color={colors.rating.rouge.DEFAULT} /> : null}
+        {slug ? <Ionicons name="chevron-forward" size={16} color={colors.inkLight} /> : null}
+      </View>
     </Pressable>
   )
 }
@@ -109,65 +88,25 @@ const ProductRowBase: FC<Props> = ({
 export const ProductRow = memo(ProductRowBase)
 
 const styles = StyleSheet.create({
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    backgroundColor: colors.surface,
-  },
-  rowDivider: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
-  },
-  rowRestricted: {
-    backgroundColor: '#FFF4EC',
-  },
-  rowHighlighted: {
-    backgroundColor: colors.roseSoft,
-  },
-  rowPressed: {
-    opacity: 0.6,
-  },
-  rank: {
-    width: 22,
-    fontFamily: fontFamilies.regular,
-    fontSize: 13,
-    color: colors.inkLight,
-    fontVariant: ['tabular-nums'],
-  },
-  dot: {
-    width: 9,
-    height: 9,
-    borderRadius: 5,
-  },
-  nameCol: {
+  row: { flexDirection: 'row', paddingLeft: spacing.md },
+  rowHighlighted: { backgroundColor: colors.gray100 },
+  rowPressed: { opacity: 0.6 },
+  trait: { width: 7, alignSelf: 'stretch', marginVertical: 1, borderRadius: 1 },
+  words: {
     flex: 1,
     minWidth: 0,
+    minHeight: 58,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    marginLeft: spacing.sm,
+    paddingVertical: spacing.sm,
+    paddingRight: spacing.md,
   },
-  name: {
-    fontFamily: fontFamilies.semiBold,
-    fontSize: 15,
-    color: colors.ink,
-  },
-  sub: {
-    fontFamily: fontFamilies.regular,
-    fontSize: 12.5,
-    color: colors.inkMuted,
-    marginTop: 2,
-  },
-  traceBadge: {
-    backgroundColor: colors.gray100,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    borderRadius: 9999,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-  },
-  traceText: {
-    fontFamily: fontFamilies.medium,
-    fontSize: 11,
-    color: colors.inkMuted,
-  },
+  divided: { borderTopWidth: 1, borderTopColor: colors.borderMuted },
+  rank: { ...typography.xs, minWidth: 20, color: colors.inkMuted, textAlign: 'center', fontVariant: ['tabular-nums'] },
+  nameCol: { flex: 1, minWidth: 0 },
+  name: { ...typography.smallSemiBold, color: colors.ink },
+  sub: { ...typography.xs, color: colors.inkMuted },
+  subRestricted: { ...typography.xsSemiBold, color: colors.rating.rouge.text },
 })

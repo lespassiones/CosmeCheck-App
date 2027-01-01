@@ -19,6 +19,8 @@ function toneOf(rating: string | null | undefined): BandTone {
 interface ReadItem {
   position?: number | null
   colorRating?: string | null
+  /** La couleur de l'ingrédient le plus proche, quand le sien n'est pas sûr : celle de la liste. */
+  dbColorRating?: string | null
 }
 
 /** `null` : rien à dessiner (liste vide, ou aucun ingrédient reconnu). */
@@ -27,7 +29,7 @@ export function bandOf(items: readonly ReadItem[] | null | undefined): BandTone[
   const ordered = items.every((i) => typeof i.position === 'number')
     ? [...items].sort((a, b) => (a.position as number) - (b.position as number))
     : items
-  const band = ordered.map((i) => toneOf(i.colorRating))
+  const band = ordered.map((i) => toneOf(i.colorRating ?? i.dbColorRating))
   return band.some((tone) => tone !== null) ? band : null
 }
 

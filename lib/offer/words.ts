@@ -249,6 +249,47 @@ export const noAnswerLine = (when: string | null): string =>
 export const premiumUsedLine = (rules: OfferRules): string =>
   `Tu as utilisé ${rules.premiumPerDay ? `tes ${rules.premiumPerDay} réponses` : 'tes réponses'} d'aujourd'hui. Elles reviennent demain.`
 
+// ── L'analyse complète ───────────────────────────────────────────────────
+
+/** « A », « A ni B », « A, B ni C ». */
+const neither = (names: readonly string[]): string =>
+  names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} ni ${names[names.length - 1]}`
+
+/**
+ * Ce que dit la liste d'ingrédients (`lib/analysis/composition`). Aucun mot technique :
+ * ni « spectre », ni « top 5 », ni « pénalité ». On dit combien il y en a.
+ */
+export const COMPOSITION = {
+  title: (n: number): string => (n > 1 ? `Ses ${n}${NB}ingrédients` : 'Son ingrédient'),
+  order: (water: boolean): string => `Au début, ce qu'il y a le plus${water ? `${NB}: ici, de l'eau` : ''}.`,
+  /** Les premiers font presque tout le produit : leur couleur compte plus que celle des derniers. */
+  mainClean: (total: number): string =>
+    `${total > 1 ? `Ses ${total}${NB}premiers sont verts` : 'Le premier est vert'}${NB}: rien à signaler dans ce qu'il y a le plus.`,
+  mainBad: (names: readonly string[], total: number): { strong: string; after: string } => ({
+    strong: `${names.length} de ses ${total}${NB}premiers`,
+    after: ` ${names.length > 1 ? 'sont notés' : 'est noté'} orange ou rouge${NB}: ${names.join(', ')}.`,
+  }),
+  /** La nuance : mal noté, mais presque pas dedans. `null` : rien à nuancer. */
+  traces: (traces: number, total: number): string | null => {
+    if (traces === 0) return null
+    const who =
+      traces < total
+        ? traces > 1 ? `${traces}${NB}des moins bien notés sont` : 'Un des moins bien notés est'
+        : traces > 1 ? `Les ${traces}${NB}moins bien notés sont` : 'Le moins bien noté est'
+    return `${who} en toute petite quantité${NB}: moins de 1${NB}%.`
+  },
+  /** Dans la liste, au-dessus du premier concerné. */
+  fromHere: `À partir d'ici, moins de 1${NB}% de chaque`,
+  open: (n: number): string => (n > 1 ? `Voir les ${n} ingrédients` : 'Voir son ingrédient'),
+  /** Sous sa bande, en haut de la fiche. */
+  count: (n: number): string => `${n}${NB}ingrédient${s(n)}`,
+  found: "Ce qu'on y trouve",
+  onlyWithout: "Ce qu'on n'y trouve pas",
+  moreFound: (n: number): string => (n > 1 ? `Voir les ${n} autres` : "Voir l'autre"),
+  without: (names: readonly string[]): string => `Sans ${neither(names)}`,
+  moreWithout: (n: number): string => `et ${n} autre${s(n)} famille${s(n)}`,
+}
+
 export const CONSENT_ASK = {
   text: "Pour savoir s'il te va, j'ai besoin de ton accord sur tes réponses.",
   button: 'Lire et décider',

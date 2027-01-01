@@ -19,7 +19,7 @@ import { AnimatedGaugeFill } from '@/components/design/motion'
 import { QuietButton } from '@/components/design/QuietButton'
 import { WhiteCard } from '@/components/design/WhiteCard'
 import { BetterRow, WaitingRow } from '@/components/offer/BetterRow'
-import { scoreColor } from '@/components/offer/ProductTile'
+import { scoreColor, scoreFill } from '@/components/offer/ProductTile'
 import { fadeUp, softScaleIn } from '@/components/onboarding/flow/motion'
 import { ProductPhoto } from '@/components/onboarding/flow/product'
 import { PrimaryButton } from '@/components/onboarding/flow/ui'
@@ -96,7 +96,7 @@ const Best: FC<{ product: BetterProduct; scored: boolean; onOpen: () => void }> 
         <Text style={styles.bestName} numberOfLines={3}>{product.name}</Text>
         <Text style={[styles.bestScore, { color: scoreColor(product.score) }]}>{scoreText(product.score, scored)}</Text>
         <View style={styles.gauge}>
-          <AnimatedGaugeFill percent={product.score} color={scoreColor(product.score)} delay={200} duration={700} />
+          <AnimatedGaugeFill percent={product.score} color={scoreFill(product.score)} delay={200} duration={700} />
         </View>
       </View>
     </View>

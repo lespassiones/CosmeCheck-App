@@ -68,11 +68,12 @@ const WORD_TONE: Record<QuickVerdict['starTone'], VerdictTone | null> = {
   unknown: null,
 }
 
+/** Le mot se lit sur son fond clair : la version foncée de la couleur, pas celle des étoiles. */
 const TONE: Record<VerdictTone, { fg: string; bg: string }> = {
-  vert: { fg: colors.rating.vert.DEFAULT, bg: colors.rating.vert.bg },
-  jaune: { fg: colors.rating.jaune.DEFAULT, bg: colors.rating.jaune.bg },
-  orange: { fg: colors.rating.orange.DEFAULT, bg: colors.rating.orange.bg },
-  rouge: { fg: colors.rating.rouge.DEFAULT, bg: colors.rating.rouge.bg },
+  vert: { fg: colors.rating.vert.text, bg: colors.rating.vert.bg },
+  jaune: { fg: colors.rating.jaune.text, bg: colors.rating.jaune.bg },
+  orange: { fg: colors.rating.orange.text, bg: colors.rating.orange.bg },
+  rouge: { fg: colors.rating.rouge.text, bg: colors.rating.rouge.bg },
 }
 
 /** « Qualité de la formule » : les étoiles se posent une à une, puis le mot. */

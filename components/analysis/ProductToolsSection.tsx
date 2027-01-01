@@ -18,9 +18,9 @@ import { Ionicons } from '@expo/vector-icons'
 
 import { WhiteCard } from '@/components/design/WhiteCard'
 import { colors } from '@/constants/colors'
-import { fontFamilies, typography } from '@/constants/typography'
+import { typography } from '@/constants/typography'
 import { spacing } from '@/constants/spacing'
-import type { ColorRating } from '@/lib/analysis/types'
+import type { AnalyseItem } from '@/lib/analysis/types'
 import { ReportProductErrorSheet } from './ReportProductErrorSheet'
 import { SubmitProductPhotosSheet } from './SubmitProductPhotosSheet'
 import { ScoreExplainerSheet } from './ScoreExplainerSheet'
@@ -34,8 +34,8 @@ interface Props {
   hasImage: boolean
   /** Note /20 affichée (verdict plafonné) — pour l'explication de la note. */
   score: number | null
-  /** Répartition couleur des ingrédients de ce produit. */
-  counts: Record<ColorRating | 'unknown', number>
+  /** Ses ingrédients, pour expliquer sa note avec sa propre bande. */
+  items: AnalyseItem[]
 }
 
 export const ProductToolsSection: FC<Props> = ({
@@ -45,7 +45,7 @@ export const ProductToolsSection: FC<Props> = ({
   category,
   hasImage,
   score,
-  counts,
+  items,
 }) => {
   const [errorOpen, setErrorOpen] = useState(false)
   const [photoOpen, setPhotoOpen] = useState(false)
@@ -117,7 +117,7 @@ export const ProductToolsSection: FC<Props> = ({
         productName={productName}
         category={category}
         score={score}
-        counts={counts}
+        items={items}
       />
     </WhiteCard>
   )
@@ -150,24 +150,17 @@ const ToolRow: FC<{
 
 const styles = StyleSheet.create({
   title: { ...typography.cardTitle, color: colors.ink },
-  rows: { marginTop: spacing.sm },
+  rows: { marginTop: spacing.xs },
   row: {
+    minHeight: 60,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    paddingVertical: spacing.md,
+    paddingVertical: 10,
   },
-  rowDivider: {
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
-  },
+  rowDivider: { borderBottomWidth: 1, borderBottomColor: colors.borderMuted },
   rowPressed: { opacity: 0.55 },
   rowText: { flex: 1, minWidth: 0 },
-  rowLabel: { fontFamily: fontFamilies.medium, fontSize: 14.5, color: colors.ink },
-  rowHint: {
-    fontFamily: fontFamilies.regular,
-    fontSize: 12,
-    color: colors.inkMuted,
-    marginTop: 2,
-  },
+  rowLabel: { ...typography.smallMedium, color: colors.ink },
+  rowHint: { ...typography.xs, color: colors.inkMuted, marginTop: 1 },
 })
