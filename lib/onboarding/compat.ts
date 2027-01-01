@@ -45,7 +45,7 @@ import {
   type RestrictionKey,
   type WatchItem,
 } from '@/lib/onboarding/content'
-import { rank, type HarshWash } from '@/lib/onboarding/promise'
+import type { HarshWash } from '@/lib/onboarding/promise'
 import {
   colorKey,
   findPositives,
@@ -70,8 +70,8 @@ export interface OnboardingCompat {
 
 export interface CompatInput extends VerdictInput {
   goals?: readonly ProfileGoal[]
-  /** Ce qui lave fort, quand le verdict vient de le dire : « 2e sur 19 ». */
-  wash?: (HarshWash & { total: number }) | null
+  /** Ce qui lave fort, quand le verdict vient de le dire. */
+  wash?: HarshWash | null
 }
 
 /** Ce qu'un actif apprécié sert, côté objectifs (`does` de la liste du verdict). */
@@ -267,7 +267,7 @@ function buildBadPoints(ctx: {
 }
 
 /**
- * « Un sulfate, 2e sur 19 : il lave fort pour ta peau sèche ». Rien si sa peau n'a
+ * « Un sulfate : il lave fort pour ta peau sèche ». Rien si sa peau n'a
  * pas de raison d'en souffrir, ni si elle évite déjà cet ingrédient (c'est alors dit).
  */
 function washLine(input: CompatInput): { line: string; slug: string } | null {
@@ -279,7 +279,7 @@ function washLine(input: CompatInput): { line: string; slug: string } | null {
     (input.avoidIngredients ?? []).some((i) => i.slug === wash.slug)
   if (!word || avoided) return null
   const what = wash.kind === 'sulfate' ? 'Un sulfate' : 'Un vrai savon'
-  return { line: `${what}, ${rank(wash.position)} sur ${wash.total} : il lave fort pour ta peau ${word}`, slug: wash.slug }
+  return { line: `${what} : il lave fort pour ta peau ${word}`, slug: wash.slug }
 }
 
 // ── Score ────────────────────────────────────────────────────────────────

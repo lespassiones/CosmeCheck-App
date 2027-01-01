@@ -29,7 +29,7 @@ import { phCapture } from '@/lib/analytics/posthog'
 import { haptic } from '@/lib/haptics'
 import type { ScannedProduct } from '@/lib/onboarding/draft'
 import type { ReadIngredient } from '@/lib/onboarding/productLookup'
-import { BANNED_ADVICE, BANNED_TITLE, HOW_LINK, type Gem, type PromiseAnswer } from '@/lib/onboarding/promise'
+import { AMOUNT, BANNED_ADVICE, BANNED_TITLE, HOW_LINK, type Gem, type PromiseAnswer } from '@/lib/onboarding/promise'
 import { readProduct, type ProductReading } from '@/lib/onboarding/promiseVerdict'
 import { buildQuickVerdict, type QuickVerdict } from '@/lib/onboarding/verdict'
 import { EASE_OUT, RM, fade, fadeUp } from '@/components/onboarding/flow/motion'
@@ -58,20 +58,24 @@ const GEM_AFTER = 750
 const LIST_AFTER = 750
 const ASK_AFTER = 700
 
-/** Une place citée (« 2e sur 21 ») : elle ressort dans la phrase et ne se coupe pas. */
-const CITED = /(\d{1,3}(?:er|e)(?: ingrédient)? sur \d{1,3})/
+/** La quantité ressort dans la phrase. La place, entre parenthèses, reste discrète et ne se coupe pas. */
+const LOUD = new RegExp(`(${Object.values(AMOUNT).join('|')})`, 'i')
+const PLACE = /\([^)]* sur la liste\)/
 
 const Cited: FC<{ text: string; color: string }> = ({ text, color }) => (
   <>
-    {text.split(CITED).map((part, i) =>
-      i % 2 === 1 ? (
-        <Text key={i} style={{ color, fontFamily: fontFamilies.bold }}>
-          {part.replace(/ /g, '\u00a0')}
-        </Text>
-      ) : (
-        part
-      ),
-    )}
+    {text
+      .replace(PLACE, (place) => place.replace(/ /g, '\u00a0'))
+      .split(LOUD)
+      .map((part, i) =>
+        i % 2 === 1 ? (
+          <Text key={i} style={{ color, fontFamily: fontFamilies.bold }}>
+            {part}
+          </Text>
+        ) : (
+          part
+        ),
+      )}
   </>
 )
 

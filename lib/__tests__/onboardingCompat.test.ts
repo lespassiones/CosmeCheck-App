@@ -301,13 +301,13 @@ describe('buildOnboardingCompat : le verdict ne s’oublie pas (01/01/2027)', ()
     m('PARFUM', 'Jaune', ['parfum-synthese']),
     m('PEG-40 HYDROGENATED CASTOR OIL', 'Orange'),
   )
-  const wash = { kind: 'sulfate' as const, slug: 'sodium-laureth-sulfate', position: 2, total: 19 }
+  const wash = { kind: 'sulfate' as const, slug: 'sodium-laureth-sulfate', position: 2 }
   const input: CompatInput = { ...base, score: 11, skin: 'seche', sensitive: true, matches: shower, ingredientCount: 19 }
 
   it('il lave avec un sulfate : dit en premier pour une peau sèche, sans changer la note', () => {
     const said = buildOnboardingCompat({ ...input, wash })!
     const silent = buildOnboardingCompat(input)!
-    expect(said.badPoints[0]).toBe('Un sulfate, 2e sur 19 : il lave fort pour ta peau sèche')
+    expect(said.badPoints[0]).toBe('Un sulfate : il lave fort pour ta peau sèche')
     expect(said.badPoints[1]).toBe('Contient du parfum, que tu veux éviter')
     expect(said.score).toBe(silent.score)
     expect(said.badPoints.length).toBeLessThanOrEqual(3)
@@ -317,9 +317,9 @@ describe('buildOnboardingCompat : le verdict ne s’oublie pas (01/01/2027)', ()
     const c = buildOnboardingCompat({
       ...input,
       skin: 'normale',
-      wash: { kind: 'savon', slug: 'sodium-palmate', position: 1, total: 12 },
+      wash: { kind: 'savon', slug: 'sodium-palmate', position: 1 },
     })!
-    expect(c.badPoints[0]).toBe('Un vrai savon, 1er sur 12 : il lave fort pour ta peau sensible')
+    expect(c.badPoints[0]).toBe('Un vrai savon : il lave fort pour ta peau sensible')
   })
 
   it('rien de plus si sa peau n’a pas de raison d’en souffrir, ou sans son accord', () => {

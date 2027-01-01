@@ -177,7 +177,7 @@ export async function fetchPopularProducts(max = 6): Promise<ScannedProduct[]> {
  * `ok: false` quand la lecture a échoué (réseau, délai du rôle anonyme) : le
  * verdict ne doit alors RIEN conclure, surtout pas « rien à signaler ».
  * `list` : TOUTE la liste, dans l'ordre de l'emballage, ingrédients non reconnus
- * compris. C'est elle qui donne les places (« 2e sur 21 »).
+ * compris. C'est elle qui donne les places (« 2e sur la liste »).
  */
 export type IngredientRead = { matches: MatchedIngredient[]; count: number; ok: boolean; list: ReadIngredient[] }
 

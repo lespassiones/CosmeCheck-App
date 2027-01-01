@@ -8,14 +8,15 @@
  *   1. `answerPromise` : ce produit a-t-il de quoi faire ce qu'il promet ?
  *   2. `gem`           : la phrase vraie et surprenante sur CE produit.
  *
- * Règles : on cite un ingrédient et sa PLACE, jamais un pourcentage (sous 1 %,
- * l'ordre est libre : règlement 1223/2009, article 19). On ne dit jamais qu'un
- * ingrédient est absent (la liste peut être ancienne) ni qu'un produit « ne
- * marche pas » : on dit ce qu'on a reconnu. Chaque phrase est un constat sur la
- * liste, jamais un avis sur la marque, et la personne peut toujours lire d'où il
- * vient (« Comment je le sais ? », `HOW_*`). C'est aussi ce qui a protégé Yuka en
- * appel : des critères « parfaitement explicités au consommateur » (cour d'appel
- * d'Aix-en-Provence, 08/12/2022, n° 21/14555).
+ * Règles : on cite un ingrédient et sa QUANTITÉ en mots (`AMOUNT`), sa place
+ * ensuite, jamais un pourcentage (sous 1 %, l'ordre est libre : règlement
+ * 1223/2009, article 19). On ne dit jamais qu'un ingrédient est absent (la liste
+ * peut être ancienne) ni qu'un produit « ne marche pas » : on dit ce qu'on a
+ * reconnu. Chaque phrase est un constat sur la liste, jamais un avis sur la marque,
+ * et la personne peut toujours lire d'où il vient (« Comment je le sais ? »,
+ * `HOW_*`). C'est aussi ce qui a protégé Yuka en appel : des critères
+ * « parfaitement explicités au consommateur » (cour d'appel d'Aix-en-Provence,
+ * 08/12/2022, n° 21/14555).
  */
 
 export interface Ing {
@@ -236,7 +237,7 @@ export const BANNED_ADVICE = "Demande l'avis d'un pharmacien ou d'un médecin av
 
 export const HOW_LINK = 'Comment je le sais ?'
 export const HOW_LIST =
-  "Je lis la liste d'ingrédients de l'emballage. La loi oblige à la ranger du plus présent au moins présent. Sous 1 %, l'ordre est libre : je te donne donc une place, jamais une dose."
+  "Je lis la liste d'ingrédients de l'emballage. Elle commence par ce qu'il y a le plus : c'est la loi. Plus un ingrédient est loin, moins il y en a. Sous 1 %, l'ordre est libre : je ne te donne donc jamais de dose."
 export const HOW_KNOWN =
   "Ensuite, je cherche les ingrédients connus pour sa promesse. Si je n'en reconnais aucun, ça ne veut pas dire qu'il ne marche pas. Je te dis ce que je lis, pas ce que je pense de la marque."
 export const HOW_DATE = 'Une liste peut changer : celle de ton emballage fait foi.'
@@ -267,6 +268,8 @@ export interface PromiseAnswer {
   level: PromiseLevel
   title: string
   detail: string
+  /** L'ingrédient dont parle la phrase, s'il y en a un. */
+  cites: { label: string; place: number; main: boolean } | null
 }
 const YES = "D'après sa liste, il a de quoi tenir sa promesse."
 const SOME = "D'après sa liste, un petit peu."
@@ -274,6 +277,26 @@ const NONE = "Dans sa liste, je n'ai rien reconnu pour ça."
 
 /** « 1er », « 2e », « 17e ». */
 export const rank = (n: number): string => (n === 1 ? '1er' : `${n}e`)
+
+/**
+ * Ce que la place dit de la quantité (consigne de Brian, 01/01/2027). « 15e sur 18 »
+ * ne parlait à personne : presque personne ne sait que plus un ingrédient est loin,
+ * moins il y en a. On dit donc la quantité d'abord, la place ensuite, et seulement
+ * ce qui est sûr :
+ *   - dans les cinq premiers, avant `lateFrom` : un des ingrédients principaux ;
+ *   - à partir de `lateFrom` : il y en a très peu ;
+ *   - après le dixième : il y en a peu (la liste descend : un onzième ingrédient ne
+ *     peut pas faire plus d'un onzième du produit) ;
+ *   - entre les deux : ni quantité, ni place.
+ */
+export const AMOUNT = {
+  main: 'un des ingrédients principaux',
+  little: 'il y en a peu',
+  tiny: 'il y en a très peu',
+} as const
+const MAIN_UP_TO = 5
+
+const onList = (position: number): string => `(${rank(position)} sur la liste)`
 
 const HARSH = /^sodium-(lauryl|laureth)-sulfate$|^ammonium-(lauryl|laureth)-sulfate$/
 const MILD = /glucoside$|^cocamidopropyl-betaine$|^coco-betaine$|isethionate$|glutamate$|sarcosinate$|taurate$|amphoacetate$|^poloxamer|^peg-\d+-glyceryl-|^polyglyceryl-\d+-/
@@ -296,43 +319,68 @@ export function harshWash(list: readonly Ing[]): HarshWash | null {
 }
 
 export function answerPromise(key: PromiseKey, family: Exclude<Family, 'autre'>, list: readonly Ing[]): PromiseAnswer | null {
-  const total = list.length
-  if (key === 'autre' || total < 3 || bannedIn(list)) return null
+  if (key === 'autre' || list.length < 3 || bannedIn(list)) return null
+  const late = lateFrom(list)
+  const isMain = (position: number): boolean => position <= MAIN_UP_TO && position < late
   if (key === 'doux') {
     const harsh = harshWash(list)
     if (harsh?.kind === 'sulfate') {
-      return { key, level: 'moyen', title: 'Il lave avec un sulfate.', detail: `${rank(harsh.position)} sur ${total}. Il mousse et il nettoie beaucoup. Des lavants plus doux existent.` }
+      const main = isMain(harsh.position)
+      const much = main ? `C'est ${AMOUNT.main} ${onList(harsh.position)}. ` : ''
+      return {
+        key,
+        level: 'moyen',
+        title: 'Il lave avec un sulfate.',
+        detail: `${much}Il mousse et il lave fort. Il existe plus doux.`,
+        cites: { label: 'Sulfate', place: harsh.position, main },
+      }
     }
     if (harsh) {
-      return { key, level: 'moyen', title: "C'est un vrai savon.", detail: 'Il lave bien. Un pain ou un gel sans savon respecte mieux la peau.' }
+      return { key, level: 'moyen', title: "C'est un vrai savon.", detail: 'Il lave bien. Un pain ou un gel sans savon respecte mieux la peau.', cites: null }
     }
     const mild = list.find((i) => MILD.test(i.slug ?? ''))
     return mild
-      ? { key, level: 'oui', title: YES, detail: 'Pas de sulfate parmi ses premiers ingrédients.' }
-      : { key, level: 'rien', title: "Dans sa liste, je n'ai pas reconnu ce qui lave.", detail: 'Je ne peux donc pas te dire s\'il est doux.' }
+      ? { key, level: 'oui', title: YES, detail: 'Pas de sulfate parmi les ingrédients principaux.', cites: null }
+      : { key, level: 'rien', title: "Dans sa liste, je n'ai pas reconnu ce qui lave.", detail: "Je ne peux donc pas te dire s'il est doux.", cites: null }
   }
   const known = KNOWN[key]
   const table = family === 'cheveux' && known.cheveux ? known.cheveux : known.soin
-  const late = lateFrom(list)
   const hits = list
     .map((i) => ({ i, k: table.find((t) => t.re.test(i.slug ?? '')) }))
     .filter((h): h is { i: Ing; k: Known } => Boolean(h.k))
-  const place = (h: { i: Ing; k: Known }): string => `${h.k.fr} : ${rank(h.i.position)} sur ${total}`
+  const cite = (h: { i: Ing; k: Known }) => ({ label: h.k.fr, place: h.i.position, main: isMain(h.i.position) })
   const early = hits.filter((h) => h.i.position < late)
   const yes = { key, level: 'oui' as const, title: YES }
   const oil = (h: { k: Known }): boolean => OCCLUSIVES.includes(h.k)
   const best = early.find((h) => h.k.strong && !oil(h)) ?? early.find((h) => h.k.strong) ?? early[0]
   // Un seul ingrédient d'appoint ne suffit pas à dire « oui ».
-  if (best && (best.k.strong || early.length >= 2)) return { ...yes, detail: `${place(best)}. Un ingrédient connu pour ça.` }
+  if (best && (best.k.strong || early.length >= 2)) {
+    const cites = cite(best)
+    return {
+      ...yes,
+      detail: cites.main
+        ? `${cites.label} : ${AMOUNT.main} ${onList(cites.place)}. Il est connu pour ça.`
+        : `${cites.label} : un ingrédient connu pour ça.`,
+      cites,
+    }
+  }
+  // Un actif qui s'utilise à petite dose : en trouver peu est normal, on le dit.
   const small = hits.find((h) => h.k.tiny)
-  if (small) return { ...yes, detail: `${place(small)}. On en met peu, en général : sa place est normale.` }
+  if (small) {
+    return { ...yes, detail: `${small.k.fr} : un ingrédient connu pour ça. Il y en a peu, c'est normal ${onList(small.i.position)}.`, cites: cite(small) }
+  }
   const weak = best ?? hits.find((h) => h.k.strong) ?? hits[0]
   if (weak) {
-    const perfume = fragranceAt(list)
-    const after = perfume && weak.i.position > perfume ? ', après le parfum' : weak.i.position >= late ? ', en fin de liste' : ''
-    return { key, level: 'moyen', title: SOME, detail: after ? `${place(weak)}${after}.` : `${place(weak)}. Il aide un peu pour ça.` }
+    const { position } = weak.i
+    return {
+      key,
+      level: 'moyen',
+      title: SOME,
+      detail: position >= late ? `${weak.k.fr} : ${AMOUNT.tiny} ${onList(position)}.` : `${weak.k.fr} : ça aide un peu.`,
+      cites: cite(weak),
+    }
   }
-  return { key, level: 'rien', title: NONE, detail: "Ça ne veut pas dire qu'il ne marche pas. Je te dis seulement ce que je lis." }
+  return { key, level: 'rien', title: NONE, detail: "Ça ne veut pas dire qu'il ne marche pas. Je te dis seulement ce que je lis.", cites: null }
 }
 
 // ── La phrase qui surprend ───────────────────────────────────────────────
@@ -347,7 +395,7 @@ const STARS: { re: RegExp; label: string; inci: RegExp }[] = [
   { re: /\bargan\b/, label: "L'argan", inci: /^argania-spinosa/ },
   { re: /\bkarite\b|\bshea\b/, label: 'Le karité', inci: /^butyrospermum-parkii/ },
   { re: /\baloe\b/, label: "L'aloe vera", inci: /^aloe-/ },
-  { re: /\bcoco\b|\bcoconut\b/, label: 'La coco', inci: /^cocos-nucifera/ },
+  { re: /\bcoco\b|\bcoconut\b/, label: 'La noix de coco', inci: /^cocos-nucifera/ },
   { re: /\bmiel\b|\bhoney\b/, label: 'Le miel', inci: /^mel(-|$)|^honey/ },
   { re: /\bamandes?\b|\balmond\b/, label: "L'amande", inci: /^prunus-amygdalus-dulcis/ },
   { re: /\bavocat\b|\bavocado\b/, label: "L'avocat", inci: /^persea-gratissima/ },
@@ -411,7 +459,11 @@ export interface Gem {
   text: string
   /** `bon` : à annoncer comme une bonne nouvelle. */
   mood: 'bon' | 'surprise' | 'neutre'
+  /** Place de l'ingrédient dont parle la phrase, pour le montrer sur la liste. */
+  place: number | null
 }
+
+const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
 
 /** « GLYCERIN » et « Glycérine / Glycérol » deviennent « glycérine ». */
 const plain = (i: Ing): string => {
@@ -428,39 +480,44 @@ export function gem(name: string, family: Family, score: number | null, list: re
   const slugOf = (i: Ing): string => i.slug ?? ''
 
   const banned = bannedIn(list)
-  if (banned) return { kind: 'interdit', mood: 'surprise', text: `Sa liste contient ${banned}. C'est interdit dans les soins de la peau en Europe.` }
-  if (total < 3) return { kind: 'court', mood: 'bon', text: `${total} ingrédient${total > 1 ? 's' : ''}, pas un de plus.` }
+  if (banned) return { kind: 'interdit', mood: 'surprise', text: `Sa liste contient ${banned}. C'est interdit dans les soins de la peau en Europe.`, place: null }
+  if (total < 3) return { kind: 'court', mood: 'bon', text: `${total} ingrédient${total > 1 ? 's' : ''}, pas un de plus.`, place: null }
+  const late = lateFrom(list)
 
   const star = (): Gem | null => {
     for (const s of STARS) {
       if (!s.re.test(n)) continue
       const hit = list.find((i) => s.inci.test(slugOf(i)))
       if (!hit) continue
-      const after = fragrance > 0 && hit.position > fragrance
-      const where = `${rank(hit.position)} sur ${total}`
-      if (hit.position <= 5 && !after) return { kind: 'vedette-devant', mood: 'bon', text: `${s.label} de son nom est bien dedans : ${where}.` }
-      if (hit.position > 10 || after) return { kind: 'vedette-loin', mood: 'surprise', text: `${s.label} est dans son nom. Dans sa liste : ${where}${after ? ', après le parfum' : ''}.` }
+      const place = hit.position
+      const after = fragrance > 0 && place > fragrance
+      if (place <= MAIN_UP_TO && !after) {
+        return { kind: 'vedette-devant', mood: 'bon', text: `${s.label} est bien là, et c'est ${AMOUNT.main} ${onList(place)}.`, place }
+      }
+      if (place > 10 || after) {
+        return { kind: 'vedette-loin', mood: 'surprise', text: `${s.label} est bien là, mais ${place >= late ? AMOUNT.tiny : AMOUNT.little} ${onList(place)}.`, place }
+      }
     }
     return null
   }
   const contradiction = (): Gem | null => {
     if (!fragrance) return null
     const g = GENTLE.find((x) => x.re.test(n))
-    return g ? { kind: 'contredit', mood: 'surprise', text: `Son nom dit « ${g.said} ». Sa liste dit parfum : ${rank(fragrance)} sur ${total}.` } : null
+    return g ? { kind: 'contredit', mood: 'surprise', text: `Son nom dit « ${g.said} », mais sa liste contient du parfum.`, place: fragrance } : null
   }
   const alcohol = (): Gem | null => {
-    const a = family === 'autre' ? undefined : list.find((i) => i.position <= 5 && DRY_ALCOHOL.test(slugOf(i)))
-    return a ? { kind: 'alcool', mood: 'surprise', text: `Son ${rank(a.position)} ingrédient sur ${total} est de l'alcool, celui qui assèche.` } : null
+    const a = family === 'autre' ? undefined : list.find((i) => i.position <= MAIN_UP_TO && DRY_ALCOHOL.test(slugOf(i)))
+    return a ? { kind: 'alcool', mood: 'surprise', text: `${capital(AMOUNT.main)} est de l'alcool, celui qui assèche ${onList(a.position)}.`, place: a.position } : null
   }
   const allergens = (): Gem | null => {
     const c = list.filter((i) => i.tags.includes('allergene-parfumant')).length
-    return c >= 3 ? { kind: 'allergenes', mood: 'surprise', text: `Sa liste nomme ${c} allergènes de parfum. La loi oblige à les écrire.` } : null
+    return c >= 3 ? { kind: 'allergenes', mood: 'surprise', text: `Sa liste nomme ${c} allergènes de parfum. La loi oblige à les écrire.`, place: null } : null
   }
   const petroleum = (): Gem | null => {
     if (family === 'autre') return null
     for (const i of list.slice(0, 3)) {
       const o = PETROLEUM.find((x) => x.inci.test(slugOf(i)))
-      if (o) return { kind: 'petrole', mood: 'surprise', text: `Son ${rank(i.position)} ingrédient sur ${total} est ${o.label}.` }
+      if (o) return { kind: 'petrole', mood: 'surprise', text: `${capital(AMOUNT.main)} est ${o.label} ${onList(i.position)}.`, place: i.position }
     }
     return null
   }
@@ -468,15 +525,17 @@ export function gem(name: string, family: Family, score: number | null, list: re
     for (const h of HIDDEN) {
       const hit = list.find((i) => h.inci.test(slugOf(i)))
       if (!hit || hit.position > 10 || (fragrance > 0 && hit.position > fragrance) || h.said.test(n)) continue
-      return { kind: 'cachee', mood: 'bon', text: `Son nom ne le dit pas : il y a ${h.label} dedans, ${rank(hit.position)} sur ${total}.` }
+      const place = hit.position
+      const much = place <= MAIN_UP_TO && place < late ? `, et c'est ${AMOUNT.main} ${onList(place)}` : ' dedans'
+      return { kind: 'cachee', mood: 'bon', text: `Son nom ne le dit pas : il y a ${h.label}${much}.`, place }
     }
     return null
   }
   const short = (): Gem | null =>
-    total * 2 <= MEDIAN ? { kind: 'court', mood: 'bon', text: `${total} ingrédients seulement. La moitié des produits de notre base en ont ${MEDIAN} ou plus.` } : null
+    total * 2 <= MEDIAN ? { kind: 'court', mood: 'bon', text: `${total} ingrédients seulement. La moitié des produits de notre base en ont ${MEDIAN} ou plus.`, place: null } : null
   const first = (): Gem => {
     const [a, b, c] = list.slice(0, 3).map(plain)
-    return { kind: 'premiers', mood: 'neutre', text: `Ce qu'il y a le plus dedans : ${a}, ${b} et ${c}. Tout le reste vient après.` }
+    return { kind: 'premiers', mood: 'neutre', text: `Ce qu'il y a le plus dedans : ${a}, ${b} et ${c}.`, place: null }
   }
 
   const good = score !== null && score >= GOOD_SCORE

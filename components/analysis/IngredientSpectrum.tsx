@@ -3,8 +3,11 @@
  * port du web (CosmetWiki components/analyse/IngredientSpectrum.tsx).
  *
  * Deux rangées de carrés colorés :
- *  - Spectre top 5 : 5 grands carrés (les ~75-99 % de la formule) + n° de position.
- *  - Spectre top 10 : 10 petits carrés (vue élargie).
+ *  - Ses ingrédients principaux : 5 grands carrés (les ~75-99 % de la formule), numérotés.
+ *  - Ses 10 premiers ingrédients : 10 petits carrés (vue élargie).
+ *
+ * Aucun mot technique à l'écran (consigne de Brian, 01/01/2027) : ni « spectre »,
+ * ni « top 5 », ni « rang ». On dit combien il y en a.
  *
  * Chaque carré est tappable et émet `onPositionClick(position)` (1-indexé) —
  * utilisé par le panneau d'analyse pour scroller jusqu'à la ligne d'ingrédient.
@@ -105,10 +108,10 @@ export const IngredientSpectrum = memo(function IngredientSpectrum({
   return (
     <WhiteCard padding={spacing.lg} style={style}>
       <View style={styles.titleRow}>
-        <Text style={styles.h3}>Spectre top 5</Text>
+        <Text style={styles.h3}>Ses ingrédients principaux</Text>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="À quoi sert le spectre top 5 ?"
+          accessibilityLabel="Que montrent ces grands carrés ?"
           hitSlop={8}
           onPress={() => setOpenInfo((v) => (v === 'top5' ? null : 'top5'))}
           style={({ pressed }) => [styles.infoDot, pressed && styles.pressed]}
@@ -119,9 +122,8 @@ export const IngredientSpectrum = memo(function IngredientSpectrum({
 
       {openInfo === 'top5' ? (
         <Text style={styles.infoText}>
-          Les 5 premiers ingrédients représentent la plus grande partie du
-          produit (souvent 75 à 99 %). Un ingrédient non vert ici est critique :
-          il pèse bien plus lourd que le même ingrédient en fin de liste.
+          La liste commence par ce qu'il y a le plus. Ceux-là font presque tout
+          le produit : leur couleur compte plus que celle des derniers.
         </Text>
       ) : null}
 
@@ -155,21 +157,21 @@ export const IngredientSpectrum = memo(function IngredientSpectrum({
         <View style={styles.warnChip}>
           <Text style={styles.warnText}>
             <Text style={styles.warnBold}>Attention : </Text>
-            Parmi les {effectiveTop5.length} ingrédients en quantité importante,{' '}
-            {criticalInTop5} {criticalInTop5 > 1 ? 'sont critiques' : 'est critique'}.
+            {criticalInTop5} de ses ingrédients principaux{' '}
+            {criticalInTop5 > 1 ? 'sont notés' : 'est noté'} orange ou rouge.
           </Text>
         </View>
       ) : allGreenTop5 ? (
         <Text style={styles.okHint}>
-          Top 5 entièrement vert - la majorité de la composition est sans risque connu.
+          Tous verts : rien à signaler dans ce qu'il y a le plus.
         </Text>
       ) : null}
 
       <View style={styles.titleRow}>
-        <Text style={styles.h3small}>Spectre top 10</Text>
+        <Text style={styles.h3small}>Ses 10 premiers ingrédients</Text>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="À quoi sert le spectre top 10 ?"
+          accessibilityLabel="Que montrent ces petits carrés ?"
           hitSlop={8}
           onPress={() => setOpenInfo((v) => (v === 'top10' ? null : 'top10'))}
           style={({ pressed }) => [styles.infoDot, pressed && styles.pressed]}
@@ -180,9 +182,7 @@ export const IngredientSpectrum = memo(function IngredientSpectrum({
 
       {openInfo === 'top10' ? (
         <Text style={styles.infoText}>
-          Une vue élargie sur les 10 premiers ingrédients. Plus le rang est bas
-          (1, 2, 3…), plus l&apos;ingrédient est présent en quantité dans le
-          produit.
+          Les 10 premiers de la liste. Plus on va vers la droite, moins il y en a.
         </Text>
       ) : null}
 
@@ -207,7 +207,7 @@ export const IngredientSpectrum = memo(function IngredientSpectrum({
       </View>
 
       <Text style={styles.footHint}>
-        Touche un carré pour aller à l'ingrédient correspondant.
+        Touche un carré pour voir l'ingrédient.
       </Text>
     </WhiteCard>
   )

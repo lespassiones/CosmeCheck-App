@@ -10,6 +10,7 @@ import type { ScannedProduct } from '@/lib/onboarding/draft'
 import { CONCERN_OPTIONS } from '@/lib/onboarding/content'
 import { productFamily } from '@/lib/onboarding/product'
 import {
+  AMOUNT,
   answerPromise,
   bannedIn,
   gem,
@@ -45,29 +46,24 @@ export interface ProductReading {
   }
 }
 
-/** « 2e sur 21 », « Son 4e ingrédient sur 21 » : la place citée par une phrase. */
-export function citedPlace(text: string | null | undefined): number | null {
-  const m = /\b(\d{1,3})(?:er|e)(?: ingrédient)? sur \d/.exec(text ?? '')
-  return m ? Number(m[1]) : null
-}
-
-/** « glycérine, 2e sur 18 » : l'ingrédient et sa place, seulement quand la réponse est un vrai oui. */
+/** « glycérine, un des ingrédients principaux » : l'ingrédient et sa quantité, seulement quand la réponse est un vrai oui. */
 function citedIngredient(answer: PromiseAnswer | null): string | null {
-  if (answer?.level !== 'oui') return null
-  const m = /^(.+?) : (\d{1,3}(?:er|e) sur \d{1,3})/.exec(answer.detail)
-  return m ? `${m[1].charAt(0).toLowerCase()}${m[1].slice(1)}, ${m[2]}` : null
+  if (answer?.level !== 'oui' || !answer.cites) return null
+  const { label, main } = answer.cites
+  return `${label.charAt(0).toLowerCase()}${label.slice(1)}${main ? `, ${AMOUNT.main}` : ''}`
 }
 
 /**
  * Sous un remplaçant : tient-il aussi la promesse du sien ? « Pour hydrater, il a
- * de quoi : glycérine, 2e sur 18. » `null` quand on ne peut pas l'affirmer.
+ * de quoi : glycérine, un des ingrédients principaux. » `null` quand on ne peut pas
+ * l'affirmer.
  */
 export function promiseKept(promise: PromiseKey | null | undefined, family: Family, list: readonly Ing[]): string | null {
   if (!promise || promise === 'autre' || family === 'autre') return null
   const answer = answerPromise(promise, family, list)
   if (answer?.level !== 'oui') return null
-  const place = citedIngredient(answer)
-  if (place) return `${PROMISE_FOR[promise]}, il a de quoi : ${place}.`
+  const cited = citedIngredient(answer)
+  if (cited) return `${PROMISE_FOR[promise]}, il a de quoi : ${cited}.`
   return `${PROMISE_FOR[promise]} : ${answer.detail.charAt(0).toLowerCase()}${answer.detail.slice(1)}`
 }
 
@@ -84,16 +80,16 @@ const CONCERN_LOOKS_FOR: Partial<Record<SkinConcern, Exclude<PromiseKey, 'autre'
 }
 
 /**
- * Le produit relu en pensant à SES soucis : « Pour tes boutons : niacinamide, 2e
- * sur 21 ». Le premier souci qui trouve un ingrédient connu, sinon rien : on ne
- * dit jamais qu'il manque quelque chose.
+ * Le produit relu en pensant à SES soucis : « Pour tes boutons : niacinamide, un
+ * des ingrédients principaux ». Le premier souci qui trouve un ingrédient connu,
+ * sinon rien : on ne dit jamais qu'il manque quelque chose.
  */
 export function concernLine(concerns: readonly SkinConcern[], family: Family, list: readonly Ing[]): string | null {
   if (family === 'autre' || family === 'cheveux') return null
   for (const c of concerns) {
     const key = CONCERN_LOOKS_FOR[c]
-    const place = key ? citedIngredient(answerPromise(key, family, list)) : null
-    if (place) return `Pour ${CONCERN_OPTIONS.find((o) => o.key === c)?.mine ?? 'ta peau'} : ${place}`
+    const cited = key ? citedIngredient(answerPromise(key, family, list)) : null
+    if (cited) return `Pour ${CONCERN_OPTIONS.find((o) => o.key === c)?.mine ?? 'ta peau'} : ${cited}`
   }
   return null
 }
@@ -130,8 +126,8 @@ export function readProduct(input: {
     source: promise && promise !== 'autre' && family !== 'autre' ? howSource(promise, family) : null,
     gem: phrase,
     banned: bannedIn(list) !== null,
-    answerPlace: citedPlace(answer?.detail),
-    gemPlace: citedPlace(phrase?.text),
+    answerPlace: answer?.cites?.place ?? null,
+    gemPlace: phrase?.place ?? null,
     measure: {
       level: answer?.level ?? 'aucune',
       gem: gemForMeasure(phrase?.kind),

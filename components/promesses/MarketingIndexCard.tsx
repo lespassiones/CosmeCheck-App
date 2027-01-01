@@ -42,7 +42,7 @@ export const MarketingIndexCard: FC<{ metrics: CoherenceResult['metrics'] }> = (
         {total === 0
           ? "La description ne contient aucune promesse d'effet vérifiable, uniquement des mentions générales."
           : unsupportedCount === 0
-            ? 'Toutes les promesses détectées ont au moins un actif documenté dans la composition pour les soutenir. C’est cohérent.'
+            ? 'Chaque promesse a au moins un ingrédient pour la soutenir.'
             : `${unsupportedCount} promesse${unsupportedCount > 1 ? 's' : ''} sur ${total} n’${
                 unsupportedCount > 1 ? 'ont ' : 'a '
               }pas d’ingrédient clair dans la composition pour ${

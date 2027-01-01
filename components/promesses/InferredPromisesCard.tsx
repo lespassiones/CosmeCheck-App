@@ -31,11 +31,10 @@ export const InferredPromisesCard: FC<{ promises: CoherencePromise[] }> = ({ pro
         </View>
         <View style={styles.headerText}>
           <Text style={styles.title}>
-            Promesses déduites de la composition <Text style={styles.count}>({inferred.length})</Text>
+            Il tient aussi ces promesses <Text style={styles.count}>({inferred.length})</Text>
           </Text>
           <Text style={styles.intro}>
-            Des ingrédients de la composition soutiennent ces effets, et la description en parle. On les a
-            ajoutés pour renforcer l&apos;analyse.
+            Ses ingrédients vont dans ce sens, et la description en parle.
           </Text>
         </View>
       </View>
@@ -48,13 +47,12 @@ export const InferredPromisesCard: FC<{ promises: CoherencePromise[] }> = ({ pro
               <View style={styles.itemHead}>
                 <Text style={styles.itemLabel}>{p.label}</Text>
                 <View style={styles.deducedChip}>
-                  <Text style={styles.deducedChipText}>Déduite</Text>
+                  <Text style={styles.deducedChipText}>En plus</Text>
                 </View>
               </View>
               {source ? (
                 <Text style={styles.support}>
-                  Soutien : <Text style={styles.supportName}>{source.name}</Text>{' '}
-                  <Text style={styles.supportPos}>pos. {source.position}</Text>
+                  Grâce à : <Text style={styles.supportName}>{source.name}</Text>
                 </Text>
               ) : null}
               {p.excerpt ? <Text style={styles.excerpt}>« {p.excerpt} »</Text> : null}
@@ -88,7 +86,6 @@ const styles = StyleSheet.create({
   deducedChipText: { fontFamily: fontFamilies.semiBold, fontSize: 10, color: '#166534' },
   support: { fontFamily: fontFamilies.regular, fontSize: 12, color: EMERALD_TEXT },
   supportName: { fontFamily: fontFamilies.medium },
-  supportPos: { fontFamily: fontFamilies.regular, fontSize: 11, color: '#16A34A' },
   excerpt: {
     fontFamily: fontFamilies.regular,
     fontSize: 12,

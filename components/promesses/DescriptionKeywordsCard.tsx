@@ -27,12 +27,12 @@ export const DescriptionKeywordsCard: FC<{
     <WhiteCard padding={spacing.lg}>
       <Text style={styles.title}>Ce qu&apos;on a lu sur l&apos;emballage</Text>
       <Text style={styles.subtitle}>
-        Les promesses extraites (avec leur verdict) et les mentions non analysables côté composition.
+        Ce qu&apos;on a pu vérifier, et ce qu&apos;une liste d&apos;ingrédients ne dit pas.
       </Text>
 
-      <Text style={styles.sectionLabel}>PROMESSES ANALYSÉES</Text>
+      <Text style={styles.sectionLabel}>VÉRIFIÉES</Text>
       {promises.length === 0 ? (
-        <Text style={styles.empty}>Aucune promesse analysable détectée.</Text>
+        <Text style={styles.empty}>Aucune.</Text>
       ) : (
         <View style={styles.chipsWrap}>
           {promises.map((p) => {
@@ -50,9 +50,9 @@ export const DescriptionKeywordsCard: FC<{
         </View>
       )}
 
-      <Text style={[styles.sectionLabel, styles.secondSection]}>PROMESSES NON ANALYSÉES</Text>
+      <Text style={[styles.sectionLabel, styles.secondSection]}>PAS VÉRIFIABLES ICI</Text>
       {unverifiable.length === 0 ? (
-        <Text style={styles.empty}>Toutes les mentions sont rattachées à une promesse analysée.</Text>
+        <Text style={styles.empty}>Aucune : on a tout vérifié.</Text>
       ) : (
         <View style={styles.chipsWrap}>
           {unverifiable.map((u, i) => (

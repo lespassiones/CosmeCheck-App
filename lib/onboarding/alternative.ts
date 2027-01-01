@@ -103,7 +103,7 @@ export interface BetterProduct {
   tone: CompatTone
   /** Ce qui va bien pour elle, 3 lignes au plus. */
   goodPoints: string[]
-  /** « Pour hydrater, il a de quoi : glycérine, 2e sur 18. », quand sa liste l'affirme. */
+  /** « Pour hydrater, il a de quoi : glycérine, un des ingrédients principaux. », quand sa liste l'affirme. */
   promise: string | null
   /** Pour ouvrir sa fiche : sa note au catalogue, sur 20, et sa liste. */
   note?: number | null
@@ -286,8 +286,8 @@ export function containsAvoided(
 
 /**
  * Le score d'un produit pour elle : le sien et ceux qu'on lui propose, par le même
- * calcul. Un ingrédient connu pour son souci (« Pour tes boutons : niacinamide, 2e
- * sur 21 ») passe devant les bons points généraux.
+ * calcul. Un ingrédient connu pour son souci (« Pour tes boutons : niacinamide »)
+ * passe devant les bons points généraux.
  */
 export function compatFor(
   draft: OnboardingDraft,
@@ -310,7 +310,7 @@ export function compatFor(
     goals: draft.goalsTouched ? draft.goals : [],
     personalized: read.ok && draft.consent?.granted === true,
     // Le verdict a répondu « Il lave avec un sulfate » : le score ne l'oublie pas.
-    wash: wash && { ...wash, total: read.list.length },
+    wash,
   })
   if (!compat?.personal) return compat
   const mine = concernLine(draft.concerns, productFamily(product), read.list)

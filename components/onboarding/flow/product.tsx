@@ -143,7 +143,7 @@ export const InciStrip: FC<{
   const high = fitSize(20, fit)
   const small = fitFont(12.5, fit)
   return (
-    <View accessible accessibilityLabel={`Sa liste : ${total} ingrédients, du plus présent au moins présent`}>
+    <View accessible accessibilityLabel={`Sa liste : ${total} ingrédients, de ce qu'il y a le plus à ce qu'il y a le moins`}>
       <View style={{ height: Math.round(small * 1.5) }}>
         {markGroups(cited, total).map(({ at, label }) => (
           // Un vide de chaque côté du numéro : il tombe juste au-dessus de son trait.
@@ -171,8 +171,8 @@ export const InciStrip: FC<{
         })}
       </Animated.View>
       <View style={[styles.stripEnds, { marginTop: fitSize(5, fit) }]}>
-        <Text style={[styles.end, { fontSize: small }]}>Le plus présent</Text>
-        <Text style={[styles.end, { fontSize: small }]}>Le moins présent</Text>
+        <Text style={[styles.end, { fontSize: small }]}>Il y en a le plus</Text>
+        <Text style={[styles.end, { fontSize: small }]}>Il y en a le moins</Text>
       </View>
     </View>
   )

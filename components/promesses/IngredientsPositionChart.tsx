@@ -1,12 +1,14 @@
 /**
- * IngredientsPositionChart — "Où se trouvent les ingrédients clés ?"
- * (twin mobile du web).
+ * IngredientsPositionChart : « Il y en a beaucoup, ou très peu ? »
  *
- * Deux zones côte à côte séparées par un marqueur de seuil ≤ 1 % :
- *   - GAUCHE (verte) : ingrédients efficaces (positions 1 .. seuil-1)
- *   - DROITE (bleue) : ingrédients en trace ≤ 1 % (positions seuil+1 ..)
+ * Deux zones côte à côte, séparées par le parfum (ou le premier conservateur) :
+ *   - GAUCHE (verte) : avant lui, ce qu'il y a le plus ;
+ *   - DROITE (bleue) : après lui, il y en a très peu (moins de 1 %).
  * Chaque ingrédient clé est une pastille teintée par son rating de sécurité.
  * Rendue uniquement si un seuil (parfum/conservateur) existe.
+ *
+ * La quantité se dit en mots (consigne de Brian, 01/01/2027) : « positions 1 à 14 »
+ * et « en trace ≤ 1 % » ne parlaient à personne.
  */
 
 import { type FC } from 'react'
@@ -17,6 +19,7 @@ import { colors } from '@/constants/colors'
 import { spacing, radius } from '@/constants/spacing'
 import { fontFamilies } from '@/constants/typography'
 import type { CoherenceResult } from '@/lib/coherence/types'
+import { rank } from '@/lib/onboarding/promise'
 
 type Key = CoherenceResult['positionSnapshot']['keyIngredients'][number]
 
@@ -45,7 +48,7 @@ const Bubble: FC<{ item: Key }> = ({ item }) => {
         {item.name}
       </Text>
       <Text style={[styles.bubblePos, { color: tone ? tone.pos : colors.inkLight }]}>
-        pos. {item.position}
+        {rank(item.position)}
       </Text>
     </View>
   )
@@ -64,19 +67,18 @@ export const IngredientsPositionChart: FC<{ snapshot: CoherenceResult['positionS
 
   return (
     <WhiteCard padding={spacing.lg}>
-      <Text style={styles.title}>Où se trouvent les ingrédients clés ?</Text>
+      <Text style={styles.title}>Il y en a beaucoup, ou très peu ?</Text>
       <Text style={styles.subtitle}>
-        Tout ce qui est après le parfum (ou le 1ᵉʳ conservateur) est dosé à moins de 1 %, donc avec peu
-        d&apos;effet réel.
+        Une liste commence par ce qu&apos;il y a le plus. Après{' '}
+        {firstFragrancePos !== null ? 'le parfum' : 'le premier conservateur'}, il y en a très peu.
       </Text>
 
       <View style={styles.zones}>
         {/* Zone verte */}
         <View style={[styles.zone, styles.zoneGreen]}>
-          <Text style={[styles.zoneTitle, { color: '#15803D' }]}>Ingrédients efficaces</Text>
-          <Text style={[styles.zoneRange, { color: '#16A34A' }]}>positions 1 à {thresholdPos - 1}</Text>
+          <Text style={[styles.zoneTitle, { color: '#15803D' }]}>Il y en a le plus</Text>
           {before.length === 0 ? (
-            <Text style={[styles.zoneEmpty, { color: '#16A34A' }]}>Aucun ingrédient clé ici.</Text>
+            <Text style={[styles.zoneEmpty, { color: '#15803D' }]}>Rien ici.</Text>
           ) : (
             <View style={styles.bubbles}>
               {before.map((k) => (
@@ -92,17 +94,14 @@ export const IngredientsPositionChart: FC<{ snapshot: CoherenceResult['positionS
           <View style={styles.dividerLine} />
           <View style={styles.dividerDot} />
           <Text style={styles.dividerLabel}>{thresholdLabel}</Text>
-          <Text style={styles.dividerPos}>pos. {thresholdPos}</Text>
+          <Text style={styles.dividerPos}>{rank(thresholdPos)}</Text>
         </View>
 
         {/* Zone bleue */}
         <View style={[styles.zone, styles.zoneBlue]}>
-          <Text style={[styles.zoneTitle, { color: '#0369A1' }]}>En trace ≤ 1 %</Text>
-          <Text style={[styles.zoneRange, { color: '#0284C7' }]}>
-            positions {thresholdPos + 1} à {totalPositions}
-          </Text>
+          <Text style={[styles.zoneTitle, { color: '#0369A1' }]}>Il y en a très peu</Text>
           {after.length === 0 ? (
-            <Text style={[styles.zoneEmpty, { color: '#0284C7' }]}>Aucun ingrédient clé ici.</Text>
+            <Text style={[styles.zoneEmpty, { color: '#0369A1' }]}>Rien ici.</Text>
           ) : (
             <View style={styles.bubbles}>
               {after.map((k) => (
@@ -130,8 +129,7 @@ const styles = StyleSheet.create({
   zone: { flex: 1, padding: spacing.md, minHeight: 130 },
   zoneGreen: { backgroundColor: 'rgba(209,250,229,0.55)' },
   zoneBlue: { backgroundColor: 'rgba(224,242,254,0.55)' },
-  zoneTitle: { fontFamily: fontFamilies.bold, fontSize: 12, textAlign: 'center' },
-  zoneRange: { fontFamily: fontFamilies.regular, fontSize: 10, textAlign: 'center', marginTop: 2, marginBottom: spacing.sm },
+  zoneTitle: { fontFamily: fontFamilies.bold, fontSize: 13, textAlign: 'center', marginBottom: spacing.sm },
   zoneEmpty: { fontFamily: fontFamilies.regular, fontSize: 11, fontStyle: 'italic', textAlign: 'center', opacity: 0.7, marginTop: spacing.sm },
   bubbles: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6 },
   bubble: {

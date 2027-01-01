@@ -156,7 +156,6 @@ const FoundList: FC<{
           <View key={`${c.slug ?? c.name}-${i}`} style={styles.contradictChip}>
             <Ionicons name="warning" size={11} color={colors.verdict.contredite.text} />
             <Text style={styles.contradictName}>{c.name}</Text>
-            <Text style={styles.contradictPos}>pos. {c.position}</Text>
           </View>
         ))}
       </View>
@@ -252,7 +251,6 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   contradictName: { fontFamily: fontFamilies.medium, fontSize: 12, color: colors.verdict.contredite.text },
-  contradictPos: { fontFamily: fontFamilies.regular, fontSize: 10, color: colors.verdict.contredite.text, opacity: 0.8 },
   absenceOk: { fontFamily: fontFamilies.regular, fontSize: 12, color: colors.verdict.tenue.text, marginTop: spacing.md },
   dash: { fontFamily: fontFamilies.regular, fontSize: 12, color: colors.inkLight, marginTop: spacing.md },
 })

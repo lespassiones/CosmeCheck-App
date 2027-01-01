@@ -101,8 +101,7 @@ export const PromisesList: FC<{ promises: CoherencePromise[]; items?: AnalyseIte
       <WhiteCard padding={spacing.lg}>
         <Text style={styles.title}>Promesses</Text>
         <Text style={styles.emptySub}>
-          Aucune promesse vérifiable détectée dans la description (mentions générales : composition,
-          certification, sensorialité…).
+          La description ne promet rien qu&apos;une liste d&apos;ingrédients puisse vérifier.
         </Text>
       </WhiteCard>
     )
@@ -168,7 +167,7 @@ const PromiseRow: FC<{
       {open ? (
         <View style={styles.body}>
           <Text style={styles.coverage}>
-            Couverture par la composition : <Text style={[styles.coverageStrong, { color: tone.text }]}>{promise.score} %</Text>
+            Soutenue par ses ingrédients : <Text style={[styles.coverageStrong, { color: tone.text }]}>{promise.score} %</Text>
           </Text>
           {promise.excerpt ? <Text style={styles.excerpt}>« {promise.excerpt} »</Text> : null}
           <FoundList promise={promise} colorMap={colorMap} />
@@ -193,7 +192,6 @@ const FoundList: FC<{
           <View key={`${c.slug ?? c.name}-${i}`} style={styles.contradictChip}>
             <Ionicons name="warning" size={11} color={colors.verdict.contredite.text} />
             <Text style={styles.contradictName}>{c.name}</Text>
-            <Text style={styles.contradictPos}>pos. {c.position}</Text>
           </View>
         ))}
       </View>
@@ -275,7 +273,6 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   contradictName: { fontFamily: fontFamilies.medium, fontSize: 12, color: colors.verdict.contredite.text },
-  contradictPos: { fontFamily: fontFamilies.regular, fontSize: 10, color: colors.verdict.contredite.text, opacity: 0.8 },
   absenceOk: { fontFamily: fontFamilies.regular, fontSize: 13, color: colors.verdict.tenue.text },
   dash: { fontFamily: fontFamilies.regular, fontSize: 13, color: colors.inkLight },
 })

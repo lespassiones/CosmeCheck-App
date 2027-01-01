@@ -6,7 +6,7 @@ import { readFileSync } from 'fs'
 import { join } from 'path'
 
 import { asksPromise, productFamily, productPart, yours } from '@/lib/onboarding/product'
-import { citedPlace, readProduct } from '@/lib/onboarding/promiseVerdict'
+import { concernLine, promiseKept, readProduct } from '@/lib/onboarding/promiseVerdict'
 import {
   answerPromise,
   bannedIn,
@@ -38,8 +38,8 @@ interface Case {
   attendu: {
     famille: string
     promesseDevinee: PromiseKey | null
-    reponse: { key: string; level: string; title: string; detail: string } | null
-    phrase: { kind: string; mood: string; text: string } | null
+    reponse: { key: string; level: string; title: string; detail: string; cites: { label: string; place: number; main: boolean } | null } | null
+    phrase: { kind: string; mood: string; text: string; place: number | null } | null
   }
 }
 const CASES = JSON.parse(readFileSync(join(__dirname, 'fixtures/promiseCases.json'), 'utf8')) as Case[]
@@ -71,6 +71,9 @@ describe('ce qu on écrit', () => {
     expect(text.replace('Sous 1 %', '')).not.toMatch(/[—–%]/)
     // « il ne marche pas » n'est permis que nié (« ça ne veut pas dire qu'il ne marche pas »).
     expect(text.replace(/ne veut pas dire qu'il ne marche pas/, '')).not.toMatch(/ne marche pas|absent|illimit|à cause|guéri|soigne/i)
+    // La quantité d'abord, la place ensuite : jamais une place toute seule, ni un mot de laboratoire.
+    expect(text).not.toMatch(/\d(?:er|e) (?:sur \d|place|ingrédient|position)|\bposition\b|\bdosage\b|en trace|\bINCI\b/)
+    if (/sur la liste\)/.test(text)) expect(text).toMatch(/ingrédients principaux .*sur la liste\)|il y en a (très )?peu .*sur la liste\)|c'est normal \(/i)
   })
 
   it('chaque promesse proposée a sa phrase, et une source officielle qui s ouvre', () => {
@@ -128,7 +131,7 @@ describe('la liste, dans l ordre de l emballage', () => {
     ...extra,
   })
 
-  it('garde sa place à un ingrédient non reconnu : « 3e sur 4 » reste vrai', () => {
+  it('garde sa place à un ingrédient non reconnu : « 3e sur la liste » reste vrai', () => {
     const list = toIngredientList(
       [{ raw: 'Aqua' }, { raw: 'Truc inconnu' }, { raw: 'Glycerin' }, { raw: 'Parfum' }],
       [row(3, 'parfum', 'exact'), row(0, 'aqua', 'exact'), row(1, null, null), row(2, 'glycerin', 'exact', { translation_fr: 'Glycérine' })],
@@ -139,7 +142,7 @@ describe('la liste, dans l ordre de l emballage', () => {
       [3, 'glycerin', 'GLYCERIN'],
       [4, 'parfum', 'PARFUM'],
     ])
-    expect(answerPromise('hydrate', 'soin', list)?.detail).toContain('3e sur 4')
+    expect(answerPromise('hydrate', 'soin', list)?.detail).toContain('(3e sur la liste)')
   })
 
   it('ne cite jamais un ingrédient seulement deviné', () => {
@@ -185,14 +188,57 @@ describe('le verdict de l écran', () => {
     expect(v.gem?.text).toContain('interdit')
     expect(v.measure.level).toBe('aucune')
   })
+})
 
-  it.each([
-    ['Glycérine : 2e sur 21. Un ingrédient connu pour ça.', 2],
-    ["Son 4e ingrédient sur 21 est de l'alcool, celui qui assèche.", 4],
-    ['Son 1er ingrédient sur 9 est de la vaseline, tirée du pétrole.', 1],
-    ["Son nom ne le dit pas : il y a de la niacinamide dedans, 5e sur 23.", 5],
-    ['11 ingrédients seulement. La moitié des produits de notre base en ont 25 ou plus.', null],
-  ])('retrouve la place citée : %s', (text, place) => {
-    expect(citedPlace(text)).toBe(place)
+describe('la quantité, en mots', () => {
+  /** Une liste de `total` ingrédients sans rien de connu, sauf ceux qu'on y pose. */
+  const listWith = (total: number, put: Record<number, string>): Ing[] =>
+    Array.from({ length: total }, (_, i) => ({ position: i + 1, slug: put[i + 1] ?? `rien-${i + 1}`, name: put[i + 1] ?? 'X', fr: null, tags: [] }))
+  const argan = (total: number, at: number, perfume?: number) =>
+    gem("Crème à l'argan", 'soin', 10, listWith(total, { [at]: 'argania-spinosa-kernel-oil', ...(perfume ? { [perfume]: 'parfum' } : {}) }))
+
+  it('« très peu » seulement là où c est sûr : après le parfum, ou en fin de longue liste', () => {
+    expect(argan(18, 15, 14)?.text).toBe("L'argan est bien là, mais il y en a très peu (15e sur la liste).")
+    expect(argan(18, 8, 7)?.text).toBe("L'argan est bien là, mais il y en a très peu (8e sur la liste).")
+    expect(argan(18, 14)?.text).toBe("L'argan est bien là, mais il y en a très peu (14e sur la liste).")
+  })
+
+  it('« peu » après le dixième, tant que « très peu » n est pas sûr', () => {
+    expect(argan(40, 12, 35)?.text).toBe("L'argan est bien là, mais il y en a peu (12e sur la liste).")
+  })
+
+  it('dans les cinq premiers : un des ingrédients principaux', () => {
+    expect(argan(18, 3)).toEqual({
+      kind: 'vedette-devant',
+      mood: 'bon',
+      text: "L'argan est bien là, et c'est un des ingrédients principaux (3e sur la liste).",
+      place: 3,
+    })
+  })
+
+  it('entre les deux, rien ne prouve la quantité : ni quantité, ni place, mais le trait se montre', () => {
+    const answer = answerPromise('nourrit', 'soin', listWith(24, { 7: 'argania-spinosa-kernel-oil' }))
+    expect(answer).toMatchObject({ level: 'oui', detail: "Huile d'argan : un ingrédient connu pour ça.", cites: { place: 7, main: false } })
+  })
+
+  it('un actif qui s utilise à petite dose : en trouver peu est normal', () => {
+    expect(answerPromise('age', 'soin', listWith(24, { 22: 'retinol' }))).toMatchObject({
+      level: 'oui',
+      detail: "Rétinol : un ingrédient connu pour ça. Il y en a peu, c'est normal (22e sur la liste).",
+    })
+  })
+
+  it('le remplaçant et ses soucis parlent pareil', () => {
+    const main = listWith(20, { 2: 'glycerin', 4: 'niacinamide' })
+    expect(promiseKept('hydrate', 'soin', main)).toBe('Pour hydrater, il a de quoi : glycérine, un des ingrédients principaux.')
+    expect(concernLine(['acne'], 'soin', main)).toBe('Pour tes boutons : niacinamide, un des ingrédients principaux')
+    expect(promiseKept('hydrate', 'soin', listWith(24, { 8: 'glycerin' }))).toBe('Pour hydrater, il a de quoi : glycérine.')
+  })
+
+  it('un sulfate en tête se dit en clair', () => {
+    expect(answerPromise('doux', 'lavant', listWith(19, { 2: 'sodium-laureth-sulfate' }))).toMatchObject({
+      title: 'Il lave avec un sulfate.',
+      detail: "C'est un des ingrédients principaux (2e sur la liste). Il mousse et il lave fort. Il existe plus doux.",
+    })
   })
 })

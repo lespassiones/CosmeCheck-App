@@ -219,8 +219,8 @@ export const ScoreExplainerSheet: FC<Props> = ({
           {/* 5. Sur quoi repose le classement (méthodologie, sans dévoiler le barème) */}
           <Section title="Sur quoi repose ce classement">
             <Text style={styles.paragraph}>
-              Le classement reflète les ingrédients réellement présents dans la
-              composition et la place qu'ils occupent dans la liste.
+              Le classement part des ingrédients écrits dans la liste. Les
+              premiers comptent plus : c'est ce qu'il y a le plus dedans.
             </Text>
             <Text style={styles.paragraph}>
               Chaque ingrédient est apprécié au regard de la réglementation

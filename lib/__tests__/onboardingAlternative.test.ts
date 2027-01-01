@@ -214,10 +214,10 @@ describe('vraiment mieux', () => {
     expect(keepBetter({ draft: draft(), mine: found.score - MIN_GAIN + 1, read })).toEqual([])
     expect(keepBetter({ draft: draft(), mine: found.score - MIN_GAIN, read })).toHaveLength(1)
   })
-  it('dit en quoi il l’aide, avec sa place dans la liste, et s’il tient la même promesse', () => {
+  it('dit en quoi il l’aide, s’il y en a beaucoup, et s’il tient la même promesse', () => {
     const [found] = keepBetter({ draft: draft({ promise: 'hydrate' }), mine: 40, read })
-    expect(found.goodPoints[0]).toBe('Pour tes boutons : niacinamide, 3e sur 4')
-    expect(found.promise).toBe('Pour hydrater, il a de quoi : glycérine, 2e sur 4.')
+    expect(found.goodPoints[0]).toBe('Pour tes boutons : niacinamide, un des ingrédients principaux')
+    expect(found.promise).toBe('Pour hydrater, il a de quoi : glycérine, un des ingrédients principaux.')
     expect(found.goodPoints.length).toBeLessThanOrEqual(3)
   })
   it('sans accord santé : sa note, sans rien de personnel', () => {
