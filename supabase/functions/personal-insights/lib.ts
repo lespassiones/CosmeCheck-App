@@ -33,6 +33,8 @@ import {
   composeCompatScore,
   majorityByIngredient,
   negativeSubtitle,
+  plainAgainstName,
+  sameAgainst,
   type CompatBreakdown,
   type CompatTone,
 } from "./compat.ts";
@@ -306,10 +308,15 @@ function enforceCompatibility(
     .map((a) => ({ name: a.ingredient, need: a.need }))
     .filter((a) => {
       const n = a.name.toLowerCase().trim();
-      if (isRestricted(n)) return false;
-      return !forced.some((f) => { const fn = f.name.toLowerCase().trim(); return fn.includes(n) || n.includes(fn); });
+      // Le même ingrédient sous un autre nom (« agent lavant sulfaté » pour un
+      // sulfate déjà compté par le code ou par ta restriction) : une seule ligne.
+      if (isRestricted(n) || restrictedNames.some((r) => sameAgainst(r, n))) return false;
+      return !forced.some((f) => sameAgainst(f.name, n));
     });
-  const againstInputs = [...forced, ...aiAgainst].slice(0, AGAINST_MAX);
+  const againstInputs = [
+    ...forced.map((f) => ({ name: plainAgainstName(f.name), need: f.need })),
+    ...aiAgainst,
+  ].slice(0, AGAINST_MAX);
   // ANTI-CONTRADICTION : un ingrédient « à éviter » ne peut PAS être aussi un
   // « actif utile » (vu E2E : huile de coco comptée en bonus ET comédogène acné).
   const contributors = compat.contributors

@@ -159,6 +159,44 @@ export type ContributorInput = { name: string };
 export type AgainstInput = { name: string; need: string };
 
 /**
+ * Le même ingrédient sous deux noms (1er janvier 2027).
+ *
+ * Le filet du code cite l'étiquette (« AMMONIUM LAURYL SULFATE »), l'IA a la
+ * consigne d'écrire en mots simples (« agent lavant sulfaté »). Aucun des deux
+ * noms ne contient l'autre : la fiche retirait 5 points deux fois, sur deux
+ * lignes, pour un seul ingrédient.
+ */
+const SAME_THING: { code: RegExp; said: RegExp }[] = [
+  { code: /sulfate/, said: /sulfat/ },
+  { code: /cocos nucifera|coconut oil/, said: /\bcoco\b/ },
+  { code: /theobroma cacao|cocoa butter/, said: /cacao/ },
+  { code: /triticum vulgare|wheat germ/, said: /germe de ble/ },
+  { code: /linum usitatissimum|linseed/, said: /huile de lin\b/ },
+  { code: /isopropyl myristate/, said: /myristate d.isopropyle/ },
+  { code: /isopropyl palmitate/, said: /palmitate d.isopropyle/ },
+];
+
+const plainKey = (s: string): string =>
+  s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+
+/** L'IA parle-t-elle d'un ingrédient que le code a déjà compté ? */
+export function sameAgainst(codeName: string, saidName: string): boolean {
+  const code = plainKey(codeName);
+  const said = plainKey(saidName);
+  if (!code || !said) return false;
+  if (code.includes(said) || said.includes(code)) return true;
+  return SAME_THING.some((t) => t.code.test(code) && t.said.test(said));
+}
+
+/** « AMMONIUM LAURYL SULFATE » → « Sulfate lavant (Ammonium Lauryl Sulfate) ». */
+export function plainAgainstName(codeName: string): string {
+  const name = codeName.trim();
+  if (!/^(sodium|ammonium) (lauryl|laureth) sulfate$/i.test(name)) return name;
+  const label = name.toLowerCase().replace(/(^|\s)([a-z])/g, (_m, sp: string, c: string) => sp + c.toUpperCase());
+  return `Sulfate lavant (${label})`;
+}
+
+/**
  * VOTE MAJORITAIRE (self-consistency) : garde les éléments cités dans au moins
  * ⌈n/2⌉ des n runs LLM (2/3 pour 3 runs). Un oubli ponctuel est rattrapé, une
  * hallucination ponctuelle est éliminée → la PREMIÈRE génération (celle qui
