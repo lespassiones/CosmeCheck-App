@@ -10,7 +10,8 @@
  * recueilli AVANT la première question sur la peau. Trois règles héritées de
  * l'ancien écran `/consent`, qui restent non négociables :
  *   - la case n'est jamais pré-cochée, le bouton reste inerte sans elle ;
- *   - les destinataires (OpenAI, la technologie de ChatGPT, et Mistral AI) sont
+ *   - les destinataires (OpenAI, la technologie de ChatGPT, Anthropic avec
+ *     Claude, et Mistral AI : l'ordre réel du relais, `_shared/aiClient.ts`) sont
  *     nommés AU-DESSUS de la case, dans « Qui les traite », donc lus avant de
  *     cocher (règle Apple 5.1.2 sur le partage avec une IA tierce). La case
  *     elle-même reste courte depuis le 28/09/2026, à la demande du produit ;
@@ -40,7 +41,7 @@ import type { StepProps } from '@/components/onboarding/flow/types'
 const BLOCKS = [
   {
     title: 'Ce que je vais te demander',
-    text: 'Ton type de peau, tes soucis et les ingrédients que tu évites. Pour la loi, ce sont des données de santé : je te demande donc ton accord avant.',
+    text: 'Ton type de peau, tes soucis et les ingrédients que tu évites.',
   },
   {
     title: 'À quoi ça sert',
@@ -48,7 +49,7 @@ const BLOCKS = [
   },
   {
     title: 'Qui les traite',
-    text: "Nos serveurs en Europe, et pour les explications personnalisées les modèles d'IA d'OpenAI (la technologie de ChatGPT) et de Mistral AI. Jamais ton nom ni ton e-mail, et rien ne sert à entraîner leurs modèles.",
+    text: "Nos serveurs en Europe, et pour les explications personnalisées les modèles d'IA d'OpenAI (la technologie de ChatGPT), d'Anthropic (Claude) et de Mistral AI. Jamais ton nom ni ton e-mail, et rien ne sert à entraîner leurs modèles.",
   },
   {
     title: 'Ton choix',

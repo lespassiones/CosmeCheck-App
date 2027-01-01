@@ -95,7 +95,8 @@ export const ConsentDetails: FC = () => (
           <Text style={styles.aiStrong}>
             les modèles GPT d'OpenAI, la technologie de ChatGPT
           </Text>
-          , et <Text style={styles.aiStrong}>Mistral AI</Text> en complément.
+          , et en secours <Text style={styles.aiStrong}>Claude, d'Anthropic</Text>,
+          puis <Text style={styles.aiStrong}>Mistral AI</Text>.
           On leur transmet pour cela{' '}
           <Text style={styles.aiStrong}>ton profil beauté</Text> et la
           composition du produit concerné.
@@ -160,9 +161,6 @@ export const ConsentDetails: FC = () => (
           de tes objectifs ;
         </Bullet>
         <Bullet tint={colors.rose}>
-          repérer les conflits entre les produits de ta routine ;
-        </Bullet>
-        <Bullet tint={colors.rose}>
           confronter les promesses affichées sur l'emballage à la composition
           réelle, pour ton cas.
         </Bullet>
@@ -184,15 +182,15 @@ export const ConsentDetails: FC = () => (
           répondre à une question ouverte demande autre chose qu'un calcul.
           Pour ces parties précises, l'application fait appel à des modèles de
           langage. En principal, les modèles GPT d'OpenAI, ceux qui font
-          tourner ChatGPT : GPT-4o mini et GPT-4.1 selon la demande. En
-          complément et en secours, Mistral Small, de la société française
-          Mistral AI.
+          tourner ChatGPT. En secours, quand OpenAI ne répond pas, Claude, de
+          la société américaine Anthropic. En complément et en dernier
+          secours, un modèle de la société française Mistral AI.
         </P>
         <P>
-          Précision utile : l'application n'utilise pas l'application ChatGPT
-          grand public. Elle appelle directement l'interface professionnelle
-          d'OpenAI, ce qui n'est pas la même chose du point de vue de tes
-          données, comme le paragraphe suivant l'explique.
+          Précision utile : l'application n'utilise ni ChatGPT ni Claude dans
+          leur version grand public. Elle appelle directement les interfaces
+          professionnelles d'OpenAI et d'Anthropic, ce qui n'est pas la même
+          chose du point de vue de tes données, comme la suite l'explique.
         </P>
         <P>
           Ce qui leur est transmis se limite à ce qui est nécessaire : les
@@ -205,9 +203,9 @@ export const ConsentDetails: FC = () => (
           fournisseurs, pas par leurs applications grand public. Sur ces
           interfaces, les données envoyées ne servent pas à entraîner les
           modèles : c'est un engagement contractuel du fournisseur, et
-          l'option correspondante est désactivée sur notre compte. Elles sont
-          conservées trente jours au maximum chez le fournisseur pour des
-          raisons de sécurité, puis supprimées.
+          l'option correspondante est désactivée sur nos comptes. Elles sont
+          supprimées sous trente jours chez le fournisseur, sauf obligation
+          légale ou contenu contraire à ses règles d'usage.
         </P>
       </Section>
 
@@ -231,9 +229,9 @@ export const ConsentDetails: FC = () => (
           Irlande, dans l'Union européenne.
         </Bullet>
         <Bullet>
-          Les appels à OpenAI impliquent un transfert vers les États-Unis,
-          encadré par les Clauses Contractuelles Types de la Commission
-          européenne.
+          Les appels à OpenAI et à Anthropic impliquent un transfert vers les
+          États-Unis, encadré par les Clauses Contractuelles Types de la
+          Commission européenne.
         </Bullet>
         <Bullet>
           Mistral AI est une société française, dont l'hébergement est
