@@ -1,8 +1,9 @@
 /**
  * Un produit en une ligne, le même partout : accueil, historique, routine, recherche.
  *
- * Devant, sa photo ; derrière, sa bande. Une seule note par ligne : son score « pour
- * toi » posé au bord de la photo une fois vérifié, sinon ses étoiles. Toute la ligne
+ * Devant, sa photo, qui remplit toute la gauche de la ligne (`LinePhoto`) ; derrière, sa
+ * bande. Une seule note par ligne : son score « pour toi » posé en bas de la photo une fois
+ * vérifié, sinon ses étoiles. La carte autour coupe ce qui dépasse de ses coins. Toute la ligne
  * s'ouvre d'un toucher ; le menu « ⋮ », quand il y en a un, a sa propre zone de 48 points.
  */
 import { memo, type ReactNode } from 'react'
@@ -10,15 +11,16 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 
 import { Band } from '@/components/design/Band'
+import { LINE_PHOTO, LinePhoto } from '@/components/design/LinePhoto'
 import { HistoryStars, starsLabel } from '@/components/history/HistoryStars'
-import { ProductTile } from '@/components/offer/ProductTile'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 import { colors } from '@/constants/colors'
 import { spacing } from '@/constants/spacing'
 import { fontFamilies, typography } from '@/constants/typography'
 import type { BandTone } from '@/lib/analysis/band'
 
-const PHOTO = 60
+/** La plus petite ligne : une marque, un nom, sa note. */
+const LINE_MIN = 88
 /** Le lien a une vraie zone de 44 points, jusqu'au bord de la ligne. */
 const LINK_ZONE = { top: 10, bottom: 14, left: 10, right: 16 }
 
@@ -87,7 +89,7 @@ export const ProductLine = memo(function ProductLine({
         accessibilityActions={link ? [{ name: 'link', label: link.label }] : undefined}
         onAccessibilityAction={link ? link.onPress : undefined}
       >
-        <ProductTile imageUrl={imageUrl} score={score} size={PHOTO} on="white" />
+        <LinePhoto imageUrl={imageUrl} score={score} />
         <View style={[styles.texts, link && styles.textsLink]}>
           {brand ? (
             <Text style={styles.brand} numberOfLines={1}>
@@ -164,8 +166,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
-    paddingLeft: spacing.base,
-    // Le score déborde de la photo : il lui faut sa place avant le trait suivant.
+    minHeight: LINE_MIN,
+    paddingLeft: LINE_PHOTO + 14,
     paddingVertical: 14,
   },
   texts: { flex: 1, minWidth: 0 },

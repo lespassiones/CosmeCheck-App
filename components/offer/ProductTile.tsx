@@ -19,12 +19,17 @@ export const scoreColor = (score: number): string => colors.rating[toneForScore(
 export const scoreFill = (score: number): string => colors.rating[toneForScore(score)].DEFAULT
 const scoreInk = (score: number): string => colors.rating[toneForScore(score)].on
 
-/** Plus large que la case : « 100 % » tient toujours sur une ligne. */
-const ScoreChip: FC<{ score: number }> = ({ score }) => (
+/** Un score sur la couleur de sa note : « 84 % ». */
+export const ScoreChip: FC<{ score: number }> = ({ score }) => (
+  <View style={[styles.chip, { backgroundColor: scoreFill(score) }]}>
+    <Text style={[styles.chipText, { color: scoreInk(score) }]} numberOfLines={1}>{`${score}\u00a0%`}</Text>
+  </View>
+)
+
+/** Posé au bord d'une case. Plus large qu'elle : « 100 % » tient toujours sur une ligne. */
+const EdgeScore: FC<{ score: number }> = ({ score }) => (
   <View style={styles.chipLine}>
-    <View style={[styles.chip, { backgroundColor: scoreFill(score) }]}>
-      <Text style={[styles.chipText, { color: scoreInk(score) }]} numberOfLines={1}>{`${score}\u00a0%`}</Text>
-    </View>
+    <ScoreChip score={score} />
   </View>
 )
 
@@ -54,7 +59,7 @@ export const ProductTile: FC<{
     ) : (
       <Ionicons name="flask-outline" size={Math.round(size * 0.42)} color={colors.inkLight} />
     )}
-    {score === null ? null : <ScoreChip score={score} />}
+    {score === null ? null : <EdgeScore score={score} />}
   </View>
 )
 
@@ -67,7 +72,7 @@ export const ClosedTile: FC<{ size: number; text?: string; best?: number | null;
 }) => (
   <View style={[styles.tile, styles.closed, on === 'white' && styles.closedOnWhite, { width: size, height: size }]}>
     <Text style={[styles.mark, text !== '?' && styles.more, on === 'white' && styles.markOnWhite]}>{text}</Text>
-    {best !== null ? <ScoreChip score={best} /> : null}
+    {best !== null ? <EdgeScore score={best} /> : null}
   </View>
 )
 

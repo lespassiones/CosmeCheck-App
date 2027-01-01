@@ -1,6 +1,7 @@
 /**
  * La carte de l'appli : du blanc plein posé sur le papier, un filet, aucune ombre
- * (01/01/2027). Avec `onPress`, toute la carte se touche.
+ * (01/01/2027). Avec `onPress`, toute la carte se touche. Sans marge (`padding={0}`), c'est
+ * une liste : ses coins coupent la photo de la première et de la dernière ligne.
  */
 
 import { type FC, type ReactNode } from 'react'
@@ -34,6 +35,7 @@ export const WhiteCard: FC<Props> = ({
     backgroundColor: colors.surface,
     borderRadius,
     padding,
+    overflow: padding === 0 ? 'hidden' : undefined,
     ...cardEdge,
   }
 
