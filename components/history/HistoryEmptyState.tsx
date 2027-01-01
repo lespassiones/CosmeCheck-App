@@ -48,15 +48,16 @@ const styles = StyleSheet.create({
   },
   title: { ...typography.h4, color: colors.ink, marginTop: spacing.sm, textAlign: 'center' },
   text: { ...typography.small, color: colors.inkMuted, textAlign: 'center' },
-  link: { marginTop: spacing.sm },
+  link: { minHeight: 44, justifyContent: 'center' },
   linkText: { ...typography.smallSemiBold, color: colors.roseDeep },
   button: {
     minHeight: 48,
     justifyContent: 'center',
     marginTop: spacing.md,
     paddingHorizontal: spacing.xl,
+    paddingVertical: spacing.sm,
     borderRadius: radius.full,
     backgroundColor: colors.rose,
   },
-  buttonText: { ...typography.button, color: colors.surface },
+  buttonText: { ...typography.button, color: colors.surface, textAlign: 'center' },
 })

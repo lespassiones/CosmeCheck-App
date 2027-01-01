@@ -233,7 +233,7 @@ export const ProfileScreen: FC = () => {
                 <SettingsRow
                   icon={icon('chatbubble-ellipses-outline')}
                   label={BALANCE.title}
-                  value={answersLoading ? '…' : `${remaining} ${BALANCE.now(period)}`.trim()}
+                  detail={answersLoading ? '…' : `${remaining} ${BALANCE.now(period)}`.trim()}
                   onPress={() => router.push(ROUTES.PROFILE.CREDITS)}
                   accessibilityLabel={`${remaining > 0 ? answersLeftLine(remaining, period) : BALANCE.none(period)}. Voir le détail`}
                 />

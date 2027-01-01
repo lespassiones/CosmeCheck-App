@@ -86,7 +86,12 @@ const AnnualCard: FC<{
         ) : trial ? (
           saving ? <Text style={styles.sub}>{saving}</Text> : null
         ) : (
-          perDay ? <Text style={styles.sub}>{nb(`soit ${perDay} par jour`)}</Text> : null
+          // Une seule ligne qui rétrécit : en gros caractères, « jour » se coupait en deux.
+          perDay ? (
+            <Text style={styles.sub} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+              {nb(`soit ${perDay} par jour`)}
+            </Text>
+          ) : null
         )}
         {badge && !trial && !compact ? <Text style={styles.compare}>comparé à 12 paiements mensuels</Text> : null}
       </View>
