@@ -503,12 +503,18 @@ export function shelvesFor(
     leaf === CANONICAL_LEAF[value] &&
     productPart({ name: product.name, category: null }) === 'visage'
   const shelf = face ? `${value}/creme-visage` : leaf
-  return [...withNeighbour(shelf), ...(query.kind === 'exact' ? [value] : [])]
+  return [...new Set([...withNeighbour(shelf), ...(query.kind === 'exact' ? [value] : [])])]
 }
 
-/** 37 huiles de douche dans leur rayon : les autres sont parmi les gels douche. */
-const withNeighbour = (shelf: string | null): string[] =>
-  !shelf ? [] : shelf.endsWith('/huile-de-douche') ? [shelf, 'hygiene-du-corps/produit-de-bain/gel-douche'] : [shelf]
+/** Des familles sans vrai sous-rayon : 3 678 solaires sont rangés un cran plus bas que les 11 283 autres. */
+const FLAT_FAMILY = /^(produit-solaire\/(?:creme-solaire|apres-soleil|autobronzant)|hygiene-dentaire\/(?:dentifrice-adulte|bain-de-bouche))\//
+
+/** Un petit rayon, et le grand d'à côté. 37 huiles de douche dans le leur : les autres sont parmi les gels douche. */
+const withNeighbour = (shelf: string | null): string[] => {
+  if (!shelf) return []
+  const big = shelf.endsWith('/huile-de-douche') ? 'hygiene-du-corps/produit-de-bain/gel-douche' : FLAT_FAMILY.exec(shelf)?.[1]
+  return big ? [shelf, big] : [shelf]
+}
 
 const SKIN_SHELF = /^(soin-du-corps-et-visage|hygiene-du-corps)\//
 const HAIR_CARE = 'coiffure/soin-capillaire'
@@ -525,7 +531,7 @@ export function secondShelf(p: Pick<ScannedProduct, 'name' | 'category'>): strin
   if (isForChild(p)) return null
   const other = (shelf: string | null) => (shelf === filed ? null : shelf)
   if (filed.startsWith(`${HAIR_CARE}/`)) return other(refineLeaf(HAIR_CARE, p.name))
-  if (/^(produit-solaire|soin-du-corps-et-visage)\//.test(filed) && isSunscreen(p.name)) return other(SUN_CARE)
+  if (/^(produit-solaire|soin-du-corps-et-visage)\//.test(filed) && isSunscreen(p.name)) return filed.startsWith(SUN_CARE) ? null : SUN_CARE
   // « Cheveux secs », « cheveux bouclés » : le même geste qu'un shampooing de tous les jours.
   if (filed.startsWith('coiffure/shampooing/shampooing-cheveux-')) return CANONICAL_LEAF['coiffure/shampooing']
   if (!SKIN_SHELF.test(filed)) return null

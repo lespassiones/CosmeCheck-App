@@ -166,6 +166,22 @@ describe('un solaire ne se remplace que par un solaire (rayon du catalogue, lu l
     expect(isForSomethingElse('Capital Lumière Jour SPF 15', 'Intense Protect 50+ Fluide Ultra Protection - 150 ml', shelf)).toBe(true)
     expect(isForSomethingElse('Crème solaire - 50 ml', mine, shelf)).toBe(true)
   })
+  it('ni un soin de la kératose, ni la couleur d’une autre peau, sauf si le sien en est un', () => {
+    for (const other of [
+      'Eryfotona Fluide Ak-nmsc SPF 100+ Soins du Visage Isdin - 50 ml',
+      'Anthelios Mineral One 50+ 04 Brune / Brown - 30 ml',
+      'Anthelios Mineral One SPF 50+ 02 Moyenne/medium - 30 ml',
+      'Crème Solaire Solide Très Haute Protection SPF 50+ Beige - 20 g',
+      'Crème Visage Haute Protection SPF 50 #gold - 50 ml',
+    ]) {
+      expect(isForSomethingElse(other, mine, shelf)).toBe(true)
+      expect(isForSomethingElse(other, 'Anthelios Mineral One 50+ 03 Medium', shelf)).toBe(false)
+    }
+    // « Mineral One » d'une autre marque n'a pas de couleur ; « peaux claires » n'en est pas une non plus.
+    for (const other of ['The Mineral One - Hydratant Visage SPF 50 - 50 ml', 'Lait solaire peaux claires SPF 50+']) {
+      expect(isForSomethingElse(other, mine, shelf)).toBe(false)
+    }
+  })
   it('à la place d’une huile SPF 30, jamais une huile de bronzage', () => {
     const oil = { name: "Huile Solaire à l'Huile d'Abricot Bio SPF 30", category: 'produit-solaire/huile-de-bronzage' }
     for (const other of [

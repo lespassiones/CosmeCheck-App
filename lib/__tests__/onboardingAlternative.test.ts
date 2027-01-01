@@ -127,6 +127,16 @@ describe('les rayons où chercher', () => {
     const shampoo = 'coiffure/shampooing/shampooing-classique'
     expect(shelvesFor({ kind: 'exact', value: shampoo }, { name: 'Shampooing doux', category: shampoo })).toEqual([shampoo])
   })
+  it('une fiche rangée un cran plus bas que les autres se cherche aussi avec elles, et jamais deux fois', () => {
+    // « Nivea Sun » (01/01/2027) : 90 produits regardés dans le petit rayon, aucune marque connue.
+    for (const [big, small, name] of [
+      ['produit-solaire/creme-solaire', 'produit-solaire/creme-solaire/creme-solaire', 'sun'],
+      ['hygiene-dentaire/dentifrice-adulte', 'hygiene-dentaire/dentifrice-adulte/dentifrice', 'Dentifrice menthe'],
+    ] as const) {
+      expect(shelvesFor({ kind: 'exact', value: small }, { name, category: small })).toEqual([small, big])
+      expect(shelvesFor({ kind: 'exact', value: big }, { name, category: big })).toEqual([small, big])
+    }
+  })
 })
 
 describe('où regarder quand son rayon n’a rien', () => {
@@ -143,6 +153,7 @@ describe('où regarder quand son rayon n’a rien', () => {
     expect(second('Fluide Invisible SPF 50+', face)).toBe('produit-solaire/creme-solaire')
     // Il y est déjà.
     expect(second('Fluide Invisible SPF 50+', 'produit-solaire/creme-solaire')).toBeNull()
+    expect(second('Fluide Invisible SPF 50+', 'produit-solaire/creme-solaire/creme-solaire')).toBeNull()
   })
   it('jamais d’un enfant à un adulte, ni des cheveux à la peau', () => {
     expect(second('Crème mains bébé', face)).toBeNull()
