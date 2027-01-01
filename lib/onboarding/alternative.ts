@@ -58,6 +58,7 @@ import {
 import { isForChild, isForOtherSkin, isMisfiled, isSameUse, isSunscreen, kindOf, saysSameUse } from '@/lib/catalog/sameUse'
 import { classifyFormulation, type Galenic } from '@/lib/inci/formulation'
 import { GOOD_FOR_YOU } from '@/lib/offer/goodForYou'
+import { avoidedNames } from '@/lib/offer/profileDraft'
 import { draftRestrictionFamilies } from '@/lib/onboarding/buildPreferences'
 import { buildOnboardingCompat, type OnboardingCompat } from '@/lib/onboarding/compat'
 import { emptyDraft, type OnboardingDraft, type ScannedProduct } from '@/lib/onboarding/draft'
@@ -236,6 +237,13 @@ function wantedFor(draft: Pick<OnboardingDraft, 'skinTest' | 'skinSensitive' | '
     skin: spots || skin === 'grasse' || skin === 'mixte' ? 'grasse' : skin === 'seche' ? 'seche' : null,
   }
 }
+
+/**
+ * Ses réponses ont-elles servi à trier les alternatives de ce produit, même avant de le
+ * vérifier ? Ce qu'elle évite en écarte ; sa peau ou ses boutons changent l'ordre.
+ */
+export const sortedForHer = (draft: OnboardingDraft): boolean =>
+  avoidedNames(draft) !== null || wantedFor(draft, draft.scanned ?? null).skin !== null
 
 /** Points de présentation d'un produit (voir plus haut). */
 function appeal(p: Pick<AlternativeProduct, 'ean' | 'brand' | 'name' | 'imageUrl'>, wanted: Wanted): number {

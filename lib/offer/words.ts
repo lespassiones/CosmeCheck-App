@@ -8,7 +8,8 @@
  *   - « réponse de Perle », jamais « crédit » : on dit les mots des gens ;
  *   - ce qui est annoncé est ce qui s'ouvre : chaque nombre est compté, zéro ne
  *     s'affiche pas ;
- *   - sans l'accord santé, jamais « pour toi » ni « ta peau » ;
+ *   - sans l'accord santé, jamais « pour toi » ni « ta peau », sauf « 11 alternatives pour toi »
+ *     (Brian, 01/01/2027) ;
  *   - jamais « illimité », jamais un compte à rebours, aucune promesse sur la peau.
  *
  * Pur, essayé dans `lib/__tests__/offerWords.test.ts`.
@@ -17,6 +18,7 @@ import type { PaywallSource } from '@/lib/analytics/events'
 import type { Bilan } from '@/lib/offer/bilan'
 import type { ReplacementKind } from '@/lib/offer/openOffer'
 import { firstAnswers, frenchDay, type OfferRules } from '@/lib/offer/rules'
+import type { TitleNo } from '@/lib/offer/titleTurn'
 import type { BetterAim } from '@/lib/onboarding/alternative'
 
 /** Espace insécable : « 88 % » et « 3 jours » ne se coupent pas en fin de ligne. */
@@ -336,6 +338,8 @@ export interface AlternativesFacts {
   avoided: readonly string[] | null
   /** Combien ont un ingrédient connu pour son souci, et lequel : « tes boutons ». */
   helped: { count: number; concern: string } | null
+  /** En `rated` : le titre de ce produit. Sans lui, le deuxième : vrai pour tout le monde. */
+  title?: TitleNo
 }
 
 /** Notés avec ses réponses : des « % », et « te vont ». Sinon, les étoiles de leur fiche. */
@@ -388,14 +392,26 @@ function helpedLine(count: number, { count: n, concern }: { count: number; conce
 }
 
 /**
- * « 4 produits te vont mieux », « 3 autres produits te vont aussi », « Mieux notés dans le
- * même rayon ». Tant que rien n'est vérifié, jamais « te va » ni « pour toi ».
+ * Les titres d'un produit pas encore vérifié (Brian, 01/01/2027), dans l'ordre où ils tournent.
+ * Lequel, et lesquels sont vrais pour elle : `lib/offer/titleTurn.ts`. Une seule ligne.
+ */
+const UNCHECKED_TITLES: Record<TitleNo, (n: number) => { text: string; strong: string }> = {
+  1: (n) => ({ text: n > 1 ? 'Les alternatives faites pour toi' : 'Une alternative faite pour toi', strong: 'pour toi' }),
+  2: (n) => ({ text: `${alternatives(n)} pour toi`, strong: alternatives(n) }),
+  3: (n) => ({ text: n > 1 ? 'Tes meilleures alternatives' : 'Ta meilleure alternative', strong: n > 1 ? 'meilleures' : 'meilleure' }),
+  4: (n) => ({ text: `Mieux pour toi${NB}: ${alternatives(n).toLowerCase()}`, strong: 'Mieux pour toi' }),
+  5: (n) => ({ text: n > 1 ? 'Des alternatives choisies pour toi' : 'Une alternative choisie pour toi', strong: 'pour toi' }),
+}
+const alternatives = (n: number): string => (n > 1 ? `${n}${NB}alternatives` : 'Une alternative')
+
+/**
+ * « 4 produits te vont mieux », « 3 autres produits te vont aussi ». Tant que rien n'est
+ * vérifié, jamais « te va » : un des cinq titres ci-dessus, `f.title`.
  */
 export function alternativesTitle(f: AlternativesFacts): OfferTitle {
   const sub = whyThese(f)
   if (f.aim === 'rated') {
-    const strong = `${f.higher ? 'Mieux' : 'Bien'} noté${s(f.count)}`
-    return { text: `${strong} dans le même rayon`, strong, sub }
+    return { ...UNCHECKED_TITLES[f.title ?? 2](f.count), sub }
   }
   const strong = counted(f.count, f.aim === 'also')
   return { text: `${strong} ${doWell(f)}${f.aim === 'also' && !f.warned ? ' aussi' : ''}`, strong, sub }
@@ -414,7 +430,11 @@ export const othersLine = (f: AlternativesFacts): string =>
 export const BETTER = {
   /** Le sien est bon, ou on ne sait pas encore : rien à « remplacer ». */
   open: (aim: BetterAim, n: number): string =>
-    aim === 'better' ? 'Voir par quoi le remplacer' : n > 1 ? 'Voir lesquels' : 'Voir lequel',
+    aim === 'better'
+      ? 'Voir par quoi le remplacer'
+      : aim === 'rated'
+        ? n > 1 ? 'Voir mes alternatives' : 'Voir mon alternative'
+        : n > 1 ? 'Voir lesquels' : 'Voir lequel',
   gift: "Voir celui qui m'est offert",
   sheet: 'Voir sa fiche',
   all: (n: number): string => `Voir ${n > 1 ? `les ${n} autres` : "l'autre"}`,

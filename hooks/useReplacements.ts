@@ -13,6 +13,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 
+import { useAlternativeTitle } from '@/hooks/useAlternativeTitle'
 import { useAuth } from '@/hooks/useAuth'
 import { useIsPremium } from '@/hooks/useIsPremium'
 import { useOfferRules } from '@/hooks/useOfferRules'
@@ -31,7 +32,8 @@ import {
   type ReplacementAccess,
 } from '@/lib/offer/replacementAccess'
 import { alternativesPlan, type AlternativesPlan } from '@/lib/offer/sheetAlternatives'
-import { findBetter, searchFloor, type BetterProduct } from '@/lib/onboarding/alternative'
+import type { TitleNo } from '@/lib/offer/titleTurn'
+import { findBetter, searchFloor, sortedForHer, type BetterProduct } from '@/lib/onboarding/alternative'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const NONE: BetterProduct[] = []
@@ -53,6 +55,8 @@ export interface Replacements {
   /** Rien trouvé parce qu'on ne sait pas dans quel rayon le ranger. */
   noShelf: boolean
   access: ReplacementAccess | null
+  /** Le titre de ce produit, tant que rien n'est vérifié (`lib/offer/titleTurn.ts`). */
+  title: TitleNo
   retry: () => void
   /** Ouvre son remplaçant offert sur ce produit. */
   claim: () => Promise<void>
@@ -138,12 +142,17 @@ export function useReplacements(p: {
     setClaiming(false)
   }, [code, first, local, userId, profile?.preferences, updateProfile, queryClient])
 
+  const found = some && access !== null
+  const unchecked = plan?.aim === 'rated'
+  const higher = data?.higher ?? false
+  const title = useAlternativeTitle({ code, sorted: me.personal && sortedForHer(me.draft), higher, shown: found && unchecked })
+
   const kind = !plan
     ? 'hidden'
     : data
       ? data.list.length === 0
         ? 'nothing'
-        : access
+        : found && (title || !unchecked)
           ? 'found'
           : 'loading'
       : // Ni réponse, ni recherche en cours : elle a échoué, ou attend le réseau.
@@ -155,9 +164,10 @@ export function useReplacements(p: {
     plan,
     kind,
     list,
-    higher: data?.higher ?? false,
+    higher,
     noShelf: data?.why === 'shelf',
     access,
+    title: title ?? 2,
     retry: () => void refetch(),
     claim,
     claiming,

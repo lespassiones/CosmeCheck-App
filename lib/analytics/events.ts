@@ -103,7 +103,8 @@ export const EVENTS = {
   // Les verrous
   /** Un verrou est à l'écran. Une fois par ouverture d'écran. `place` et `case` : les remplaçants d'une fiche. */
   lock_viewed: { source: LOCKS, place: PLACES, case: CASES },
-  lock_tapped: { source: LOCKS, place: PLACES, case: CASES },
+  /** `title` : le numéro du titre, de 1 à 5, sur un produit pas encore vérifié. La question : lequel donne envie ? */
+  lock_tapped: { source: LOCKS, place: PLACES, case: CASES, title: 'count' },
   /** Plus de réponse gratuite : son bilan s'affiche. */
   credits_exhausted_viewed: {},
   credits_exhausted_choice: { choice: ['premium', 'monday', 'close'] },
@@ -159,7 +160,7 @@ export const EVENTS = {
 } as const satisfies Record<string, Record<string, Rule>>
 
 /** N'ont de sens que pour les remplaçants d'une fiche : leur absence ailleurs n'est pas un oubli. */
-const MAY_MISS: readonly string[] = ['place', 'case']
+const MAY_MISS: readonly string[] = ['place', 'case', 'title']
 
 export type EventName = keyof typeof EVENTS
 type ValueOf<R> = R extends readonly (infer V)[] ? V : R extends 'bool' ? boolean | null : R extends 'count' ? number : string | null

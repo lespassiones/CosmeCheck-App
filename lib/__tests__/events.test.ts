@@ -85,6 +85,7 @@ describe('la mesure reste comparable', () => {
       // Les autres verrous n'ont ni place ni cas : ce n'est pas un oubli.
       expect(cleanEvent(event, { source: 'history' })!.problems).toEqual([])
     }
+    expect(cleanEvent('lock_tapped', { source: 'replacement', place: 'bottom', case: 'unchecked', title: 4 })!.problems).toEqual([])
     expect(cleanEvent('lock_viewed', { source: 'replacement', place: 'peau mixte', case: '58' })!.properties).toEqual({
       source: 'replacement',
       place: '?',
