@@ -65,7 +65,8 @@ const styles = StyleSheet.create({
   score: { fontFamily: fontFamilies.bold, lineHeight: 48, letterSpacing: -1 },
   // Collé à la note : « 11,1/20 » (Brian, 01/01/2027).
   outOf: { fontFamily: fontFamilies.bold, fontSize: NOTE_FULL, lineHeight: 48, letterSpacing: -1, color: noteColor(20), marginLeft: -4 },
-  word: { fontFamily: fontFamilies.bold, fontSize: 20, lineHeight: 26, marginLeft: spacing.sm },
+  // Le mot va au bout de la ligne, à droite (Brian, 01/01/2027).
+  word: { fontFamily: fontFamilies.bold, fontSize: 20, lineHeight: 26, marginLeft: 'auto' },
   // Un vide fixe entre deux traits : deux produits ou vingt, chacun garde le sien.
   strokes: { flexDirection: 'row', gap: 4, marginTop: spacing.md },
   stroke: { flex: 1, height: 10 },
