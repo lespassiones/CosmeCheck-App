@@ -9,7 +9,7 @@
  */
 import { useEffect, useRef, type FC } from 'react'
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native'
-import { router } from 'expo-router'
+import { router, type Href } from 'expo-router'
 
 import { FilledPhoto } from '@/components/design/FilledPhoto'
 import { QuietButton } from '@/components/design/QuietButton'
@@ -110,7 +110,7 @@ export const GoalsCard: FC = () => {
   const open = () => {
     phCapture('goal_card_tapped', { state: kind })
     if (kind === 'covered') return router.navigate(ROUTES.TABS.ROUTINE)
-    router.push({ pathname: ROUTES.GOALS, params: { from: 'home' } })
+    router.push({ pathname: ROUTES.GOALS, params: { from: 'home' } } as Href)
   }
 
   return (

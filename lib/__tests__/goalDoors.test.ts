@@ -40,7 +40,7 @@ describe('les autres portes', () => {
     expect(source('hooks/usePaywallCheckout.ts')).toMatch(/pathname: ROUTES\.PREMIUM\.WELCOME, params: \{ from: source \}/)
     const welcome = source('app/premium/index.tsx')
     expect(welcome).toMatch(/from === 'goal_products'/)
-    expect(welcome).toMatch(/if \(fromGoals\) return router\.dismissTo\(ROUTES\.GOALS\)/)
+    expect(welcome).toMatch(/if \(fromGoals\) return router\.dismissTo\(ROUTES\.GOALS as Href\)/)
     expect(AFTER_PURCHASE.goals).toEqual({ line: 'Tes produits sont ouverts. Compare-les, puis choisis.', button: 'Voir mes produits' })
   })
 })

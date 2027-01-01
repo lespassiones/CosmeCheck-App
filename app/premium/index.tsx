@@ -15,7 +15,7 @@
 import { useEffect, useState, type FC } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { Image } from 'expo-image'
-import { router, useLocalSearchParams } from 'expo-router'
+import { router, type Href, useLocalSearchParams } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import Animated from 'react-native-reanimated'
@@ -77,7 +77,7 @@ const PremiumWelcomeScreen: FC = () => {
   // `replace` vers les onglets en empilait une deuxième copie.
   const goHome = () => router.dismissTo(ROUTES.TABS.HOME)
   const goOn = () => {
-    if (fromGoals) return router.dismissTo(ROUTES.GOALS)
+    if (fromGoals) return router.dismissTo(ROUTES.GOALS as Href)
     if (plan.does !== 'swaps') {
       return router.dismissTo({ pathname: ROUTES.TABS.SCAN, params: { mode: 'barcode' } })
     }

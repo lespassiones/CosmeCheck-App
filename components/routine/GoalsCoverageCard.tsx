@@ -11,7 +11,7 @@
  */
 import { type FC, useEffect, useState } from 'react'
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
-import { router } from 'expo-router'
+import { router, type Href } from 'expo-router'
 
 import { AnimatedGaugeFill } from '@/components/design/motion'
 import { QuietButton } from '@/components/design/QuietButton'
@@ -57,7 +57,7 @@ export const GoalsCoverageCard: FC = () => {
 
   if (state === 'empty_routine') return null
 
-  const search = () => router.push({ pathname: ROUTES.GOALS, params: { from: 'routine' } })
+  const search = () => router.push({ pathname: ROUTES.GOALS, params: { from: 'routine' } } as Href)
 
   const body = () => {
     if (state === 'loading') return <View style={styles.room} />
