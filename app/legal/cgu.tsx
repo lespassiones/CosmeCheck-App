@@ -96,7 +96,7 @@ const CGU_SECTIONS: LegalSection[] = [
 
 export const CGU_CONTENT = {
   title: "Conditions d'utilisation",
-  subtitle: 'Dernière mise à jour : 31 décembre 2026',
+  subtitle: 'Dernière mise à jour : 1er janvier 2027',
   sections: CGU_SECTIONS,
 }
 
