@@ -53,6 +53,23 @@ export async function getPermissionStatus(): Promise<PermissionStatus> {
   }
 }
 
+/**
+ * Le téléphone peut-il encore lui poser la question ? Depuis Android 13, la bibliothèque
+ * répond « refusé » tant que rien n'est accordé, même si on n'a jamais demandé : seul
+ * `canAskAgain` distingue les deux.
+ */
+export async function canAskPermission(): Promise<boolean> {
+  const Notifications = getNotificationsModule()
+  if (!Notifications) return false
+  try {
+    const res = (await Notifications.getPermissionsAsync()) as { canAskAgain?: boolean } | null
+    const status = normalizeStatus(res)
+    return status === 'undetermined' || (status === 'denied' && res?.canAskAgain === true)
+  } catch {
+    return false
+  }
+}
+
 /** Déclenche le prompt natif (POST_NOTIFICATIONS sur Android 13+). */
 export async function requestPermission(): Promise<boolean> {
   const Notifications = getNotificationsModule()

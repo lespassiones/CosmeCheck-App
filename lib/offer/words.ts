@@ -287,9 +287,9 @@ export const othersLine = (n: number, personal: boolean): string =>
 
 /** Les remplaçants de toute sa routine, d'un seul bouton. */
 export const ROUTINE_SWAPS = {
-  button: 'Voir par quoi les remplacer',
+  button: (n: number): string => `Voir par quoi ${n > 1 ? 'les' : 'le'} remplacer`,
   searching: 'Je cherche mieux pour ta routine…',
-  title: 'Par quoi les remplacer',
+  title: (n: number): string => `Par quoi ${n > 1 ? 'les' : 'le'} remplacer`,
   allGood: (personal: boolean): string =>
     personal ? 'Rien à remplacer : tes produits te vont.' : 'Rien à remplacer : tes produits sont bien notés.',
   nothing: "Je n'ai pas trouvé mieux pour l'instant.",

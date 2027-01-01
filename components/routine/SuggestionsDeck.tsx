@@ -229,7 +229,7 @@ export const SuggestionsDeck: FC<Props> = ({
       <GestureHandlerRootView style={styles.flex}>
         <View style={[styles.overlay, { paddingTop: insets.top + spacing.lg }]}>
           <View style={styles.header}>
-            <Text style={styles.headerTitle}>{ROUTINE_SWAPS.title}</Text>
+            <Text style={styles.headerTitle}>{ROUTINE_SWAPS.title(n)}</Text>
             <Pressable onPress={onClose} hitSlop={10} style={styles.close} accessibilityLabel="Fermer">
               <Ionicons name="close" size={22} color={colors.ink} />
             </Pressable>

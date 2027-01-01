@@ -234,7 +234,7 @@ const ProduitsScreen: FC = () => {
               <PrimaryButton
                 compact
                 icon={premium ? undefined : 'lock-closed'}
-                label={ROUTINE_SWAPS.button}
+                label={ROUTINE_SWAPS.button(routineItems.length)}
                 loading={deck.deckLoading}
                 onPress={deck.openSuggestions}
               />

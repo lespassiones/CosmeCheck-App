@@ -28,7 +28,7 @@ import { useOfferRules } from '@/hooks/useOfferRules'
 import { remindFreeAnswer } from '@/lib/notifications/freeAnswerReminder'
 import { NOTIF_PROMPT_MAX_ASKS, markNotifPromptSkipped } from '@/lib/notifications/optInPrompt'
 import { loadNotifPromptState, saveNotifPromptState } from '@/lib/notifications/optInStorage'
-import { getPermissionStatus } from '@/lib/notifications/scheduler'
+import { canAskPermission, getPermissionStatus } from '@/lib/notifications/scheduler'
 import { nextFreeAnswer } from '@/lib/offer/rules'
 import { bilanSlots } from '@/lib/offer/view'
 import { REMIND, bilanSheet, premiumUsedLine } from '@/lib/offer/words'
@@ -86,9 +86,12 @@ export const BilanSheet: FC<{ onChoice: (choice: BilanChoice) => void }> = ({ on
   const monday = async () => {
     // Une réponse qui ne revient pas chaque semaine n'a pas de lundi à annoncer.
     if (rules.period !== 'weekly' || !when) return onChoice('monday')
-    const [status, asked] = await Promise.all([getPermissionStatus(), loadNotifPromptState()])
-    if (status === 'undetermined' && asked.askCount < NOTIF_PROMPT_MAX_ASKS) return setAsking(true)
-    if (status === 'granted') void remind()
+    if ((await getPermissionStatus()) === 'granted') {
+      void remind()
+      return onChoice('monday')
+    }
+    const [canAsk, asked] = await Promise.all([canAskPermission(), loadNotifPromptState()])
+    if (canAsk && asked.askCount < NOTIF_PROMPT_MAX_ASKS) return setAsking(true)
     onChoice('monday')
   }
 

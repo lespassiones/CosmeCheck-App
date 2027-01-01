@@ -555,7 +555,7 @@ export const PromesseFlowModal: FC<Props> = ({
           <Text style={styles.title} numberOfLines={1}>
             Analyser la promesse
           </Text>
-          <View style={styles.closeBtn} />
+          <View style={styles.closeSpace} />
         </View>
         <View style={styles.body}>
           {step === 'identifying' && renderIdentifying()}
@@ -598,6 +598,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  /** La place de la croix, à droite, pour garder le titre au milieu. */
+  closeSpace: { width: 36 },
   title: { fontFamily: fontFamilies.semiBold, fontSize: 16, color: colors.ink },
   body: { flex: 1, paddingHorizontal: spacing.lg },
   scroll: { paddingVertical: spacing.lg, paddingBottom: spacing.xl },

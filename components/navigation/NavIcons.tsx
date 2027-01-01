@@ -42,10 +42,12 @@ export const HomeIcon: FC<Props> = ({ size = DEFAULT_SIZE, color = DEFAULT_COLOR
       </>
     ) : (
       // Contour de la MÊME silhouette que la variante pleine (toit, murs, porte).
+      // `fill="none"` sur chaque tracé : sinon, en quittant l'onglet, ils gardent le
+      // remplissage de la variante pleine et se peignent en noir.
       <>
-        <Path d="M3 11l9-8 9 8" />
-        <Path d="M5 9.2V20h14V9.2" />
-        <Path d="M10.2 20v-5.4h3.6V20" />
+        <Path d="M3 11l9-8 9 8" fill="none" />
+        <Path d="M5 9.2V20h14V9.2" fill="none" />
+        <Path d="M10.2 20v-5.4h3.6V20" fill="none" />
       </>
     )}
   </Svg>

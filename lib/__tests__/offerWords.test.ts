@@ -55,6 +55,10 @@ describe('remplacer', () => {
     expect(W.othersLine(1, true)).toBe('Et un autre te va mieux aussi.')
     expect(W.BETTER.giftLine(1)).toBe("Tu en as 1 offert. Ensuite, c'est avec Premium.")
   })
+  it('sa routine : un seul produit, « le remplacer »', () => {
+    expect([W.ROUTINE_SWAPS.button(1), W.ROUTINE_SWAPS.title(1)]).toEqual(['Voir par quoi le remplacer', 'Par quoi le remplacer'])
+    expect([W.ROUTINE_SWAPS.button(4), W.ROUTINE_SWAPS.title(4)]).toEqual(['Voir par quoi les remplacer', 'Par quoi les remplacer'])
+  })
   it('celui qui lui va : on ne vend rien', () => {
     expect(W.keepTitle(true, false).text).toBe('Celui-là te va. Garde-le.')
     expect(W.keepTitle(true, true).text).toBe('Celui-là va à tes cheveux. Garde-le.')
