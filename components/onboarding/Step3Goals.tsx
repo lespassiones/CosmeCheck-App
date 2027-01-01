@@ -20,7 +20,7 @@ import {
 } from '@/lib/skin/profile'
 import { colors } from '@/constants/colors'
 import { spacing } from '@/constants/spacing'
-import { fontFamilies } from '@/constants/typography'
+import { typography } from '@/constants/typography'
 import { Reveal } from '@/components/design/Reveal'
 import { PackedChips } from '@/components/onboarding/PackedChips'
 import { ChoiceChip, FormGroupLabel, formInput } from '@/components/profile/ProfileFormKit'
@@ -42,10 +42,7 @@ export const Step3Goals: FC<Props> = ({ value, onChange }) => {
 
   return (
     <View style={styles.root}>
-      <Text style={styles.intro}>
-        Choisis tes objectifs principaux : on personnalisera tes analyses et les
-        conseils de Perle.
-      </Text>
+      <Text style={styles.intro}>Perle en tient compte quand elle te répond.</Text>
 
       {/* Groupes (Visage / Corps / Cheveux / Routine) : sous-libellé gris + puces. */}
       <Reveal stagger={80} style={styles.groups}>
@@ -83,12 +80,7 @@ export const Step3Goals: FC<Props> = ({ value, onChange }) => {
 
 const styles = StyleSheet.create({
   root: { gap: spacing.base },
-  intro: {
-    fontFamily: fontFamilies.regular,
-    fontSize: 13,
-    lineHeight: 18,
-    color: colors.inkLight,
-  },
+  intro: { ...typography.small, color: colors.inkMuted },
   groups: { gap: spacing.lg },
   group: { gap: spacing.sm },
 })

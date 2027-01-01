@@ -11,24 +11,16 @@
  */
 
 import { useCallback, useEffect, useRef, useState, type FC } from 'react'
-import {
-  ActivityIndicator,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native'
+import { ScrollView, StyleSheet, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { Ionicons } from '@expo/vector-icons'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 
 import { ConsentSheet } from '@/components/consent/ConsentSheet'
-import { BackgroundGlow } from '@/components/design/BackgroundGlow'
 import { Reveal } from '@/components/design/Reveal'
-import { PressableScale } from '@/components/design/motion'
 import { MultiSelectStep, SingleSelectStep } from '@/components/onboarding/OnboardingControls'
-import { FormSection, InfoBanner } from '@/components/profile/ProfileFormKit'
-import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
+import { PrimaryButton } from '@/components/onboarding/flow/ui'
+import { FormSection } from '@/components/profile/ProfileFormKit'
+import { PageTop } from '@/components/shared/PageTop'
 import { useProfile } from '@/hooks/useProfile'
 import { runAfterModalClose } from '@/lib/navigation/afterModalClose'
 import {
@@ -48,8 +40,7 @@ import {
   type SkinTypeFace,
 } from '@/lib/skin/profile'
 import { colors } from '@/constants/colors'
-import { radius, spacing } from '@/constants/spacing'
-import { fontFamilies } from '@/constants/typography'
+import { spacing } from '@/constants/spacing'
 
 type Section = 'skin' | 'hair'
 
@@ -103,42 +94,21 @@ const BeautyProfileScreen: FC = () => {
 
   return (
     <View style={styles.root}>
-      <BackgroundGlow />
       <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-        {/* Header : retour + titre */}
-        <View style={styles.header}>
-          <Pressable
-            onPress={() => router.back()}
-            hitSlop={10}
-            accessibilityRole="button"
-            accessibilityLabel="Retour"
-            style={styles.backBtn}
-          >
-            <Ionicons name="chevron-back" size={24} color={colors.ink} />
-          </Pressable>
-          <Text style={styles.headerTitle}>
-            {section === 'hair' ? 'Tes cheveux' : 'Ta peau'}
-          </Text>
-          <View style={styles.backBtn} />
-        </View>
+        <PageTop
+          onBack={() => router.back()}
+          title={section === 'hair' ? 'Tes cheveux' : 'Ta peau'}
+          subtitle={`Pour te dire si un produit ${section === 'hair' ? 'leur' : 'lui'} va.`}
+        />
 
         <ScrollView
           style={styles.scroll}
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
         >
-          {/* Entrée douce : sous-titre puis chaque bloc, en fondu échelonné.
-              Les blocs sont des enfants DIRECTS de Reveal (pas de fragment)
+          {/* Les blocs sont des enfants DIRECTS de Reveal (pas de fragment)
               pour que le stagger s'applique bloc par bloc. */}
           <Reveal stagger={70} style={styles.revealStack}>
-            <InfoBanner
-              text={
-                section === 'hair'
-                  ? 'Renseigne tes cheveux pour débloquer ta compatibilité avec les produits capillaires.'
-                  : 'Renseigne ta peau pour débloquer ta compatibilité avec les produits visage et corps.'
-              }
-            />
-
             {section === 'hair' ? (
               <FormSection title="Comment sont tes cheveux ?">
                 <MultiSelectStep
@@ -185,20 +155,7 @@ const BeautyProfileScreen: FC = () => {
 
         {/* Barre d'action fixe */}
         <View style={styles.footer}>
-          {/* Feedback d'appui à ressort (remplace l'opacité pressed). */}
-          <PressableScale
-            onPress={onSave}
-            disabled={!canSave || saving}
-            haptic="primary"
-            accessibilityRole="button"
-            style={[styles.saveBtn, (!canSave || saving) && styles.saveBtnDisabled]}
-          >
-            {saving ? (
-              <ActivityIndicator color={colors.surface} />
-            ) : (
-              <Text style={styles.saveText}>Enregistrer et revenir</Text>
-            )}
-          </PressableScale>
+          <PrimaryButton label="Enregistrer et revenir" onPress={onSave} disabled={!canSave} loading={saving} />
         </View>
       </SafeAreaView>
       <ConsentSheet
@@ -219,36 +176,17 @@ export default BeautyProfileScreen
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   safe: { flex: 1 },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+  scroll: { flex: 1 },
+  content: { paddingHorizontal: spacing.base, paddingBottom: spacing.xl },
+  // Reveal devient l'unique enfant du ScrollView : on y reporte le gap.
+  revealStack: { gap: spacing.block },
+  footer: {
     paddingHorizontal: spacing.base,
     paddingVertical: spacing.sm,
-  },
-  backBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
-  headerTitle: { fontFamily: fontFamilies.bold, fontSize: 18, color: colors.ink },
-  scroll: { flex: 1 },
-  content: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xl, gap: spacing.lg },
-  // Reveal devient l'unique enfant du ScrollView : on y reporte le gap.
-  revealStack: { gap: spacing.xl },
-  footer: {
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.sm,
     borderTopWidth: 1,
-    borderTopColor: colors.borderMuted,
+    borderTopColor: colors.border,
     backgroundColor: colors.bg,
   },
-  saveBtn: {
-    height: 52,
-    borderRadius: radius.full,
-    backgroundColor: colors.rose,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  saveBtnDisabled: { backgroundColor: colors.gray300 },
-  saveText: { fontFamily: fontFamilies.semiBold, fontSize: 16, color: colors.surface },
 })
 
 // Erreur de rendu : seule cette page est remplacée (pas toute l'app).

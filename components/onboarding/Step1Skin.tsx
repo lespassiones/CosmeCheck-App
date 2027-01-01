@@ -174,7 +174,7 @@ export const Step1Skin: FC<Props> = ({ value, onChange }) => {
       {/* ── Cheveux (état) ───────────────────────────────────── */}
       <FormSection
         title="L'état de tes cheveux"
-        hint="Plusieurs choix possibles, laisse vide si tu n'es pas concerné·e."
+        hint="Plusieurs choix possibles."
       >
         <PackedChips>
           {HAIR_STATE_CONCERNS.map((key) => (

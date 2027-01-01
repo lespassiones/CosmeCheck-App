@@ -60,7 +60,7 @@ export const Step2Concerns: FC<Props> = ({ value, onChange }) => {
       {/* ── Grille unifiée peau + problèmes cheveux ──────────── */}
       <FormSection
         title="Ce qui te préoccupe"
-        hint="Sélectionne tout ce qui te concerne : peau et cheveux."
+        hint="Peau et cheveux : tout ce qui te concerne."
       >
         <PackedChips>
           {SKIN_CONCERNS.map((key) => (
@@ -85,7 +85,7 @@ export const Step2Concerns: FC<Props> = ({ value, onChange }) => {
       {/* ── Allergies connues ────────────────────────────────── */}
       <FormSection
         title="Allergies connues"
-        hint="Indique les ingrédients à éviter : ça affine tes analyses."
+        hint="Écris les ingrédients, comme ils te viennent."
       >
         <TextInput
           style={formInput.area}

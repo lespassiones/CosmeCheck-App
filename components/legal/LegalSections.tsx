@@ -11,7 +11,7 @@ import { StyleSheet, Text, View } from 'react-native'
 
 import { colors } from '@/constants/colors'
 import { spacing } from '@/constants/spacing'
-import { fontFamilies, typography } from '@/constants/typography'
+import { typography } from '@/constants/typography'
 
 export interface LegalSection {
   title?: string
@@ -33,7 +33,11 @@ export const LegalSections: FC<Props> = ({ subtitle, sections, footer }) => (
 
     {sections.map((s, i) => (
       <View key={i} style={styles.section}>
-        {s.title ? <Text style={styles.sectionTitle}>{s.title}</Text> : null}
+        {s.title ? (
+          <Text style={styles.sectionTitle} accessibilityRole="header">
+            {s.title}
+          </Text>
+        ) : null}
         {s.paragraphs?.map((p, j) =>
           typeof p === 'string' ? (
             <Text key={j} style={styles.paragraph}>
@@ -59,42 +63,12 @@ export const LegalSections: FC<Props> = ({ subtitle, sections, footer }) => (
 )
 
 const styles = StyleSheet.create({
-  subtitle: {
-    ...typography.small,
-    color: colors.inkMuted,
-    fontStyle: 'italic',
-  },
+  subtitle: { ...typography.small, color: colors.inkMuted },
   section: { gap: spacing.sm },
-  sectionTitle: {
-    fontFamily: fontFamilies.semiBold,
-    fontSize: 15,
-    color: colors.ink,
-    marginTop: spacing.sm,
-  },
-  paragraph: {
-    fontFamily: fontFamilies.regular,
-    fontSize: 13,
-    lineHeight: 19,
-    color: colors.ink,
-  },
-  paragraphStrong: {
-    fontFamily: fontFamilies.semiBold,
-    fontSize: 13,
-    lineHeight: 19,
-    color: colors.ink,
-  },
+  sectionTitle: { ...typography.bodySemiBold, color: colors.ink, marginTop: spacing.sm },
+  paragraph: { ...typography.small, color: colors.ink },
+  paragraphStrong: { ...typography.smallSemiBold, color: colors.ink },
   bulletRow: { flexDirection: 'row', gap: 8, paddingLeft: spacing.xs },
-  bulletDot: {
-    fontFamily: fontFamilies.regular,
-    fontSize: 13,
-    lineHeight: 19,
-    color: colors.inkMuted,
-  },
-  bulletText: {
-    flex: 1,
-    fontFamily: fontFamilies.regular,
-    fontSize: 13,
-    lineHeight: 19,
-    color: colors.ink,
-  },
+  bulletDot: { ...typography.small, color: colors.inkMuted },
+  bulletText: { ...typography.small, flex: 1, color: colors.ink },
 })

@@ -7,7 +7,7 @@ import type { FC } from 'react'
 
 import { ProfileScreen } from '@/components/profile/ProfileScreen'
 
-const ProfilTab: FC = () => <ProfileScreen inTab />
+const ProfilTab: FC = () => <ProfileScreen />
 
 export default ProfilTab
 

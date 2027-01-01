@@ -431,6 +431,10 @@ export const BALANCE = {
     amount > 0 && EACH[period] ? `Tu en reçois ${amount} ${EACH[period]}.` : null,
 }
 
+/** La ligne Premium du profil : ce qu'elle y gagne, en quelques mots. */
+export const premiumGain = (personal: boolean): string =>
+  personal ? 'Par quoi remplacer ce qui ne te va pas' : 'Par quoi remplacer ce qui est mal noté'
+
 /** Comparer deux produits : une réponse de Perle, et c'est elle qui la demande. */
 export const COMPARE = {
   title: 'Lequel te va le mieux ?',

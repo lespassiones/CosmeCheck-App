@@ -8,20 +8,19 @@
  */
 
 import { type FC, useMemo, useState } from 'react'
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ScrollView, StyleSheet, View } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { router } from 'expo-router'
-import { Ionicons } from '@expo/vector-icons'
 
 import { colors } from '@/constants/colors'
-import { radius, spacing } from '@/constants/spacing'
-import { typography } from '@/constants/typography'
+import { spacing } from '@/constants/spacing'
 import type { SkinProfile } from '@/lib/skin/profile'
 import { useProfile } from '@/hooks/useProfile'
-import { BackgroundGlow } from '@/components/design/BackgroundGlow'
 import { Reveal } from '@/components/design/Reveal'
 import { Step3Goals } from '@/components/onboarding/Step3Goals'
-import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
+import { PrimaryButton } from '@/components/onboarding/flow/ui'
+import { PageTop } from '@/components/shared/PageTop'
+import { showToast } from '@/components/shared/Toast'
 
 const ObjectivesScreen: FC = () => {
   const insets = useSafeAreaInsets()
@@ -47,6 +46,9 @@ const ObjectivesScreen: FC = () => {
     try {
       await saveSkin({ goals: draft.goals ?? [], otherGoals: draft.otherGoals ?? '' })
       router.back()
+      showToast('Tes objectifs sont à jour', 'success')
+    } catch {
+      // Le message est déjà affiché (`updateProfile`) : elle reste ici, rien n'est perdu.
     } finally {
       setIsSaving(false)
     }
@@ -54,21 +56,8 @@ const ObjectivesScreen: FC = () => {
 
   return (
     <View style={styles.root}>
-      <BackgroundGlow />
       <SafeAreaView style={styles.safe} edges={['top']}>
-        <View style={styles.header}>
-          <Pressable
-            style={styles.backBtn}
-            onPress={() => router.back()}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="Retour"
-          >
-            <Ionicons name="chevron-back" size={24} color={colors.ink} />
-          </Pressable>
-          <Text style={styles.headerTitle}>Mes objectifs</Text>
-          <View style={styles.backBtn} />
-        </View>
+        <PageTop onBack={() => router.back()} title="Mes objectifs" />
 
         <ScrollView
           contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 96 }]}
@@ -83,21 +72,11 @@ const ObjectivesScreen: FC = () => {
 
         {/* CTA sticky en bas */}
         <View style={[styles.footer, { paddingBottom: insets.bottom + spacing.sm }]}>
-          <Pressable
-            style={({ pressed }) => [styles.saveBtn, pressed && styles.saveBtnPressed]}
-            onPress={save}
-            disabled={isSaving}
-            haptic="primary"
-            accessibilityRole="button"
-          >
-            {isSaving ? (
-              <ActivityIndicator size="small" color="#FFFFFF" />
-            ) : (
-              <Text style={styles.saveBtnText}>
-                Enregistrer {count > 0 ? `(${count})` : ''}
-              </Text>
-            )}
-          </Pressable>
+          <PrimaryButton
+            label={count > 0 ? `Enregistrer (${count})` : 'Enregistrer'}
+            loading={isSaving}
+            onPress={() => void save()}
+          />
         </View>
       </SafeAreaView>
     </View>
@@ -107,36 +86,18 @@ const ObjectivesScreen: FC = () => {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   safe: { flex: 1 },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.base,
-    paddingVertical: spacing.sm,
-  },
-  backBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
-  headerTitle: { ...typography.h4, color: colors.ink },
-  content: { paddingHorizontal: spacing.xl, paddingTop: spacing.base },
+  content: { paddingHorizontal: spacing.base },
   footer: {
     position: 'absolute',
     left: 0,
     right: 0,
     bottom: 0,
-    paddingHorizontal: spacing.xl,
+    paddingHorizontal: spacing.base,
     paddingTop: spacing.sm,
     backgroundColor: colors.bg,
     borderTopWidth: 1,
-    borderTopColor: colors.borderMuted,
+    borderTopColor: colors.border,
   },
-  saveBtn: {
-    backgroundColor: colors.rose,
-    borderRadius: radius.full,
-    paddingVertical: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  saveBtnPressed: { backgroundColor: colors.roseDeep },
-  saveBtnText: { ...typography.button, color: '#FFFFFF' },
 })
 
 export default ObjectivesScreen
