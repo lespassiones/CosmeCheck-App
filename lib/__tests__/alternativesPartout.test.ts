@@ -41,7 +41,7 @@ jest.mock('@/lib/supabase/client', () => {
 
 import { isKnownBrand } from '@/lib/catalog/knownBrands'
 import { nextShelves, sayWhatItIs } from '@/lib/catalog/nextShelf'
-import { guardsFromSun, isFairSwap, isForSomethingElse, isListWhole, isSameUseHere, isTreatment, kindOf, missingExtra, saysSameUseHere } from '@/lib/catalog/sameUse'
+import { guardsFromSun, isFairSwap, isForChild, isForSomethingElse, isListWhole, isSameUseHere, isTreatment, kindOf, missingExtra, saysSameUseHere } from '@/lib/catalog/sameUse'
 import { isShowable, secondShelf } from '@/lib/onboarding/alternative'
 import { isCrude, shownName } from '@/lib/catalog/shownName'
 import { matchIngredients, readManyProducts } from '@/lib/onboarding/productLookup'
@@ -53,6 +53,11 @@ describe('les rayons voisins', () => {
   it('une eau de Cologne mène aux brumes, un déodorant à bille aux autres formats, et on le dit', () => {
     expect(nextShelves({ name: 'Eau de Cologne Lavande', category: 'parfum/parfum-pour-femme/eau-de-cologne-pour-femme' })[0].say).toBe('une brume parfumée')
     expect(nextShelves({ name: 'Rexona', category: BALL }).map((n) => n.say)).toEqual(['un déodorant en stick', 'un déodorant en crème', 'un déodorant en spray', 'un déodorant solide'])
+  })
+  it('« Famille et Bébé » reste un produit d’enfant ; « peau de bébé » est une promesse', () => {
+    expect(isForChild({ name: 'Savon Doux Peaux Sensibles Famille et Bébé', category: 'hygiene-du-corps/produit-de-bain/savon-solide' })).toBe(true)
+    expect(isForChild({ name: 'BB Crème effet « Peau de Bébé »', category: null })).toBe(false)
+    expect(isForChild({ name: 'Crème bébés et adultes', category: null })).toBe(false)
   })
   it('un solaire ne sort jamais des solaires, un produit d’enfant jamais des enfants', () => {
     expect(nextShelves({ name: 'Crème visage SPF 50', category: 'soin-du-corps-et-visage/creme-hydratante/creme-visage' })).toEqual([])

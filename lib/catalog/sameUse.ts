@@ -20,8 +20,8 @@ const CHILD = /\b(bebes?|baby|babies|kids?|enfants?|juniors?|ados?|peques)\b/
 /** « Effet peau de bébé » est une promesse, et un adolescent se lave comme un adulte. */
 const childWords = (name: string | null): string => {
   const n = normalizeToken(name ?? '').replace(/\b(peau de bebe|ados?)\b/g, ' ')
-  // « Bébés et adultes », « toute la famille » : pour tout le monde.
-  return /\b(adultes?|famil\w*)\b/.test(n) ? '' : n
+  // « Bébés et adultes » : pour tout le monde. « Famille et bébé » reste à un bébé : on ne prend pas de risque.
+  return /\badultes?\b/.test(n) ? '' : n
 }
 /** Fait pour quelqu'un d'autre : écarté, sauf si le sien l'est aussi. */
 const AUDIENCES: readonly RegExp[] = [
