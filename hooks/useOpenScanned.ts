@@ -1,7 +1,8 @@
 /**
  * Ouvre la fiche d'un produit seulement scanné (historique, accueil) : sa composition
  * est lue ici, pas dans la liste, puis la fiche s'ouvre comme depuis un remplaçant,
- * chemin rapide compris (`useLaunchAlternative`). Aucune réponse de Perle dépensée.
+ * chemin rapide compris (`useLaunchAlternative`). Rien ici ne dépense une réponse de Perle :
+ * avec « Voir mon score » (`at`), c'est la fiche ouverte qui la demande.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigation } from 'expo-router'
@@ -18,7 +19,7 @@ import type { ScannedProductInfo } from '@/lib/history/scanPages'
 const MIN_INCI_LENGTH = 10
 
 export function useOpenScanned(): {
-  /** `at` : ouvre la fiche sur « Est-ce qu'il te va ? ». */
+  /** `at` : « Voir mon score ». */
   openScanned: (product: ScannedProductInfo, at?: 'score') => Promise<void>
   /** Le produit dont la fiche est en train de s'ouvrir. */
   openingEan: string | null

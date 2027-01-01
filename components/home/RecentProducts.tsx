@@ -1,13 +1,17 @@
 /**
  * Ses derniers produits, sur l'accueil : trois lignes au plus, et jamais un produit déjà
- * montré dans la carte du haut. Un toucher ouvre la fiche. Rien à montrer : rien du tout.
+ * montré dans la carte du haut. Rien à montrer : rien du tout.
  *
  * Tant que l'un d'eux n'a pas de score, le titre dit quoi faire (« Vérifie ta
- * compatibilité ») et sa ligne porte un lien vert, « Voir mon score », qui ouvre la fiche
- * au bon endroit. Le lien ne lance rien : une réponse ne part que du bouton de la fiche.
- * Sans l'accord santé, ni l'un ni l'autre : on ne lui a pas encore demandé.
+ * compatibilité ») et sa ligne porte un lien vert, « Voir mon score ». Le toucher, lui ou
+ * toute sa ligne, vaut demande (Brian, 01/01/2027) : la fiche s'ouvre sur l'anneau qui
+ * tourne, puis sur son score, sans deuxième toucher (`usePersonalCheck`). Déjà vérifié : la
+ * même vue, avec son score, et rien ne part.
+ *
+ * Sans l'accord santé, pas de lien, et la fiche s'ouvre comme d'ailleurs : on ne lui a pas
+ * encore demandé.
  */
-import type { FC } from 'react'
+import { useMemo, type FC } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { router } from 'expo-router'
 import { useQuery } from '@tanstack/react-query'
@@ -19,7 +23,6 @@ import { ProcessingOverlay } from '@/components/shared/ProcessingOverlay'
 import { ROUTES } from '@/constants/routes'
 import { spacing } from '@/constants/spacing'
 import { useAuth } from '@/hooks/useAuth'
-import { useMyScores } from '@/hooks/useMyScores'
 import { useOfferPerson } from '@/hooks/useOfferPerson'
 import { useOpenScanned } from '@/hooks/useOpenScanned'
 import { useScreenActive } from '@/hooks/useScreenActive'
@@ -50,14 +53,19 @@ export function useRecentProducts(): { ready: boolean; list: RecentProduct[]; pe
 
 /** `personal` : l'accord santé est donné, on peut parler de son score. */
 export const RecentProducts: FC<{ list: readonly RecentProduct[]; personal: boolean }> = ({ list, personal }) => {
-  const scores = useMyScores()
+  const { person } = useOfferPerson()
+  const checked = useMemo(() => new Map(person.bilan.checked.map((c) => [c.key, c])), [person.bilan.checked])
   const { openScanned, openingEan, isAnalyzing } = useOpenScanned()
   if (list.length === 0) return null
 
-  const scoreOf = (p: RecentProduct): number | null => scores.get(productKey(p)) ?? null
-  const unscored = personal && list.some((p) => scoreOf(p) === null)
-  const open = (p: RecentProduct, at?: 'score') => {
-    if (p.kind === 'scan') void openScanned(p.product, at)
+  const checkOf = (p: RecentProduct) => (personal ? checked.get(productKey(p)) : undefined)
+  const unscored = personal && list.some((p) => !checkOf(p))
+  const at = personal ? 'score' : undefined
+  const open = (p: RecentProduct) => {
+    // Déjà vérifié : l'analyse qui porte ce score. Une autre du même produit prendrait une réponse.
+    const done = checkOf(p)?.analysisId
+    if (done) router.push(ROUTES.ANALYSE.DETAIL(done, at))
+    else if (p.kind === 'scan') void openScanned(p.product, at)
     else router.push(ROUTES.ANALYSE.DETAIL(p.item.id, at))
   }
 
@@ -71,7 +79,7 @@ export const RecentProducts: FC<{ list: readonly RecentProduct[]; personal: bool
       <WhiteCard padding={0}>
         {list.map((p, i) => {
           const { brand, imageUrl } = p.kind === 'scan' ? p.product : p.item
-          const score = scoreOf(p)
+          const score = checkOf(p)?.score ?? null
           return (
             <ProductLine
               key={p.key}
@@ -83,7 +91,7 @@ export const RecentProducts: FC<{ list: readonly RecentProduct[]; personal: bool
               band={p.kind === 'analysis' ? p.item.band : null}
               busy={p.kind === 'scan' && openingEan === p.product.ean}
               divided={i > 0}
-              link={personal && score === null ? { label: HOME_LIST.seeScore, onPress: () => open(p, 'score') } : undefined}
+              link={personal && score === null ? { label: HOME_LIST.seeScore, onPress: () => open(p) } : undefined}
               onPress={() => open(p)}
             />
           )

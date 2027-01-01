@@ -10,8 +10,11 @@
  *
  * `tight` : le produit ne va pas, ou il a 3 étoiles ou moins. Ses étoiles passent à côté de
  * la photo, pour que les alternatives soient visibles sans défiler.
+ *
+ * Sa bande et ses deux boutons (`ProductActions`) sont dedans, sauf quand elle est venue
+ * pour son score (« Voir mon score ») : le score passe devant, eux suivent.
  */
-import { useRef, useState, type FC } from 'react'
+import { useRef, useState, type FC, type ReactNode } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 
@@ -36,6 +39,54 @@ const PHOTO_RADIUS = 20
 
 const firstUpper = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
 
+/** Le dos du flacon, qui ouvre la liste de ses ingrédients, et ce qu'on peut faire de lui. */
+export const ProductActions: FC<{
+  tight?: boolean
+  /** Un trait par ingrédient. `null` : pas de liste lue, pas de bande. */
+  band: BandTone[] | null
+  inRoutine: boolean
+  routineBusy: boolean
+  onPromise: () => void
+  onRoutine: () => void
+  onIngredients: () => void
+}> = ({ tight = false, band, inRoutine, routineBusy, onPromise, onRoutine, onIngredients }) => (
+  <View style={tight ? styles.underTight : styles.under}>
+    {band ? (
+      <Pressable
+        onPress={onIngredients}
+        hitSlop={{ top: 6, bottom: 6 }}
+        pressScale={false}
+        style={[styles.back, tight && styles.backTight]}
+        accessibilityRole="button"
+        accessibilityLabel={`Voir ses ${COMPOSITION.count(band.length)}`}
+      >
+        <Band band={band} height={tight ? 12 : 14} draw={tight ? undefined : 200} silent style={styles.fill} />
+        <Text style={styles.count}>{COMPOSITION.count(band.length)}</Text>
+        <Ionicons name="chevron-forward" size={15} color={colors.inkMuted} />
+      </Pressable>
+    ) : null}
+    <View style={styles.actions}>
+      <QuietButton
+        label="Sa promesse"
+        accessibilityLabel="Vérifier sa promesse"
+        icon="megaphone-outline"
+        onPress={onPromise}
+        style={[styles.action, tight && styles.actionTight]}
+      />
+      <QuietButton
+        // Le même mot dans les deux cas : la coche dit le reste, et il tient en entier.
+        label="Ma routine"
+        accessibilityLabel={inRoutine ? 'Dans ma routine' : 'Ajouter à ma routine'}
+        icon={inRoutine ? 'checkmark' : 'add'}
+        iconColor={inRoutine ? colors.rating.vert.DEFAULT : colors.ink}
+        disabled={inRoutine || routineBusy}
+        onPress={onRoutine}
+        style={[styles.action, tight && styles.actionTight]}
+      />
+    </View>
+  </View>
+)
+
 export const ProductTopCard: FC<{
   tight?: boolean
   title: string
@@ -44,15 +95,10 @@ export const ProductTopCard: FC<{
   imageUrl: string | null
   /** Note sur 20 affichée, déjà plafonnée. `null` : produit sans note. */
   score: number | null
-  /** Un trait par ingrédient. `null` : pas de liste lue, pas de bande. */
-  band: BandTone[] | null
-  inRoutine: boolean
-  routineBusy: boolean
   onAddPhoto: () => void
-  onPromise: () => void
-  onRoutine: () => void
-  onIngredients: () => void
-}> = ({ tight = false, title, brand, category, imageUrl, score, band, inRoutine, routineBusy, onAddPhoto, onPromise, onRoutine, onIngredients }) => {
+  /** Sous lui, dans la même carte : `ProductActions`. */
+  children?: ReactNode
+}> = ({ tight = false, title, brand, category, imageUrl, score, onAddPhoto, children }) => {
   const slot = useRef<View>(null)
   const [viewerOpen, setViewerOpen] = useState(false)
   const [origin, setOrigin] = useState<ViewerRect | null>(null)
@@ -110,40 +156,7 @@ export const ProductTopCard: FC<{
         </View>
       ) : null}
 
-      {band ? (
-        <Pressable
-          onPress={onIngredients}
-          hitSlop={{ top: 6, bottom: 6 }}
-          pressScale={false}
-          style={[styles.back, tight && styles.backTight]}
-          accessibilityRole="button"
-          accessibilityLabel={`Voir ses ${COMPOSITION.count(band.length)}`}
-        >
-          <Band band={band} height={tight ? 12 : 14} draw={tight ? undefined : 200} silent style={styles.fill} />
-          <Text style={styles.count}>{COMPOSITION.count(band.length)}</Text>
-          <Ionicons name="chevron-forward" size={15} color={colors.inkMuted} />
-        </Pressable>
-      ) : null}
-
-      <View style={[styles.actions, tight && styles.actionsTight]}>
-        <QuietButton
-          label="Sa promesse"
-          accessibilityLabel="Vérifier sa promesse"
-          icon="megaphone-outline"
-          onPress={onPromise}
-          style={[styles.action, tight && styles.actionTight]}
-        />
-        <QuietButton
-          // Le même mot dans les deux cas : la coche dit le reste, et il tient en entier.
-          label="Ma routine"
-          accessibilityLabel={inRoutine ? 'Dans ma routine' : 'Ajouter à ma routine'}
-          icon={inRoutine ? 'checkmark' : 'add'}
-          iconColor={inRoutine ? colors.rating.vert.DEFAULT : colors.ink}
-          disabled={inRoutine || routineBusy}
-          onPress={onRoutine}
-          style={[styles.action, tight && styles.actionTight]}
-        />
-      </View>
+      {children ? <View style={tight ? styles.belowTight : styles.below}>{children}</View> : null}
 
       <ImageViewerModal
         uri={imageUrl}
@@ -178,12 +191,15 @@ const styles = StyleSheet.create({
   title: { fontFamily: fontFamilies.bold, fontSize: 18, lineHeight: 23, letterSpacing: -0.3, color: colors.ink },
   quality: { marginTop: 14, gap: 6 },
   starsTight: { marginTop: 2 },
-  back: { minHeight: 32, flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: spacing.md },
-  backTight: { minHeight: 26, marginTop: 10 },
+  below: { marginTop: spacing.md },
+  belowTight: { marginTop: 10 },
+  under: { gap: spacing.md },
+  underTight: { gap: spacing.sm },
+  back: { minHeight: 32, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  backTight: { minHeight: 26 },
   fill: { flex: 1, minWidth: 0 },
   count: { fontFamily: fontFamilies.medium, fontSize: 13.5, lineHeight: 18, color: colors.ink, marginLeft: 6 },
-  actions: { flexDirection: 'row', gap: 10, marginTop: spacing.md },
-  actionsTight: { marginTop: spacing.sm },
+  actions: { flexDirection: 'row', gap: 10 },
   action: { flex: 1 },
   actionTight: { height: 44 },
 })

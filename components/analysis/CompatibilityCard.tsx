@@ -3,8 +3,8 @@
  * au profil, écrit par l'Edge Function `personal-insights` (MÊME appel que les 3 blocs).
  *
  * Affichage seulement : où en est la vérification, et la lancer, c'est
- * `hooks/usePersonalCheck.ts`. Une réponse gratuite ne part que quand elle touche le
- * bouton (01/01/2027).
+ * `hooks/usePersonalCheck.ts`. Une réponse gratuite ne part que d'un toucher (01/01/2027) :
+ * le bouton d'ici, ou « Voir mon score » sur l'accueil.
  *
  * Layout (validé produit, juil 2026 ; couleurs et cadres du 01/01/2027) :
  *   - Titre en gros, en tête de carte, TOUJOURS en encre : la couleur est celle de la
@@ -83,6 +83,7 @@ import { openOffer } from '@/lib/offer/openOffer'
 import { nextFreeAnswer, type OfferRules } from '@/lib/offer/rules'
 import {
   AVOIDS,
+  CHECK_FAILED,
   CONSENT_ASK,
   checkButton,
   checkLine,
@@ -425,7 +426,7 @@ export const CompatibilityCard: FC<Props> = ({
       )}
 
       {state.status === 'loading' ? (
-        <View style={styles.row}>
+        <View style={styles.row} accessible accessibilityLabel="Perle calcule ton score" accessibilityLiveRegion="polite">
           <SpinnerRing size={compact ? RING_COMPACT : RING_SIZE} />
           <View style={styles.rightCol}>
             <PulseBar width={110} height={26} round />
@@ -463,11 +464,9 @@ export const CompatibilityCard: FC<Props> = ({
       {state.status === 'locked' ? <Closed me={me} premium={premium} rules={rules} warned={warned} compact={compact} /> : null}
 
       {state.status === 'error' ? (
-        <View style={styles.centerArea}>
-          <Text style={styles.errorText}>Perle n'a pas pu répondre.</Text>
-          <Pressable onPress={onCheck} hitSlop={8} accessibilityRole="button">
-            <Text style={styles.retry}>Réessayer</Text>
-          </Pressable>
+        <View style={styles.waitCompact} accessibilityLiveRegion="polite">
+          <Text style={styles.waitText}>{CHECK_FAILED.text}</Text>
+          <PrimaryButton compact green label={CHECK_FAILED.button} onPress={onCheck} />
         </View>
       ) : null}
 
@@ -707,7 +706,6 @@ const styles = StyleSheet.create({
   rowTitle: { fontFamily: fontFamilies.medium, fontSize: 14.5, lineHeight: 19, color: colors.inkMuted },
   more: { flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: 2 },
   moreText: { fontFamily: fontFamilies.semiBold, fontSize: 15, lineHeight: 20, color: colors.roseDeep },
-  centerArea: { alignItems: 'center', justifyContent: 'center', paddingVertical: spacing.xs },
   divider: {
     height: 1,
     backgroundColor: colors.borderMuted,
@@ -735,8 +733,6 @@ const styles = StyleSheet.create({
   wait: { gap: spacing.md },
   waitCompact: { gap: 10 },
   lines: { gap: 2 },
-  errorText: { ...typography.small, color: colors.inkMuted },
-  retry: { fontFamily: fontFamilies.semiBold, fontSize: 15, color: colors.roseDeep, marginTop: 6 },
   // modal
   modalSafe: { flex: 1, backgroundColor: colors.bg },
   modalScroll: { flex: 1 },

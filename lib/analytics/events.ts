@@ -108,6 +108,13 @@ export const EVENTS = {
   credits_exhausted_viewed: {},
   credits_exhausted_choice: { choice: ['premium', 'monday', 'close'] },
 
+  /**
+   * Elle lance une vérification, d'un toucher : « Voir mon score » sur l'accueil, ou le bouton
+   * de la fiche. La question : enlever un toucher en fait-il lancer plus ? Celles qui partent
+   * toutes seules (Premium, produit du parcours) n'y sont pas, ni « Réessayer ».
+   */
+  check_started: { from: ['home', 'sheet'] },
+
   // L'offre et l'achat
   paywall_viewed: { source: PAYWALL_SOURCES, trial: 'bool' },
   paywall_dismissed: { source: PAYWALL_SOURCES },

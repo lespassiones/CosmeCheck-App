@@ -10,8 +10,8 @@
  *   6. les outils (`ProductToolsSection`)
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState, type FC } from 'react'
-import { Platform, StyleSheet, View, type LayoutChangeEvent } from 'react-native'
+import { useCallback, useEffect, useMemo, useRef, useState, type FC, type ReactNode } from 'react'
+import { Platform, StyleSheet, View } from 'react-native'
 
 import { QuietButton } from '@/components/design/QuietButton'
 import { spacing } from '@/constants/spacing'
@@ -59,11 +59,12 @@ interface Props {
   createdAt?: string | null
   /** Les alternatives s'ouvrent en haut : ce qui est au-dessus d'elles se resserre (`opensTight`). */
   tight?: boolean
+  /** Elle a touché « Voir mon score » : la vérification part, et le score garde toute sa place. */
+  forScore?: boolean
+  /** Ce qui attendait au-dessus du score, rangé sous la réponse. */
+  under?: ReactNode
   /** La page qui défile, pour savoir ce qui a vraiment été vu. */
   page: PageScroll
-  /** Où est ce panneau dans la page, et où est « Est-ce qu'il te va ? » dedans. */
-  onLayout?: (e: LayoutChangeEvent) => void
-  onScoreLayout?: (e: LayoutChangeEvent) => void
   /** La liste d'ingrédients telle que lue. */
   inciText?: string
   result: AnalyseResponse
@@ -90,9 +91,9 @@ export const AnalysisResultPanel: FC<Props> = ({
   analysisId,
   createdAt,
   tight = false,
+  forScore = false,
+  under = null,
   page,
-  onLayout,
-  onScoreLayout,
   inciText,
   result,
   onIngredientPress,
@@ -216,7 +217,7 @@ export const AnalysisResultPanel: FC<Props> = ({
   const premium = useIsPremium()
   const rules = useOfferRules()
   const me = useProductForMe(scanned, result.items)
-  const { state: checkState, check } = usePersonalCheck({ analysisId, result, hair: me.hair })
+  const { state: checkState, check } = usePersonalCheck({ analysisId, result, hair: me.hair, asked: forScore })
   const replacements = useReplacements({ me, check: checkState, analysisId, createdAt: createdAt ?? null })
 
   // Il ne lui va pas : par quoi le remplacer, tout de suite sous son score. Il est bon :
@@ -270,22 +271,20 @@ export const AnalysisResultPanel: FC<Props> = ({
   )
 
   return (
-    <View style={styles.root} onLayout={onLayout}>
-      {/* Une réponse gratuite ne part que quand elle touche le bouton. */}
-      <View onLayout={onScoreLayout}>
-        <CompatibilityCard
-          state={checkState}
-          compact={tight || plan?.place === 'top'}
-          onCheck={check}
-          me={me}
-          premium={premium}
-          rules={rules}
-          avoided={avoidedSentence(restrictionGroups, restrictions.families)}
-          watching={avoidsSomething(restrictions)}
-          onManageRestrictions={onViewRestrictionsPress}
-          onShowRestrictedFamilies={() => setRestrictionsSheetOpen(true)}
-        />
-      </View>
+    <View style={styles.root}>
+      {/* Une réponse gratuite ne part que d'un toucher : ce bouton, ou « Voir mon score ». */}
+      <CompatibilityCard
+        state={checkState}
+        compact={!forScore && (tight || plan?.place === 'top')}
+        onCheck={check}
+        me={me}
+        premium={premium}
+        rules={rules}
+        avoided={avoidedSentence(restrictionGroups, restrictions.families)}
+        watching={avoidsSomething(restrictions)}
+        onManageRestrictions={onViewRestrictionsPress}
+        onShowRestrictedFamilies={() => setRestrictionsSheetOpen(true)}
+      />
 
       {plan?.aim === 'also' ? <KeepCard me={me} warned={containsAvoided} /> : null}
 
@@ -303,6 +302,8 @@ export const AnalysisResultPanel: FC<Props> = ({
       ) : showReview ? (
         <ReviewPromptCard onAccept={handleReviewAccept} onDismiss={handleReviewDismiss} />
       ) : null}
+
+      {under}
 
       <QuietButton
         label={detailsExpanded ? 'Masquer le détail' : "Voir l'analyse complète"}

@@ -44,7 +44,7 @@ export const ROUTES = {
 
   // ── Analyse ─────────────────────────────────────────────────────
   ANALYSE: {
-    /** `at` : ouverte sur « Est-ce qu'il te va ? », même s'il faut défiler. */
+    /** `at` : « Voir mon score ». La fiche s'ouvre sur lui, et la vérification part. */
     DETAIL: (id: string, at?: 'score') => (at ? (`/analyse/${id}?voir=${at}` as const) : (`/analyse/${id}` as const)),
     /** Page « Liste des ingrédients » ; `focus` = position à afficher d'emblée. */
     INGREDIENTS: (id: string, focus?: number) =>

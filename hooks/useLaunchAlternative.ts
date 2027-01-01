@@ -10,6 +10,9 @@
  *
  * CHEMIN NORMAL (produit non caché) : analyse complète via l'Edge Function `analyser`
  * (`source: 'search'`), identique à un scan classique.
+ *
+ * « Voir mon score » (`at`) rouvre d'abord l'analyse qu'elle a déjà de ce produit : une
+ * deuxième, sans score, prendrait une deuxième réponse.
  */
 import { useCallback, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
@@ -25,11 +28,12 @@ import { ensureEanAnalysis } from '@/lib/analysis/eanAnalysisPrefetch'
 import { useCappedPush } from '@/lib/navigation/useCappedPush'
 import { alignCachedResult } from '@/lib/analysis/fastPathRow'
 import { invalidateAnalysisLists } from '@/lib/analysis/invalidateLists'
+import { myAnalysisOf } from '@/lib/analysis/myAnalysis'
 import { cacheProductImage } from '@/lib/storage/productImageCache'
 import { cacheAnalysisRow } from '@/lib/storage/session'
 
 export function useLaunchAlternative(): {
-  /** `at` : ouvre la fiche sur « Est-ce qu'il te va ? ». */
+  /** `at` : « Voir mon score ». La fiche s'ouvre sur lui, et la vérification part. */
   analyze: (product: AlternativeProduct, at?: 'score') => Promise<void>
   isAnalyzing: boolean
 } {
@@ -45,6 +49,9 @@ export function useLaunchAlternative(): {
 
   const launch = useCallback(
     async (product: AlternativeProduct, userId: string, inci: string, at?: 'score') => {
+      const mine = at && product.ean ? await myAnalysisOf(userId, product.ean).catch(() => null) : null
+      if (mine) return cappedPush(ROUTES.ANALYSE.DETAIL(mine, at))
+
       // ── CHEMIN RAPIDE : analyse déjà cachée → insert direct + nav instantanée ──
       try {
         const cached = product.ean ? await ensureEanAnalysis(qc, product.ean) : null

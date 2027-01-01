@@ -232,6 +232,12 @@ export function checkLine(f: { hair: boolean; mine: string | null; concerns: str
   return `Perle lit sa liste pour ${who}${f.avoids ? ', et cherche ce que tu évites' : ''}.`
 }
 
+/** Pas de réseau, ou Perle en panne. */
+export const CHECK_FAILED = {
+  text: "Perle n'a pas pu répondre. Vérifie ta connexion, puis réessaie.",
+  button: 'Réessayer',
+}
+
 /** « Il te reste 2 réponses de Perle cette semaine ». */
 export const answersLeftLine = (n: number, period: string): string => `Il te reste ${answers(n)} ${now(period)}`.trim()
 
