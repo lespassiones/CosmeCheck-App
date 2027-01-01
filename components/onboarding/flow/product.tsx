@@ -193,7 +193,8 @@ const styles = StyleSheet.create({
   headTexts: { flex: 1, gap: 1 },
   brand: { fontFamily: fontFamilies.medium, color: colors.inkMuted },
   name: { fontFamily: fontFamilies.semiBold, color: colors.ink },
-  starsRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  // Petit écran et gros caractères : le mot passe sous les étoiles au lieu de sortir de la carte.
+  starsRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 10, rowGap: 4 },
   stars: { flexDirection: 'row', gap: 1 },
   pill: { borderRadius: 999, paddingHorizontal: 11, paddingVertical: 4 },
   pillText: { fontFamily: fontFamilies.bold },
