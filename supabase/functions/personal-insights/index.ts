@@ -8,14 +8,15 @@
  *      puis charge le profil LIMITÉ à cette zone + restrictions : signature.
  *   3. COURT-CIRCUIT GRATUIT : si result_json.personalBlocks existe ET que sa clé
  *      == signature courante : renvoie sans débiter (relecture).
- *   4. CRÉDIT D'ABORD (première génération seulement) : consume_credit
- *      ('personal_insights'). Épuisé : 429 + payload `credits` (AUCUN appel IA,
- *      aucun coût), le client verrouille.
+ *   4. RÉPONSE RÉSERVÉE D'ABORD (première génération seulement, _shared/reponse.ts).
+ *      Épuisé : 429 + payload `credits` (AUCUN appel IA, aucun coût), le client
+ *      verrouille.
  *   5. Génère les 3 blocs (1 appel LLM JSON), persiste dans result_json, renvoie.
+ *      Échec ou coupure : la réponse est rendue.
  *
  * Entrée : { analysisId: string }
  * Sortie : { blocks: { goals, skin, watch } }  (ou { error } + status)
- * Crédit : 1 débité À LA GÉNÉRATION (gratuit en relecture ET en régénération
+ * Crédit : 1 par analyse, gardé si la génération RÉUSSIT (gratuit en relecture ET en régénération
  * d'un contenu déjà payé : nouvelle version de prompt, profil ou zone modifiés).
  */
 import { handleOptions, jsonResponse } from "../_shared/cors.ts";
@@ -33,6 +34,7 @@ import {
   type PersonalBlocks,
   profileSignature,
 } from "./lib.ts";
+import { avecReponse, type Ticket } from "../_shared/reponse.ts";
 import { motsTrouves } from "../_shared/motsEvites.ts";
 import { isCatalogSlug, pickCatalogSlug, resolveProductContext } from "./productContext.ts";
 import { detectForcedAgainst, inferredSensitivityApplies, relevanceVerdictForContext } from "./relevance.ts";
@@ -65,7 +67,9 @@ type StoredResultJson = {
 
 type InferredItem = { label?: string; reason?: string; slug?: string | null };
 
-Deno.serve(async (req: Request): Promise<Response> => {
+Deno.serve(avecReponse(personalInsights));
+
+async function personalInsights(req: Request, ticket: Ticket): Promise<Response> {
   const pre = handleOptions(req);
   if (pre) return pre;
   if (req.method !== "POST") {
@@ -214,22 +218,30 @@ Deno.serve(async (req: Request): Promise<Response> => {
   // coûterait au user, et un user à 0 crédit resterait bloqué sur d'anciens blocs).
   const alreadyHasBlocks = Boolean(resultJson.personalBlocks);
   if (!alreadyHasBlocks) {
-    const { data: creditData } = await supabase.rpc("cosme_check_consume_credit", {
-      p_feature: "personal_insights",
+    const prise = await ticket.prendre({
+      userId: user.id,
+      feature: "personal_insights",
+      ref: analysisId,
+      dureeMaxSec: 120,
+      // Deux appels en même temps : le second attend et rend la même chose.
+      dejaLa: async () => {
+        const { data } = await supabase.schema("cosme_check").from("analyses")
+          .select("result_json").eq("id", analysisId).maybeSingle();
+        const r = (data?.result_json ?? null) as StoredResultJson | null;
+        return r?.personalBlocks && r.personalBlocksKey === sig && (!wantCompat || r.compatibility) ? r : null;
+      },
     });
-    const consume = (creditData ?? { ok: false }) as {
-      ok: boolean;
-      used?: number;
-      limit?: number;
-    };
-    if (!consume.ok) {
-      return jsonResponse(
-        {
-          error: "Crédits épuisés.",
-          credits: { used: consume.used ?? 0, limit: consume.limit ?? 100, remaining: 0 },
-        },
-        { status: 429 },
-      );
+    if (prise.etat === "deja") {
+      return jsonResponse({
+        blocks: prise.valeur.personalBlocks,
+        compatibility: prise.valeur.compatibility ?? null,
+      });
+    }
+    if (prise.etat === "vide") {
+      return jsonResponse({ error: "Crédits épuisés.", credits: prise.credits }, { status: 429 });
+    }
+    if (prise.etat === "attendre") {
+      return jsonResponse({ error: "Génération indisponible pour le moment." }, { status: 503 });
     }
   }
 
@@ -330,6 +342,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     .from("analyses")
     .update({ result_json: updatedJson })
     .eq("id", analysisId);
+  await ticket.garder();
 
   return jsonResponse({ blocks, compatibility });
-});
+}

@@ -72,6 +72,18 @@ function jsonError(
   });
 }
 
+/** Le refus « plus de réponse », le même pour toutes les fonctions et les applis installées. */
+export const noCreditsResponse = (c: { used?: number; limit?: number }): Response =>
+  jsonError(
+    {
+      error: "Tu as utilisé tous tes crédits pour le moment.",
+      code: "no_credits",
+      credits: { used: c.used ?? 0, limit: c.limit ?? 100, remaining: 0 },
+    },
+    429,
+    { "Retry-After": "86400", "X-Credits-Remaining": "0" },
+  );
+
 export async function gate(req: Request, opts: GateOptions): Promise<GateOk | GateErr> {
   const headers = req.headers;
 
@@ -123,20 +135,7 @@ export async function gate(req: Request, opts: GateOptions): Promise<GateOk | Ga
     });
     const consume = (creditData ?? { ok: false, error: "no_response" }) as ConsumeResult;
     if (!consume.ok) {
-      const used = consume.used ?? 0;
-      const limit = consume.limit ?? 100;
-      return {
-        ok: false,
-        response: jsonError(
-          {
-            error: "Tu as utilisé tous tes crédits pour le moment.",
-            code: "no_credits",
-            credits: { used, limit, remaining: 0 },
-          },
-          429,
-          { "Retry-After": "86400", "X-Credits-Remaining": "0" },
-        ),
-      };
+      return { ok: false, response: noCreditsResponse(consume) };
     }
     return {
       ok: true,

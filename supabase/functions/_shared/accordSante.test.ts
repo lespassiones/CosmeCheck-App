@@ -59,6 +59,9 @@ const ALTERNATIVE = {
 const RPC: Record<string, unknown> = {
   cosme_check_check_rate_limit: { ok: true, remaining: 10, reset_at: "" },
   cosme_check_consume_credit: { ok: true, used: 1, limit: 50, remaining: 49 },
+  cosme_check_reserve_credit: { state: "reserved", id: ID, used: 1, limit: 50, remaining: 49 },
+  cosme_check_settle_credit: true,
+  cosme_check_release_credit: true,
   cosme_check_get_credits: { used: 0, limit: 50, remaining: 50 },
   cosme_check_alternatives_by_category_exact: [ALTERNATIVE],
   cosme_check_alternatives_by_category_prefix: [ALTERNATIVE],

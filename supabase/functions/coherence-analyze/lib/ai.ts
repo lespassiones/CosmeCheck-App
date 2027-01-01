@@ -1325,9 +1325,8 @@ export async function analyzeCoherence(
   description: string,
   items: FormulaItemForLlm[],
   userId?: string | null,
-): Promise<CoherenceAnalysis> {
-  const empty: CoherenceAnalysis = { productType: "autre", promises: [], unverifiable: [] };
-  if (!hasOpenAI() && !hasMistral()) return empty;
+): Promise<CoherenceAnalysis | null> {
+  if (!hasOpenAI() && !hasMistral()) return null;
   const knownSlugs = new Set(items.map((it) => it.slug));
   // PASSE UNIQUE gpt-4.1. La 2e passe critique a été RETIRÉE : elle doublait la
   // latence (jusqu'à 25 s), ce qui faisait sauter la limite de 25 s de la route
@@ -1336,6 +1335,7 @@ export async function analyzeCoherence(
   // (anti-invention, mesurable, dédup, mapping honnête) sont dans le prompt de
   // la passe 1. reviewCoherencePass/COHERENCE_REVIEW_SYSTEM restent définis mais
   // ne sont plus appelés (réactivables si un jour on veut un check rapide).
-  const pass1 = await runExtractionPass(description, items, knownSlugs, userId);
-  return pass1 ?? empty;
+  // null = l'IA n'a pas répondu. Avant le 01/01/2027, cela rendait « aucune promesse » : un
+  // faux résultat, payé, enregistré, et servi ensuite à tout le monde par le cache.
+  return await runExtractionPass(description, items, knownSlugs, userId);
 }

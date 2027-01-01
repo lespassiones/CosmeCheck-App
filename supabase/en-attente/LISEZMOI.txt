@@ -22,3 +22,10 @@ Fonctions du serveur changées, à mettre en ligne avec le socle : product-sugge
 « deep: true » ; les anciennes versions ne voient aucune différence) et ocr-scan (0 crédit, 3 par jour).
 promesse-identify et promesse-fetch-description (0 crédit, 3 par jour chacune, s'il reste une réponse en réserve) : vérifier une promesse
 coûtait jusqu'à 3 crédits, elle en coûte 1, pris au verdict. Avec 1 réponse par semaine, elle partait sinon à la première étape, sans verdict.
+
+Réponses jamais perdues (01/01/2027), indépendant de l'offre :
+  reponses_1_reserver.sql        à appliquer AVANT de mettre en ligne personal-insights, coherence-analyze et advisor-agent : la réponse
+                                 est réservée avant l'appel à l'IA, gardée si la réponse arrive, rendue sinon.
+  reponses_1_retour_arriere.sql  annule, APRÈS avoir remis en ligne les trois fonctions d'avant.
+Essais : supabase/functions/_shared/reponse.test.ts (31 essais, vrai SQL dans une base à part).
+Réponses rendues depuis la mise en ligne : select reason, count(*) from cosme_check.credit_reservations where status = 'released' group by 1;
