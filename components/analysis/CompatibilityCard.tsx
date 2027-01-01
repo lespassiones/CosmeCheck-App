@@ -486,7 +486,7 @@ export const CompatibilityCard: FC<Props> = ({
         </>
       )}
 
-      <ConsentSheet visible={consentOpen} hair={me.hair} onClose={() => setConsentOpen(false)} />
+      <ConsentSheet visible={consentOpen} hair={me.hair} product onClose={() => setConsentOpen(false)} />
 
       {/* Modal « Ce qu'il faut retenir » : détail du calcul + les 3 blocs IA */}
       <Modal

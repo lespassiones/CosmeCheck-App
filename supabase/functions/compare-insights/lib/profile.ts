@@ -185,19 +185,16 @@ function formatRestrictions(
 export async function loadProfileAndRestrictions(
   sb: SupabaseClient,
   userId: string,
-): Promise<{ profileBlock: string | null; restrictionsBlock: string | null; firstName: string | null }> {
+): Promise<{ profileBlock: string | null; restrictionsBlock: string | null }> {
   try {
     const { data } = await sb
       .schema("cosme_check")
       .from("user_profiles")
-      .select("preferences, first_name")
+      .select("preferences")
       .eq("id", userId)
       .maybeSingle();
     const prefs = (data?.preferences ?? null) as Prefs;
-    const firstName = (typeof (data as { first_name?: unknown } | null)?.first_name === "string"
-      ? (data as { first_name: string }).first_name.trim() || null
-      : null);
-    if (!prefs) return { profileBlock: null, restrictionsBlock: null, firstName };
+    if (!prefs) return { profileBlock: null, restrictionsBlock: null };
 
     const profileBlock = formatSkinProfile(prefs);
 
@@ -224,8 +221,8 @@ export async function loadProfileAndRestrictions(
     }
     restrictionsBlock = formatRestrictions(prefs, familyLabels);
 
-    return { profileBlock, restrictionsBlock, firstName };
+    return { profileBlock, restrictionsBlock };
   } catch {
-    return { profileBlock: null, restrictionsBlock: null, firstName: null };
+    return { profileBlock: null, restrictionsBlock: null };
   }
 }

@@ -271,7 +271,7 @@ Deno.serve(async (req: Request) => {
     sb
       .schema("cosme_check")
       .from("user_profiles")
-      .select("first_name, preferences")
+      .select("preferences")
       .eq("id", user.id)
       .maybeSingle(),
     sb.rpc("cosme_check_get_routine_tags", { p_limit: 12 }),
@@ -312,10 +312,7 @@ Deno.serve(async (req: Request) => {
   }
 
   // Profil + restrictions
-  const profileRow = profileRes.data as { first_name?: unknown; preferences?: unknown } | null;
-  const firstName = typeof profileRow?.first_name === "string" && profileRow.first_name.trim()
-    ? profileRow.first_name.trim()
-    : null;
+  const profileRow = profileRes.data as { preferences?: unknown } | null;
   const prefs = (profileRow?.preferences ?? null) as Record<string, unknown> | null;
   const skin = readSkinProfile(prefs);
   const restrictions = readUserRestrictions(prefs);
@@ -375,7 +372,7 @@ Deno.serve(async (req: Request) => {
   const system = `Tu es le Beauty Advisor de Cosme Check : un conseiller beauté bienveillant, comme un pharmacien de confiance, qui parle à un consommateur français. Tu t'appuies sur des FAITS.
 
 TON ET STYLE :
-- Chaleureux et simple.${firstName ? ` Le prénom de la personne est ${firstName} : tu peux t'adresser à elle par son prénom de temps en temps, naturellement (ne le répète pas à chaque phrase).` : ""}
+- Chaleureux et simple.
 - Concis : va droit au but, la personne n'aime pas lire de longs pavés.
 - ZÉRO jargon. Pars du principe qu'elle ne connaît rien aux ingrédients. Emploie des noms simples et parlants (ex. « huile d'avocat », « aloe vera ») plutôt que des noms chimiques ou INCI. Ne cite un nom INCI que si c'est vraiment utile.
 

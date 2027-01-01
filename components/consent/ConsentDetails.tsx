@@ -4,9 +4,9 @@
  * Extrait mot pour mot de l'ancien écran `/consent` (DataConsentScreen,
  * supprimé le 28/09/2026 quand le consentement est passé dans l'onboarding
  * « Le diagnostic de Perle »). L'écran de consentement du parcours en montre
- * l'essentiel en quatre blocs et ouvre ce texte intégral sur demande
- * (« Tout lire en détail ») : un consentement éclairé se juge à ce qui est
- * lisible avant de cocher.
+ * l'essentiel en quatre phrases (`lib/legal/consent.ts`) et ouvre ce texte
+ * intégral sur demande (« Tout lire en détail ») : un consentement éclairé se
+ * juge à ce qui est lisible avant de cocher.
  *
  * Il reprend les engagements de `app/legal/privacy.tsx` (sous-traitants,
  * durées, base légale). Si l'un des deux change, l'autre doit changer aussi.
@@ -71,9 +71,10 @@ const Never: FC<{ children: ReactNode }> = ({ children }) => (
 export const ConsentDetails: FC = () => (
   <View>
     <Text style={styles.lede}>
-      Les questions portent sur ta peau, tes cheveux et tes sensibilités. Ce
-      sont des informations personnelles sensibles, alors voici précisément ce
-      qu'on en fait, et ce qu'on n'en fait pas.
+      Les questions portent sur ta peau, tes cheveux et tes sensibilités. La
+      loi les appelle des données de santé. Voici précisément ce qu'on en fait,
+      et ce qu'on n'en fait pas. Rien n'est enregistré tant que la case n'est
+      pas cochée.
     </Text>
     {/* L'essentiel, avant le détail : à qui vont les données et pour quoi.
           C'est ce qui distingue un consentement éclairé d'un consentement
@@ -98,7 +99,8 @@ export const ConsentDetails: FC = () => (
         </Text>
         <View style={styles.aiFacts}>
           <Text style={styles.aiFact}>
-            · Jamais ton nom, ton adresse e-mail ni ton identifiant de compte.
+            · Jamais ton nom, ton prénom, ton adresse e-mail ni ton identifiant
+            de compte.
           </Text>
           <Text style={styles.aiFact}>
             · Jamais pour entraîner un modèle, c'est contractuellement exclu.
@@ -190,8 +192,8 @@ export const ConsentDetails: FC = () => (
         <P>
           Ce qui leur est transmis se limite à ce qui est nécessaire : les
           éléments de ton profil beauté utiles à la demande, et la composition
-          du produit concerné. Ton nom, ton adresse e-mail et ton identifiant
-          de compte ne leur sont pas envoyés.
+          du produit concerné. Ton nom, ton prénom, ton adresse e-mail et ton
+          identifiant de compte ne leur sont pas envoyés.
         </P>
         <P>
           Les appels passent par les interfaces professionnelles de ces
@@ -241,9 +243,9 @@ export const ConsentDetails: FC = () => (
         <P>
           La base légale de ce traitement est ton consentement, au titre des
           articles 6.1.a et 9.2.a du RGPD. Tu peux le retirer quand tu veux,
-          sans avoir à te justifier, en effaçant ton profil beauté depuis
-          « Mon profil ». Le retrait ne remet pas en cause ce qui a été fait
-          avant.
+          sans avoir à te justifier : dans ton profil, coupe « Analyses
+          personnalisées ». Tes réponses sont alors effacées. Le retrait ne
+          remet pas en cause ce qui a été fait avant.
         </P>
         <P>
           Tu disposes également d'un droit d'accès, de rectification,

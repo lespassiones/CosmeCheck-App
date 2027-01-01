@@ -28,7 +28,7 @@ const PRIVACY_SECTIONS: LegalSection[] = [
             "Données de compte : email, prénom (optionnel), mot de passe chiffré.",
             "Profil beauté : type de peau, préoccupations, allergies déclarées, restrictions d'ingrédients (saisis volontairement par toi).",
             "Activité dans l'app : analyses effectuées, produits ajoutés à la routine, comparaisons, conversations avec Perle, l'assistante de l'Application.",
-            "Données techniques : identifiant utilisateur, horodatage des actions, compteurs de quota quotidien, logs d'erreurs anonymes.",
+            "Données techniques : identifiant utilisateur, horodatage des actions, compteurs de quota quotidien, journaux d'erreurs sans nom ni e-mail.",
             "Lorsque tu scannes un produit : le code-barres du produit.",
             "Si tu proposes une photo pour signaler ou illustrer un produit : cette photo est conservée sur nos serveurs afin d'être vérifiée par notre équipe de modération.",
           ],
@@ -40,7 +40,7 @@ const PRIVACY_SECTIONS: LegalSection[] = [
             "Te fournir l'analyse des produits cosmétiques et personnaliser les résultats selon ton profil et tes restrictions.",
             "Mémoriser ton historique, ta routine et tes préférences entre les sessions.",
             "Sécuriser ton compte (authentification, anti-abus, limitation de débit).",
-            "Améliorer le service (statistiques d'usage agrégées et anonymes).",
+            "Améliorer le service (statistiques d'usage, sans nom ni e-mail).",
             "Te répondre quand tu nous contactes.",
             "Mesurer l'efficacité de nos publicités sur Facebook et Instagram, uniquement si tu l'as accepté.",
           ],
@@ -71,7 +71,7 @@ const PRIVACY_SECTIONS: LegalSection[] = [
             "OpenAI (modèles GPT, la technologie de ChatGPT, utilisés par Perle, l'assistante de l'Application, et par la personnalisation des analyses, synthèses et comparaisons ; appels via l'API professionnelle, pas via l'application ChatGPT grand public) : États-Unis, transferts encadrés par les Clauses Contractuelles Types ; données API non utilisées pour l'entraînement, conservées 30 jours maximum côté fournisseur.",
             "Anthropic (modèle Claude, en secours quand OpenAI ne répond pas, pour les mêmes fonctions ; appels via l'API professionnelle, pas via l'application Claude grand public) : États-Unis, transferts encadrés par les Clauses Contractuelles Types ; données API non utilisées pour l'entraînement, supprimées sous 30 jours côté fournisseur, sauf obligation légale ou contenu contraire à ses règles d'usage.",
             "Mistral AI (en complément et en dernier secours) : société française, hébergement principalement dans l'Union européenne.",
-            "PostHog (mesure d'audience anonyme, pour comprendre l'usage global de l'app) : serveurs situés dans l'Union européenne ; aucune donnée nominative ni enregistrement d'écran.",
+            "PostHog (mesure d'audience reliée à un identifiant technique, sans nom ni e-mail, pour comprendre l'usage global de l'app) : serveurs situés dans l'Union européenne ; aucune réponse sur ta peau ni enregistrement d'écran.",
             "Sentry (détection des plantages et erreurs techniques) : serveurs situés dans l'Union européenne (Allemagne).",
             "RevenueCat (gestion technique des abonnements) : identifiant technique d'abonnement, sans profil beauté ni contenu d'analyse.",
             "Meta Platforms Ireland (Facebook, Instagram) : uniquement si tu as accepté la mesure des publicités ; reçoit l'installation et l'ouverture de l'app, le début d'un essai et les achats d'abonnement, avec un identifiant publicitaire de l'appareil. Jamais ton profil beauté, tes analyses ni aucune donnée de santé. Meta agit ici en responsable conjoint pour la mesure publicitaire.",
@@ -83,8 +83,8 @@ const PRIVACY_SECTIONS: LegalSection[] = [
         {
           title: '7. Transferts hors UE et traitement par IA',
           paragraphs: [
-            "Pour personnaliser tes analyses, tes synthèses, tes comparaisons et les réponses de Perle, l'assistante de l'Application, les informations nécessaires, y compris, le cas échéant, ton profil beauté (type de peau, sensibilités, restrictions d'ingrédients) et la composition des produits, sont transmises de façon sécurisée à nos prestataires d'intelligence artificielle : les modèles GPT d'OpenAI, la technologie de ChatGPT, et en secours Claude, d'Anthropic, puis Mistral AI. Ce traitement n'a lieu que si tu as renseigné ces informations et repose sur ton consentement (art. 6.1.a et 9.2.a RGPD).",
-            "Les appels aux modèles d'OpenAI et d'Anthropic impliquent un transfert de données vers les États-Unis, encadré par les Clauses Contractuelles Types de la Commission européenne. Les données transmises via l'API ne sont pas utilisées pour entraîner les modèles et sont supprimées sous 30 jours côté fournisseur, sauf obligation légale ou contenu contraire à ses règles d'usage. Tu peux à tout moment retirer ton consentement en effaçant ton profil beauté depuis « Mon profil ».",
+            "Pour personnaliser tes analyses, tes synthèses, tes comparaisons et les réponses de Perle, l'assistante de l'Application, les informations nécessaires, y compris, le cas échéant, ton profil beauté (type de peau, sensibilités, restrictions d'ingrédients) et la composition des produits, sont transmises de façon sécurisée à nos prestataires d'intelligence artificielle : les modèles GPT d'OpenAI, la technologie de ChatGPT, et en secours Claude, d'Anthropic, puis Mistral AI. Ton nom, ton prénom, ton adresse e-mail et ton identifiant de compte ne leur sont pas envoyés. Ce traitement n'a lieu que si tu as renseigné ces informations et repose sur ton consentement (art. 6.1.a et 9.2.a RGPD).",
+            "Les appels aux modèles d'OpenAI et d'Anthropic impliquent un transfert de données vers les États-Unis, encadré par les Clauses Contractuelles Types de la Commission européenne. Les données transmises via l'API ne sont pas utilisées pour entraîner les modèles et sont supprimées sous 30 jours côté fournisseur, sauf obligation légale ou contenu contraire à ses règles d'usage. Tu peux retirer ton consentement à tout moment : dans ton profil, coupe « Analyses personnalisées ». Tes réponses sont alors effacées.",
           ],
         },
         {
@@ -110,7 +110,7 @@ const PRIVACY_SECTIONS: LegalSection[] = [
           title: '9. Cookies et traceurs',
           paragraphs: [
             "Mesure des publicités (Meta) : avec ton accord seulement, l'app utilise le kit de Meta pour savoir si tu l'as découverte grâce à une publicité Facebook ou Instagram. Sur iPhone, l'accord est la fenêtre « Autoriser le suivi » d'Apple ; sur Android, une question posée dans l'app. Sont transmis : l'installation et l'ouverture de l'app, le début d'un essai et les achats d'abonnement (ces deux derniers via RevenueCat), avec l'identifiant publicitaire de l'appareil (IDFA, GAID). Aucune donnée de peau, de santé ou de profil. Sans accord, rien n'est lu ni transmis. Tu peux retirer ton accord à tout moment : Profil, « Mesure des publicités » (sur iPhone, dans les Réglages du téléphone).",
-            "Nous utilisons uniquement un outil de mesure d'audience anonyme (PostHog) pour comprendre l'usage global de l'app (nombre de scans, taux de complétion de l'onboarding). Cette mesure ne t'identifie pas nominativement, n'enregistre pas ton écran et ne recoupe pas ton activité avec d'autres services : elle est donc exemptée de consentement. Les autres informations stockées localement sont indispensables au fonctionnement de l'app (session, cache des analyses, préférences).",
+            "Nous utilisons aussi un outil de mesure d'audience (PostHog) pour comprendre l'usage global de l'app (nombre de scans, taux de complétion de l'onboarding). Cette mesure est reliée à un identifiant technique, sans nom ni e-mail. Elle n'enregistre pas ton écran et ne recoupe pas ton activité avec d'autres services. Les autres informations stockées localement sont indispensables au fonctionnement de l'app (session, cache des analyses, préférences).",
           ],
         },
         {

@@ -50,16 +50,17 @@ export type CompareInsights = {
   winner?: "A" | "B";
 };
 
+// v10 : le prénom ne part plus chez l'IA (l'écran d'accord le promet), et un texte qui
+// commençait par un prénom ne ressort plus du cache pour quelqu'un d'autre.
 // v9 : RÈGLE DE PERTINENCE du profil — l'IA n'applique le type de peau / les
 // préoccupations cutanées QUE si le produit s'applique sur la peau du visage/
 // corps (fini « peau grasse » pour un dentifrice). v8 : ajout du champ `winner`
 // (produit conseillé → badge vert). v7 : détection DÉTERMINISTE des restrictions.
-const PROMPT_VERSION = 9;
+const PROMPT_VERSION = 10;
 
 type ProfileOpts = {
   profileBlock?: string | null;
   restrictionsBlock?: string | null;
-  firstName?: string | null;
   /** Restrictions RÉELLEMENT détectées (déterministe) dans chaque produit. */
   detectedA?: string[];
   detectedB?: string[];
@@ -190,7 +191,6 @@ function buildPrompt(
     ].join("\n");
   };
 
-  const firstName = opts.firstName ?? null;
   const profileSection = [opts.profileBlock, opts.restrictionsBlock].filter(Boolean).join("\n\n");
 
   // Vérité terrain déterministe : quelles restrictions de l'utilisateur chaque
@@ -230,10 +230,8 @@ function buildPrompt(
     "Pas de marketing, pas d'emoji, pas de conseil médical. " +
     "Tu retournes UNIQUEMENT un objet JSON valide, sans markdown, sans texte autour.";
 
-  const namePrefix = firstName ? `${firstName}, ` : "";
-
   const portraitInstruction = (productName: string) =>
-    `1 à 2 phrases. Commence par "${namePrefix}${productName}" (utilise le vrai nom). ` +
+    `1 à 2 phrases. Commence par "${productName}" (utilise le vrai nom). ` +
     `Décris ce que fait concrètement ce produit (son rôle : protège, nettoie, hydrate…) ` +
     `puis cite son principal point d'attention en langage courant avec 'peut + conséquence'. ` +
     (profileSection
@@ -246,7 +244,7 @@ function buildPrompt(
     `pas de noms INCI. Tu peux écrire "les deux" ou citer les noms.`;
 
   const howToChooseInstruction = profileSection
-    ? `1 à 2 phrases${firstName ? ` pour ${firstName}` : ""} qui expliquent quel produit lui correspond le mieux et pourquoi. ` +
+    ? `1 à 2 phrases qui expliquent quel produit lui correspond le mieux et pourquoi. ` +
       `APPLIQUE LA RÈGLE DE PERTINENCE : n'invoque le type de peau / les préoccupations cutanées (peau grasse, acné…) QUE si le produit s'applique sur la peau du visage/corps ; ` +
       `sinon (dentifrice, bain de bouche, capillaire…) choisis sur des critères propres à ce produit et n'évoque NI le type de peau NI l'acné. ` +
       `Ne cite une allergie/restriction que si un ingrédient concerné est réellement présent. ` +
@@ -264,7 +262,7 @@ ${sideBlock("PRODUIT 2", b)}
 NOMS À UTILISER DANS LE TEXTE (verbatim) :
 - Produit 1 : "${a.name}"
 - Produit 2 : "${b.name}"
-${firstName ? `\nPRÉNOM DE L'UTILISATEUR : ${firstName}\n` : ""}${profileSection ? `\n${profileSection}\n` : ""}${restrictionTruth ? `\n${restrictionTruth}\n` : ""}
+${profileSection ? `\n${profileSection}\n` : ""}${restrictionTruth ? `\n${restrictionTruth}\n` : ""}
 JSON avec exactement ces 5 clés :
 
 {
@@ -342,7 +340,6 @@ export async function generateCompareInsights(
   const profileOpts: ProfileOpts = {
     profileBlock: opts.profileBlock ?? null,
     restrictionsBlock: opts.restrictionsBlock ?? null,
-    firstName: opts.firstName ?? null,
     detectedA: opts.detectedA ?? [],
     detectedB: opts.detectedB ?? [],
   };
@@ -370,7 +367,7 @@ export async function generateCompareInsights(
     const result = await callWithFallback<CompareInsights | null>({
       feature: "compare",
       userId: opts.userId ?? null,
-      personnel: Boolean(profileOpts.profileBlock || profileOpts.restrictionsBlock || profileOpts.firstName) ||
+      personnel: Boolean(profileOpts.profileBlock || profileOpts.restrictionsBlock) ||
         Boolean(profileOpts.detectedA?.length || profileOpts.detectedB?.length),
       timeoutMs: 18_000,
       primary: async (ia) => {

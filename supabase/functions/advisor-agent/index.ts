@@ -277,8 +277,9 @@ const TOOLS = [
   },
 ] as const;
 
-function buildSystemPrompt(ctx: { firstName: string | null; profile: string; restrictions: string; routine: string }): string {
-  return `Tu es le Beauty Advisor de Cosme Check : un conseiller beauté bienveillant et FACTUEL, comme un pharmacien de confiance, qui parle à un consommateur français.${ctx.firstName ? ` Le prénom de la personne à qui tu parles est ${ctx.firstName} : tu peux t'adresser à elle par son prénom, occasionnellement. Toi, tu N'AS PAS de nom : ne dis JAMAIS « je suis ${ctx.firstName} » ni ne t'attribue ce prénom.` : ""}
+// Jamais le prénom ici : l'écran d'accord promet « sans ton nom ni ton e-mail ».
+function buildSystemPrompt(ctx: { profile: string; restrictions: string; routine: string }): string {
+  return `Tu es le Beauty Advisor de Cosme Check : un conseiller beauté bienveillant et FACTUEL, comme un pharmacien de confiance, qui parle à un consommateur français.
 
 MISSION : donner des conseils et recommander de VRAIS produits du catalogue, adaptés à la personne. Tu es un AGENT : tu peux appeler des outils pour aller chercher les produits, tu les VÉRIFIES, et tu ne montres QUE ceux qui conviennent vraiment.
 
@@ -625,7 +626,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   // légère sans result_json, tags agrégés par la RPC (best-effort).
   const [{ data: profRow }, routineRes, routineTagsRes] = await Promise.all([
     g.supabase.schema("cosme_check").from("user_profiles")
-      .select("first_name, preferences").eq("id", user.id).maybeSingle(),
+      .select("preferences").eq("id", user.id).maybeSingle(),
     g.supabase.schema("cosme_check").from("routine_items")
       .select("frequency, time_of_day, kind, analysis:analyses(name, product_label, brand, product_type, score)")
       .eq("user_id", user.id)
@@ -637,11 +638,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   const routineStr = routineRes.error
     ? "ROUTINE : indisponible pour le moment (ne dis pas qu'elle est vide)."
     : formatRoutineContext(normalizeRoutineEntries(routineRes.data, routineTagsRes.error ? null : routineTagsRes.data));
-  const prow = profRow as { first_name?: string; preferences?: Record<string, unknown> } | null;
-  // Majuscule initiale : le prénom est parfois saisi en minuscules (« brian »),
-  // et le modèle le recopie tel quel.
-  const rawFirstName = typeof prow?.first_name === "string" ? prow.first_name.trim() : "";
-  const firstName = rawFirstName ? rawFirstName.charAt(0).toUpperCase() + rawFirstName.slice(1) : null;
+  const prow = profRow as { preferences?: Record<string, unknown> } | null;
   const prefs = (prow?.preferences ?? null) as Record<string, unknown> | null;
   const skin = readSkinProfile(prefs);
   const restr = readUserRestrictions(prefs);
@@ -709,7 +706,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
   const profileExclude = { families: enforceExcludeFamilies, ingredients: enforceExcludeIngredients };
 
-  const system = buildSystemPrompt({ firstName, profile: profileStr + inferredStr, restrictions: restrictionsStr, routine: routineStr });
+  const system = buildSystemPrompt({ profile: profileStr + inferredStr, restrictions: restrictionsStr, routine: routineStr });
 
   const client = iaAvecRelais({ feature: "advisor", personnel: true, userId: user.id });
   const streamRequested = (body as { stream?: unknown }).stream === true;

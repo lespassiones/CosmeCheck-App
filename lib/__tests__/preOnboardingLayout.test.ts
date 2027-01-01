@@ -168,23 +168,14 @@ describe("le consentement annonce l'IA avant de la detailler", () => {
     expect(encart).toMatch(/calcul.{0,10}sans IA/)
   })
 
-  it("l'ecran du parcours nomme les destinataires AVANT la case, et ouvre le texte integral", () => {
+  it("l'ecran du parcours nomme les destinataires juste AVANT la case, hors du defilement", () => {
+    // Depuis le 01/01/2027, l'ecran est court et rassure d'abord. La phrase sur les IA
+    // vit dans le pied, colle a la case : elle ne doit JAMAIS passer sous le pli.
     const case_ = ecran.indexOf('accessibilityRole="checkbox"')
-    const avant = ecran.slice(0, case_)
-    expect(avant).toMatch(/OpenAI/)
-    expect(avant).toMatch(/Mistral AI/)
+    const ligne = ecran.indexOf('{CONSENT.ai}')
+    expect(ligne).toBeGreaterThan(ecran.indexOf('</ScrollView>'))
+    expect(ligne).toBeLessThan(case_)
     expect(ecran).toMatch(/<ConsentDetails \/>/)
-  })
-
-  it("le bloc « Qui les traite », juste au-dessus de la case, nomme l'IA et ses fournisseurs", () => {
-    // Depuis le 28/09/2026 la case est courte (choix produit) : la mention des
-    // destinataires ne doit donc JAMAIS quitter ce bloc, lu avant de cocher.
-    const bloc = ecran.slice(ecran.indexOf("title: 'Qui les traite'"), ecran.indexOf("title: 'Ton choix'"))
-    expect(bloc).toMatch(/IA/)
-    expect(bloc).toMatch(/OpenAI/)
-    expect(bloc).toMatch(/Mistral AI/)
-    expect(bloc).toMatch(/ChatGPT/)
-    expect(ecran.indexOf("title: 'Qui les traite'")).toBeLessThan(ecran.indexOf('accessibilityRole="checkbox"'))
   })
 
   it("la case n'est jamais pre-cochee", () => {

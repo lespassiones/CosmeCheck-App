@@ -10,7 +10,8 @@
  *   - carte Crédits : solde de la période (useCredits), jauge, heure de recharge
  *     LOCALE (le quota bascule à minuit UTC), « Détail » → /profile/credits ;
  *   - sections titrées en listes groupées : Mon profil (profil beauté résumé,
- *     restrictions comptées, annuaire des ingrédients), Abonnement, Préférences
+ *     restrictions comptées, accord santé à donner ou à retirer, annuaire des
+ *     ingrédients), Abonnement, Préférences
  *     (notifications), Aide (signalement), Informations (légal, exigé par Apple
  *     §3.1.2 et Play §4.8) ; avertissement médical, déconnexion, suppression.
  *
@@ -37,7 +38,8 @@ import { spacing, radius } from '@/constants/spacing'
 import { fontFamilies } from '@/constants/typography'
 import { ROUTES } from '@/constants/routes'
 import { openOffer } from '@/lib/offer/openOffer'
-import type { SkinProfile } from '@/lib/skin/profile'
+import { CONSENT_SWITCH } from '@/lib/legal/consent'
+import { isProfileStarted, type SkinProfile } from '@/lib/skin/profile'
 import { beautyProfileSummary, restrictionsCount } from '@/lib/skin/profileSummary'
 import { BALANCE, answersLeftLine } from '@/lib/offer/words'
 import { resetPreOnboarding } from '@/lib/storage/preOnboarding'
@@ -46,6 +48,7 @@ import { useProfile } from '@/hooks/useProfile'
 import { useCredits } from '@/hooks/useCredits'
 import { Reveal } from '@/components/design/Reveal'
 import { AnimatedGaugeFill } from '@/components/design/motion'
+import { ConsentSheet } from '@/components/consent/ConsentSheet'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 import { fireHaptic, type HapticLevel } from '@/lib/pressFeedback'
@@ -127,7 +130,17 @@ const Section: FC<{ title: string; children: ReactNode; footer?: ReactNode }> = 
 export const ProfileScreen: FC<{ inTab?: boolean }> = ({ inTab = false }) => {
   const insets = useSafeAreaInsets()
   const { user, signOut } = useAuth()
-  const { profile, skin, firstName, restrictions, saveSkin, updateProfile, isSaving } = useProfile()
+  const {
+    profile,
+    skin,
+    firstName,
+    restrictions,
+    dataConsentGiven,
+    saveSkin,
+    updateProfile,
+    withdrawDataConsent,
+    isSaving,
+  } = useProfile()
   const { remaining, used, limit, renewalPeriod, isLoading: creditsLoading } = useCredits()
   const notif = useNotificationToggle()
   const ads = useAdsConsent()
@@ -138,6 +151,10 @@ export const ProfileScreen: FC<{ inTab?: boolean }> = ({ inTab = false }) => {
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [reportOpen, setReportOpen] = useState(false)
+  /** La feuille d'accord, et ce qu'elle ouvre une fois la case cochée. */
+  const [consentFor, setConsentFor] = useState<'beauty' | 'switch' | null>(null)
+  const [confirmWithdraw, setConfirmWithdraw] = useState(false)
+  const [withdrawing, setWithdrawing] = useState(false)
 
   const email = user?.email ?? null
   const initial = (firstName?.[0] ?? email?.[0] ?? '?').toUpperCase()
@@ -209,6 +226,28 @@ export const ProfileScreen: FC<{ inTab?: boolean }> = ({ inTab = false }) => {
     },
     [saveSkin],
   )
+
+  // Première fois qu'elle parle de sa peau : l'accord passe avant. Des réponses déjà là
+  // restent toujours ouvertes, pour les corriger ou les effacer.
+  const openBeauty = useCallback(() => {
+    if (profile && !dataConsentGiven && !isProfileStarted(skin)) setConsentFor('beauty')
+    else setEditing(true)
+  }, [profile, dataConsentGiven, skin])
+
+  const handleWithdraw = useCallback(async () => {
+    if (withdrawing) return
+    setWithdrawing(true)
+    let done = false
+    try {
+      await withdrawDataConsent()
+      done = true
+    } catch {
+      // L'écran est déjà revenu comme avant (`updateProfile`).
+    }
+    setWithdrawing(false)
+    setConfirmWithdraw(false)
+    if (!done) runAfterModalClose(() => Alert.alert('Retrait impossible', CONSENT_SWITCH.failed))
+  }, [withdrawing, withdrawDataConsent])
 
   const closeEditing = useCallback(() => {
     setEditing(false)
@@ -334,13 +373,30 @@ export const ProfileScreen: FC<{ inTab?: boolean }> = ({ inTab = false }) => {
                   icon={icon('person-outline')}
                   label="Profil beauté"
                   value={beautyProfileSummary(skin)}
-                  onPress={() => setEditing(true)}
+                  onPress={openBeauty}
                 />
                 <Row
                   icon={icon('ban-outline')}
                   label="Mes restrictions"
                   value={restrictionTotal > 0 ? String(restrictionTotal) : 'Aucune'}
                   onPress={() => router.push(ROUTES.PROFILE.RESTRICTIONS)}
+                />
+                {/* L'accord santé se retire aussi simplement qu'il se donne (RGPD, article 7.3). */}
+                <Row
+                  icon={icon('lock-closed-outline')}
+                  label={CONSENT_SWITCH.label}
+                  right={
+                    <ToggleSwitch
+                      value={dataConsentGiven}
+                      onValueChange={(v) => {
+                        fireHaptic('selection')
+                        if (v) setConsentFor('switch')
+                        else setConfirmWithdraw(true)
+                      }}
+                      disabled={!profile || withdrawing}
+                      accessibilityLabel={CONSENT_SWITCH.label}
+                    />
+                  }
                 />
                 <Row
                   icon={icon('book-outline')}
@@ -523,6 +579,27 @@ export const ProfileScreen: FC<{ inTab?: boolean }> = ({ inTab = false }) => {
         centered
         onConfirm={() => void handleSignOut()}
         onCancel={() => setConfirmSignOut(false)}
+      />
+
+      <ConsentSheet
+        visible={consentFor !== null}
+        onClose={(granted) => {
+          if (granted && consentFor === 'beauty') setEditing(true)
+          setConsentFor(null)
+        }}
+      />
+
+      <ConfirmDialog
+        visible={confirmWithdraw}
+        title={CONSENT_SWITCH.title}
+        message={CONSENT_SWITCH.message}
+        confirmLabel={CONSENT_SWITCH.confirm}
+        loading={withdrawing}
+        cancelLabel="Annuler"
+        destructive
+        centered
+        onConfirm={() => void handleWithdraw()}
+        onCancel={() => setConfirmWithdraw(false)}
       />
 
       {/* Suppression : bouton rouge, puis « Suppression » + roue tant que

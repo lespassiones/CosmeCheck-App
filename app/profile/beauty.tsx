@@ -22,6 +22,7 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 
+import { ConsentSheet } from '@/components/consent/ConsentSheet'
 import { BackgroundGlow } from '@/components/design/BackgroundGlow'
 import { Reveal } from '@/components/design/Reveal'
 import { PressableScale } from '@/components/design/motion'
@@ -29,6 +30,7 @@ import { MultiSelectStep, SingleSelectStep } from '@/components/onboarding/Onboa
 import { FormSection, InfoBanner } from '@/components/profile/ProfileFormKit'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 import { useProfile } from '@/hooks/useProfile'
+import { runAfterModalClose } from '@/lib/navigation/afterModalClose'
 import {
   HAIR_CONCERNS,
   HAIR_CONCERN_LABEL,
@@ -38,6 +40,7 @@ import {
   SKIN_TYPES_FACE,
   SKIN_TYPE_BODY_LABEL,
   SKIN_TYPE_FACE_LABEL,
+  isProfileStarted,
   type HairConcern,
   type SkinConcern,
   type SkinProfile,
@@ -57,7 +60,10 @@ const BeautyProfileScreen: FC = () => {
   const router = useRouter()
   const { section: rawSection } = useLocalSearchParams<{ section?: string }>()
   const section: Section = rawSection === 'hair' ? 'hair' : 'skin'
-  const { skin, saveSkin } = useProfile()
+  const { profile, skin, saveSkin, dataConsentGiven } = useProfile()
+  // L'accord passe avant la première réponse : Perle, ouverte à côté, lit ce profil.
+  const [refused, setRefused] = useState(false)
+  const askConsent = Boolean(profile) && !dataConsentGiven && !isProfileStarted(skin)
 
   const [face, setFace] = useState<SkinTypeFace | undefined>(skin.skinTypeFace)
   const [body, setBody] = useState<SkinTypeBody | undefined>(skin.skinTypeBody)
@@ -195,6 +201,15 @@ const BeautyProfileScreen: FC = () => {
           </PressableScale>
         </View>
       </SafeAreaView>
+      <ConsentSheet
+        visible={askConsent && !refused}
+        hair={section === 'hair'}
+        onClose={(granted) => {
+          if (granted) return
+          setRefused(true)
+          runAfterModalClose(() => router.back())
+        }}
+      />
     </View>
   )
 }

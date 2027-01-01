@@ -140,6 +140,7 @@ export const EVENTS = {
   // Le compte
   signup: {},
   data_consent_granted: { version: 'technical', flow: ['perle'] },
+  data_consent_withdrawn: { version: 'technical' },
   onboarding_completed: { flow: ['perle'], consent: 'bool', scanned: 'bool' },
 } as const satisfies Record<string, Record<string, Rule>>
 

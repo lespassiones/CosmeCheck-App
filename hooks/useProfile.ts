@@ -29,6 +29,7 @@ import {
 } from '@/lib/skin/profile'
 import { useAuth } from '@/hooks/useAuth'
 import { showToast } from '@/components/shared/Toast'
+import { withoutConsent } from '@/lib/legal/consent'
 import { CONSENT_VERSION } from '@/lib/legal/consentVersion'
 import { capital } from '@/lib/utils/capital'
 import { withTimeout } from '@/lib/utils/withTimeout'
@@ -72,7 +73,7 @@ interface UseProfileReturn {
   paywallShown: boolean
   /**
    * Consentement explicite à l'usage des données de profil (données de santé,
-   * RGPD art. 9) recueilli sur l'écran `/consent`, avant le questionnaire.
+   * RGPD art. 9) : donné dans le parcours ou dans l'appli, retiré dans le profil.
    */
   dataConsentGiven: boolean
   error: string | null
@@ -91,6 +92,8 @@ interface UseProfileReturn {
    * consentement pendant que la requête réseau est en vol.
    */
   giveDataConsent: () => Promise<void>
+  /** Retire l'accord et efface ses réponses (`withoutConsent`). Un échec remet l'écran comme avant. */
+  withdrawDataConsent: () => Promise<void>
   updateProfile: (updates: Record<string, unknown>, opts?: UpdateProfileOptions) => Promise<void>
   refresh: () => void
 }
@@ -339,6 +342,11 @@ export function useProfile(): UseProfileReturn {
     [userId, queryClient, queryKey, profile, mutation],
   )
 
+  const withdrawDataConsent = useCallback(async () => {
+    await updateProfile(withoutConsent(prefs, new Date().toISOString()))
+    phCapture('data_consent_withdrawn', { version: CONSENT_VERSION })
+  }, [prefs, updateProfile])
+
   const refresh = useCallback(() => {
     void refetch()
   }, [refetch])
@@ -362,6 +370,7 @@ export function useProfile(): UseProfileReturn {
     markOnboardingShown,
     completeOnboarding,
     giveDataConsent,
+    withdrawDataConsent,
     updateProfile,
     refresh,
   }

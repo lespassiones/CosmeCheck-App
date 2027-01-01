@@ -30,10 +30,10 @@ function getClient(): PostHogClient | null {
   try {
     // eslint-disable-next-line @typescript-eslint/no-var-requires, global-require
     const { PostHog } = require('posthog-react-native')
-    // Mesure d'audience ANONYME (exemptée de consentement CNIL) : pas de session
-    // replay, pas de capture automatique des interactions. On ne relie l'ID
-    // technique Supabase QUE comme distinct_id (aucun email/nom transmis, cf.
-    // phIdentify + useAuth). Aucune donnée nominative ne part vers PostHog.
+    // Mesure d'audience reliée à un identifiant technique, sans nom ni e-mail (ce
+    // que dit la politique de confidentialité) : pas de session replay, pas de
+    // capture automatique des interactions. L'ID Supabase ne sert QUE de
+    // distinct_id (cf. phIdentify + useAuth).
     cached = new PostHog(POSTHOG_KEY, {
       host: POSTHOG_HOST,
       enableSessionReplay: false,
