@@ -13,7 +13,7 @@
 
 import { type FC } from 'react'
 import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
 
 import { CGU_CONTENT } from '@/app/legal/cgu'
@@ -45,7 +45,9 @@ export const LegalModal: FC<Props> = ({ doc, onClose }) => {
       presentationStyle="pageSheet"
       onRequestClose={onClose}
     >
-      <View style={styles.root}>
+      {/* Android : la fenêtre passe sous la barre de l'heure, qui garde pour elle
+          tout appui. Sans cette marge, « Fermer » ne répondait pas. */}
+      <SafeAreaView style={styles.root} edges={['top']}>
         <View style={styles.header}>
           <Text style={styles.headerTitle} numberOfLines={1}>
             {content?.title ?? ''}
@@ -72,7 +74,7 @@ export const LegalModal: FC<Props> = ({ doc, onClose }) => {
             <LegalSections subtitle={content.subtitle} sections={content.sections} />
           </ScrollView>
         ) : null}
-      </View>
+      </SafeAreaView>
     </Modal>
   )
 }

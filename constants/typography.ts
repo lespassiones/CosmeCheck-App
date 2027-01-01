@@ -159,16 +159,18 @@ export const typography = {
   },
 
   // ── Boutons ──────────────────────────────────────────────────────
+  // Une ligne d'Inter prend 1,21 fois la taille du texte. Plus bas, Android
+  // coupe la queue des g, p et y (« Ouvrir les réglages »).
   button: {
     fontFamily: fontFamilies.semiBold,
     fontSize: fontSizes.body,     // 16
-    lineHeight: fontSizes.body,
+    lineHeight: 20,
     letterSpacing: 0.1,
   },
   buttonSmall: {
     fontFamily: fontFamilies.semiBold,
     fontSize: fontSizes.base,     // 14
-    lineHeight: fontSizes.base,
+    lineHeight: 18,
   },
 
   // ── Scores géants (jauge analyse) ────────────────────────────────
