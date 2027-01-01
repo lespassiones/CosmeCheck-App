@@ -8,6 +8,7 @@
  *
  * Imports explicites avec extension .ts depuis index.ts.
  */
+import { profilPourIA } from "../_shared/accordSante.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 // ─── Types analyse (sous-ensemble nécessaire) ───────────────────────────────
@@ -595,7 +596,7 @@ export async function loadProfileAndRestrictionsBlocks(
       | Record<string, unknown>
       | null;
 
-    const skin = readSkinProfile(prefs);
+    const skin = readSkinProfile(profilPourIA(prefs));
     const profileBlock = formatSkinProfileForPrompt(skin);
 
     const restrictions = readUserRestrictions(prefs);

@@ -7,6 +7,7 @@
  * sur toute erreur — ne bloque jamais le pipeline compare.
  */
 
+import { profilPourIA } from "../../_shared/accordSante.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { IngredientFamily, UserRestrictions } from "./checkRestrictions.ts";
 
@@ -196,7 +197,7 @@ export async function loadProfileAndRestrictions(
     const prefs = (data?.preferences ?? null) as Prefs;
     if (!prefs) return { profileBlock: null, restrictionsBlock: null };
 
-    const profileBlock = formatSkinProfile(prefs);
+    const profileBlock = formatSkinProfile(profilPourIA(prefs));
 
     let restrictionsBlock: string | null = null;
     const rawRestr = (prefs as { restrictions?: unknown }).restrictions;

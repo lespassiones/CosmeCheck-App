@@ -12,6 +12,7 @@
  * dégrade en "pas de personnalisation" (null / vide) en cas d'erreur — jamais
  * de throw, comme le web (`loadProfileForPrompt` fail-closed).
  */
+import { profilPourIA } from "../_shared/accordSante.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 // ─── Skin profile labels (port verbatim) ────────────────────────────────────
@@ -194,7 +195,7 @@ export async function loadProfileForPrompt(
       .eq("id", userId)
       .maybeSingle();
     const prefs = (data?.preferences ?? null) as Record<string, unknown> | null;
-    const skin = readSkinProfile(prefs);
+    const skin = readSkinProfile(profilPourIA(prefs));
     return formatSkinProfileForPrompt(skin);
   } catch {
     return null;

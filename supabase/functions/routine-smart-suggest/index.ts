@@ -29,6 +29,7 @@
  *   - Déjà en cache → renvoyé tel quel, 0 crédit. Profil changé (sig différent) →
  *     régénéré (et re-débité). Crédits épuisés → produits restants renvoyés `locked`.
  */
+import { profilPourIA } from "../_shared/accordSante.ts";
 import { handleOptions, jsonResponse } from "../_shared/cors.ts";
 import { gate } from "../_shared/gate.ts";
 import { serviceClient } from "../_shared/auth.ts";
@@ -722,9 +723,11 @@ Deno.serve(async (req: Request): Promise<Response> => {
   const { data: profRow } = await g.supabase
     .schema("cosme_check").from("user_profiles").select("preferences").eq("id", user.id).maybeSingle();
   const prefs = (profRow?.preferences ?? null) as Record<string, unknown> | null;
-  const skin = readSkinProfile(prefs);
+  const skin = readSkinProfile(profilPourIA(prefs));
   const restrictions = readUserRestrictions(prefs);
-  const sig = profileSig(skin, restrictions);
+  // Empreinte du profil ENTIER : sans accord, les recos déjà payées restent valables
+  // (rien ne part à une IA ici, c'est une clé de cache).
+  const sig = profileSig(readSkinProfile(prefs), restrictions);
   const profileText = profileSummary(skin);
 
   // Produits qualifiés, triés par sévérité (les plus pénalisants d'abord).
