@@ -17,7 +17,7 @@
  * voit que le bord. Profondeur rendue par l'échelle, l'inclinaison et le z-index.
  *
  * La carte de devant ne touche jamais les bords ; les cartes du fond peuvent toucher.
- * Vrai flou (expo-blur, `experimentalBlurMethod` requis Android).
+ * Fond plein, ni flou ni transparence.
  */
 import { type FC, useEffect, useState } from 'react'
 import {
@@ -27,7 +27,6 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native'
-import { BlurView } from 'expo-blur'
 import { Ionicons } from '@expo/vector-icons'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler'
@@ -37,12 +36,15 @@ import Animated, {
   runOnJS,
   useAnimatedStyle,
   useSharedValue,
-  withSpring,
+  withTiming,
 } from 'react-native-reanimated'
 
 import { colors } from '@/constants/colors'
 import { spacing } from '@/constants/spacing'
 import { typography } from '@/constants/typography'
+import { PAYWALL_NIGHT } from '@/components/offer/theme'
+import { EASE_OUT } from '@/components/onboarding/flow/motion'
+import { ROUTINE_SWAPS } from '@/lib/offer/words'
 import { SuggestionCard } from './SuggestionCard'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 import { fireHaptic } from '@/lib/pressFeedback'
@@ -52,13 +54,14 @@ export interface DeckSuggestion {
   key: string
   productAnalysisId: string | null
   productTitle: string
-  productScore: number | null
+  /** Les deux scores sur 100, calculés pareil. */
+  productScore: number
   productImageUrl?: string | null
-  dangerLabel: string | null
-  dangerColor: 'rouge' | 'orange' | null
   alternative: AlternativeProduct
   alternativeScore: number
-  /** Justification IA « pourquoi pour toi » (personnalisée au profil). */
+  /** Accord santé donné : « 88 % », sinon « 17 sur 20 ». */
+  personal: boolean
+  /** Pourquoi celui-là, en une ligne. */
   reason?: string | null
 }
 
@@ -178,7 +181,7 @@ export const SuggestionsDeck: FC<Props> = ({
       if (target < base - 1) target = base - 1
       if (target < 0) target = 0
       if (target > n - 1) target = n - 1
-      scroll.value = withSpring(target, { damping: 20, stiffness: 180 })
+      scroll.value = withTiming(target, { duration: 260, easing: EASE_OUT })
       runOnJS(commit)(target)
     })
 
@@ -190,10 +193,9 @@ export const SuggestionsDeck: FC<Props> = ({
       productTitle={s.productTitle}
       productScore={s.productScore}
       productImageUrl={s.productImageUrl}
-      dangerLabel={s.dangerLabel}
-      dangerColor={s.dangerColor}
       alternative={s.alternative}
       alternativeScore={s.alternativeScore}
+      personal={s.personal}
       reason={s.reason}
       keeping={keepingKey === s.key}
       comparing={comparingKey === s.key}
@@ -225,25 +227,15 @@ export const SuggestionsDeck: FC<Props> = ({
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <GestureHandlerRootView style={styles.flex}>
-        <BlurView
-          intensity={90}
-          tint="dark"
-          experimentalBlurMethod="dimezisBlurView"
-          blurReductionFactor={4}
-          style={StyleSheet.absoluteFill}
-        />
         <View style={[styles.overlay, { paddingTop: insets.top + spacing.lg }]}>
           <View style={styles.header}>
-            <View style={styles.headerTitleRow}>
-              <Ionicons name="sparkles" size={18} color="#FFFFFF" />
-              <Text style={styles.headerTitle}>Suggestions intelligentes</Text>
-            </View>
+            <Text style={styles.headerTitle}>{ROUTINE_SWAPS.title}</Text>
             <Pressable onPress={onClose} hitSlop={10} style={styles.close} accessibilityLabel="Fermer">
               <Ionicons name="close" size={22} color={colors.ink} />
             </Pressable>
           </View>
           <Text style={styles.counter}>
-            {idx + 1} / {n}{n > 1 ? ' · glisse horizontalement' : ''}
+            {idx + 1} sur {n}{n > 1 ? ', glisse pour voir la suite' : ''}
           </Text>
 
           {/* Geste sur tout le deck (pas sur une seule carte) : aucune carte n'est
@@ -266,13 +258,12 @@ export const SuggestionsDeck: FC<Props> = ({
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  overlay: { flex: 1, backgroundColor: 'rgba(15,23,42,0.22)' },
+  overlay: { flex: 1, backgroundColor: PAYWALL_NIGHT },
   header: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingHorizontal: 20, marginBottom: spacing.xs,
   },
-  headerTitleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexShrink: 1 },
-  headerTitle: { ...typography.bodySemiBold, color: '#FFFFFF' },
+  headerTitle: { ...typography.bodySemiBold, color: '#FFFFFF', flexShrink: 1 },
   close: {
     width: 34, height: 34, borderRadius: 17, backgroundColor: '#FFFFFF',
     alignItems: 'center', justifyContent: 'center',

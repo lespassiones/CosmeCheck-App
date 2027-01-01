@@ -13,11 +13,11 @@
  * suppression, voir l'analyse) se fait sur la sous-page de l'item
  * (/routine/item/[id]), atteinte au tap.
  *
- * Action unique « Proposer de meilleures alternatives » (deck via
- * useAlternativesDeck) : la logique du deck est INCHANGÉE.
+ * Action unique « Voir par quoi les remplacer » (useAlternativesDeck) : Premium voit
+ * les remplaçants, en gratuit l'offre s'ouvre avec le vrai nombre de produits.
  */
 
-import { type FC, useCallback, useMemo, useState } from 'react'
+import { type FC, useCallback, useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -34,14 +34,18 @@ import { parseAnalyseResponse, type AnalyseResponse } from '@/lib/analysis/types
 import { useRoutine, type RoutineItem } from '@/hooks/useRoutine'
 import { useAppConfig } from '@/hooks/useAppConfig'
 import { useAlternativesDeck } from '@/hooks/useAlternativesDeck'
+import { useIsPremium } from '@/hooks/useIsPremium'
 import type { BlobCounts } from '@/components/design/IngredientBlob'
 import { BackgroundGlow } from '@/components/design/BackgroundGlow'
 import { StaggerItem } from '@/components/design/motion'
+import { PrimaryButton } from '@/components/onboarding/flow/ui'
 import { AddProductModal } from '@/components/routine/AddProductModal'
 import { RoutineProductCard, ROUTINE_CARD_GAP } from '@/components/routine/RoutineProductCard'
 import { SuggestionsDeck } from '@/components/routine/SuggestionsDeck'
 import { SuggestionsLoadingOverlay } from '@/components/routine/SuggestionsLoadingOverlay'
 import { displayTitle } from '@/lib/analysis/displayTitle'
+import { phCapture } from '@/lib/analytics/posthog'
+import { ROUTINE_SWAPS } from '@/lib/offer/words'
 import {
   presentZones,
   routineZonesOf,
@@ -80,6 +84,11 @@ const ProduitsScreen: FC = () => {
   const routineItems = useMemo(() => items.filter((it) => it.analysis), [items])
 
   const deck = useAlternativesDeck(routineItems)
+  const premium = useIsPremium()
+  const closed = !premium && appConfig.flag_suggestions && routineItems.length > 0
+  useEffect(() => {
+    if (closed) phCapture('lock_viewed', { source: 'routine' })
+  }, [closed])
 
   // Filtre grossier Visage / Corps / Cheveux / Autres : seules les zones
   // présentes dans la routine sont proposées. Les alternatives (deck) portent
@@ -222,22 +231,13 @@ const ProduitsScreen: FC = () => {
         {!isLoading && routineItems.length > 0 && (
           <View style={[styles.footer, { paddingBottom: insets.bottom + spacing.sm }]}>
             {appConfig.flag_suggestions && (
-              <Pressable
-                style={styles.suggestBtn}
+              <PrimaryButton
+                compact
+                icon={premium ? undefined : 'lock-closed'}
+                label={ROUTINE_SWAPS.button}
+                loading={deck.deckLoading}
                 onPress={deck.openSuggestions}
-                disabled={deck.deckLoading}
-                accessibilityRole="button"
-                accessibilityLabel="Proposer de meilleures alternatives"
-              >
-                {deck.deckLoading ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
-                ) : (
-                  <>
-                    <Ionicons name="sparkles" size={16} color="#FFFFFF" />
-                    <Text style={styles.suggestBtnText}>Proposer de meilleures alternatives</Text>
-                  </>
-                )}
-              </Pressable>
+              />
             )}
             <Pressable
               onPress={() => router.push(ROUTES.ROUTINE.FAVORIS)}
@@ -260,7 +260,7 @@ const ProduitsScreen: FC = () => {
         isInRoutine={isInRoutine}
       />
 
-      <SuggestionsLoadingOverlay visible={deck.deckLoading && !deck.deckOpen} />
+      <SuggestionsLoadingOverlay visible={deck.deckLoading && !deck.deckOpen} message={ROUTINE_SWAPS.searching} />
 
       <SuggestionsDeck
         visible={deck.deckOpen}
@@ -334,17 +334,6 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: '#c5ccd6',
   },
-  suggestBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    backgroundColor: colors.success,
-    borderRadius: radius.full,
-    paddingVertical: 13,
-    minHeight: 46,
-  },
-  suggestBtnText: { fontFamily: fontFamilies.semiBold, fontSize: 14, color: '#FFFFFF' },
   favLinkWrap: { alignSelf: 'center', paddingVertical: spacing.sm, marginTop: 2 },
   favLink: {
     fontFamily: fontFamilies.semiBold,

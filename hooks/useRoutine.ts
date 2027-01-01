@@ -46,6 +46,7 @@ export interface RoutineJoinedAnalysis {
    *  de catégorie prioritaire pour les suggestions d'alternatives. */
   product_type: string | null
   ean: string | null
+  created_at: string | null
 }
 
 export type RoutineItem = RoutineItemRow & {
@@ -78,7 +79,7 @@ interface UseRoutineReturn {
 }
 
 const SELECT =
-  'id,user_id,analysis_id,frequency,added_at,time_of_day,position,kind,analysis:analyses(id,name,product_label,brand,score,result_json,category,category_precise,product_type,ean)'
+  'id,user_id,analysis_id,frequency,added_at,time_of_day,position,kind,analysis:analyses(id,name,product_label,brand,score,result_json,category,category_precise,product_type,ean,created_at)'
 
 const TIME_OF_DAY_VALUES: readonly RoutineTimeOfDay[] = ['morning', 'evening', 'both']
 
@@ -99,6 +100,7 @@ function normalizeAnalysis(raw: unknown): RoutineJoinedAnalysis | null {
     category_precise: typeof r.category_precise === 'string' ? r.category_precise : null,
     product_type: typeof r.product_type === 'string' ? r.product_type : null,
     ean: typeof r.ean === 'string' ? r.ean : null,
+    created_at: typeof r.created_at === 'string' ? r.created_at : null,
   }
 }
 

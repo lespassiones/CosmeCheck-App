@@ -33,7 +33,13 @@ export function offerHref(source: PaywallSource, numbers: OfferNumbers = {}, ext
   return { pathname: ROUTES.OFFRE.INDEX, params }
 }
 
+let opened = false
+
+/** L'offre s'est ouverte pendant cette visite : ce n'est pas le moment de demander une note. */
+export const offerOpened = (): boolean => opened
+
 export function openOffer(source: PaywallSource, numbers?: OfferNumbers): void {
+  opened = true
   router.push(offerHref(source, numbers) as never)
 }
 

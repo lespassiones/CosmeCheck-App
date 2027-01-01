@@ -1,21 +1,27 @@
 /**
- * CompatibilityCard — carte « Score de compatibilité » : % du produit vs le
- * profil de l'utilisateur, généré par l'Edge Function `personal-insights`
- * (MÊME appel que les 3 blocs, 1 crédit à la génération).
+ * CompatibilityCard — carte « Est-ce qu'il te va ? » : le pourcentage du produit face
+ * au profil, écrit par l'Edge Function `personal-insights` (MÊME appel que les 3 blocs).
+ *
+ * Affichage seulement : où en est la vérification, et la lancer, c'est
+ * `hooks/usePersonalCheck.ts`. Une réponse gratuite ne part que quand elle touche le
+ * bouton (01/01/2027).
  *
  * Layout (validé produit, juil 2026) :
- *   - Titre « Score de compatibilité » en gros, en tête de carte.
+ *   - Titre en gros, en tête de carte.
  *   - Anneau 132px À GAUCHE (taille non négociable), textes À DROITE
- *     (eyebrow Pour toi/Qualité, chip label tonal, sous-titre IA, « Ce qu'il
- *     faut retenir » → modal 3 blocs + détail du calcul).
+ *     (chip label tonal, sous-titre IA, « Ce qu'il faut retenir » → modal 3 blocs +
+ *     détail du calcul).
  *   - Calcul en cours : anneau ROTATIF (formes, pas de spinner texte) +
  *     barres skeleton pulsantes à droite.
  *   - Apparition : l'arc se REMPLIT de 0 au score (900 ms), le chiffre compte
  *     en même temps, les textes fondent (FadeInRight).
  *
- * États : ready / locked (429 → /offre) / profileIncomplete (→ section exacte
- * de l'onboarding, 0 crédit) / loading / error. La ligne restrictions
- * (déterministe) est TOUJOURS affichée sous le score.
+ * Avant d'être vérifié, l'anneau est vide, avec un « ? » : jamais un faux score, jamais
+ * un flou. Fermé (plus de réponse gratuite), il porte le VRAI nombre de points à
+ * regarder, compté sans IA (`pointsToWatch`).
+ *
+ * La ligne de ce qu'elle évite (déterministe) est TOUJOURS affichée, en entier, même
+ * quand tout le reste est fermé : une alerte ne se vend pas.
  */
 
 /**
@@ -24,7 +30,7 @@
  * fait rien du tout, et l'en-tete de cette feuille passait donc sous la barre
  * de notifications. Constate en production le 31/08/2026.
  */
-import { type FC, useEffect, useRef, useState } from 'react'
+import { type FC, type ReactNode, useEffect, useRef, useState } from 'react'
 import {
   Modal,
   ScrollView,
@@ -36,7 +42,6 @@ import { HapticPressable as Pressable } from '@/components/shared/HapticPressabl
 import { SafeAreaView } from 'react-native-safe-area-context'
 import Svg, { Circle } from 'react-native-svg'
 import { Ionicons } from '@expo/vector-icons'
-import { BlurView } from 'expo-blur'
 import { useRouter, type Href } from 'expo-router'
 import Animated, {
   Easing,
@@ -49,35 +54,31 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated'
 
+import { ConsentSheet } from '@/components/consent/ConsentSheet'
 import { WhiteCard } from '@/components/design/WhiteCard'
+import { PrimaryButton } from '@/components/onboarding/flow/ui'
 import { colors } from '@/constants/colors'
 import { radius, spacing } from '@/constants/spacing'
 import { fontFamilies } from '@/constants/typography'
 import { ROUTES } from '@/constants/routes'
+import type { CheckState } from '@/hooks/usePersonalCheck'
+import type { CompatBreakdown, CompatTone, Compatibility } from '@/lib/analysis/personalBlocks'
+import { phCapture } from '@/lib/analytics/posthog'
 import { openOffer } from '@/lib/offer/openOffer'
-import { supabase } from '@/lib/supabase/client'
-import { isNoCreditsRefusal } from '@/lib/credits/noCreditsCore'
+import { nextFreeAnswer, type OfferRules } from '@/lib/offer/rules'
 import {
-  PersonalBlocksList,
-  PERSONAL_BLOCKS_VERSION,
-  type PersonalBlocks,
-} from './PersonalInsightsCards'
-
-// Miroir du type renvoyé par l'edge (supabase/functions/personal-insights/lib.ts).
-export type CompatTone = 'rouge' | 'orange' | 'jaune' | 'vert'
-export type CompatLine = { label: string; points: number }
-export type CompatBreakdown = { base: number; lines: CompatLine[] }
-export type Compatibility = {
-  score: number
-  label: string
-  tone: CompatTone
-  subtitle: string
-  relevance: 'personal' | 'product_only'
-  /** Détail affichable du calcul (absent sur d'anciens scores persistés). */
-  breakdown?: CompatBreakdown
-}
-
-type MissingSection = 'skin' | 'hair'
+  CONSENT_ASK,
+  answersLeftLine,
+  checkButton,
+  checkLine,
+  checkTitle,
+  nextAnswerLine,
+  pointsButton,
+  pointsLine,
+  premiumUsedLine,
+  profileAsk,
+} from '@/lib/offer/words'
+import { PersonalBlocksList } from './PersonalInsightsCards'
 
 const TONE_COLOR: Record<CompatTone, { ring: string; text: string; bg: string }> = {
   vert: { ring: colors.rating.vert.DEFAULT, text: colors.rating.vert.text, bg: colors.rating.vert.bg },
@@ -96,24 +97,30 @@ const RING_DARK: Record<CompatTone, string> = {
   rouge: '#BE123C',
 }
 
-type State =
-  | { status: 'loading' }
-  | { status: 'ready'; blocks: PersonalBlocks; compatibility: Compatibility | null }
-  | { status: 'locked' }
-  | { status: 'profileIncomplete'; missingSection: MissingSection }
-  | { status: 'error' }
+/** Ce que la fiche sait d'elle et du produit, sans IA. */
+export interface ForMe {
+  /** Produit pour les cheveux : « tes cheveux », jamais « ta peau ». */
+  hair: boolean
+  /** « ta peau sèche », « tes boutons et tes rougeurs », et si elle évite quelque chose. */
+  mine: string | null
+  concerns: string | null
+  avoids: boolean
+  /** Points à regarder, comptés. */
+  points: number
+}
 
 interface Props {
-  analysisId?: string
-  initialCompatibility?: Compatibility | null
-  initialBlocks?: PersonalBlocks | null
-  initialBlocksKey?: string | null
-  /** Ligne restrictions (déterministe, toujours affichée). */
-  restrictedCount?: number
+  state: CheckState
+  onCheck: () => void
+  me: ForMe
+  premium: boolean
+  rules: OfferRules
+  /** Réponses gratuites qui lui restent. `null` : pas encore lu, on n'écrit aucun nombre. */
+  answersLeft: number | null
+  /** « parfum et alcool » : ce qu'elle évite et que ce produit contient. Vide : rien. */
+  avoided: string
   onManageRestrictions?: () => void
   onShowRestrictedFamilies?: () => void
-  /** Appelé une fois quand le score/les blocs deviennent visibles (engagement). */
-  onReady?: () => void
 }
 
 const RING_SIZE = 132
@@ -243,7 +250,7 @@ const SpinnerRing: FC = () => {
             cx={RING_SIZE / 2}
             cy={RING_SIZE / 2}
             r={r}
-            stroke={colors.accent}
+            stroke={colors.rose}
             strokeWidth={RING_STROKE}
             fill="none"
             strokeDasharray={`${c * 0.22} ${c * 0.78}`}
@@ -277,137 +284,85 @@ const PulseBar: FC<{ width: number; height?: number; round?: boolean }> = ({
   )
 }
 
+// ── Avant la réponse : un anneau vide, et ce qu'on peut faire ────────────────
+
+/** `mark` : « ? », ou le vrai nombre de points à regarder. */
+const EmptyRing: FC<{ mark: string; found?: boolean }> = ({ mark, found = false }) => (
+  <View style={[styles.emptyRing, found && styles.emptyRingFound]}>
+    <Text style={[styles.emptyMark, found && styles.emptyMarkFound]}>{mark}</Text>
+  </View>
+)
+
+const Waiting: FC<{ mark?: string; found?: boolean; strong?: string; text: string; children?: ReactNode }> = ({
+  mark = '?',
+  found,
+  strong,
+  text,
+  children,
+}) => (
+  <View>
+    <View style={styles.row}>
+      <EmptyRing mark={mark} found={found} />
+      <View style={styles.rightCol}>
+        {strong ? <Text style={styles.waitStrong}>{strong}</Text> : null}
+        <Text style={styles.waitText}>{text}</Text>
+      </View>
+    </View>
+    {children ? <View style={styles.waitAction}>{children}</View> : null}
+  </View>
+)
+
+/** Plus de réponse gratuite. Le nombre est vrai ; s'il n'y a rien à signaler, on ne l'invente pas. */
+const Closed: FC<Pick<Props, 'me' | 'premium' | 'rules'>> = ({ me, premium, rules }) => {
+  useEffect(() => {
+    if (!premium) phCapture('lock_viewed', { source: 'compat' })
+  }, [premium])
+  if (premium) return <Waiting text={premiumUsedLine(rules)} />
+  const found = me.points > 0
+  return (
+    <Waiting
+      mark={found ? String(me.points) : '?'}
+      found={found}
+      strong={found ? pointsLine(me.points, me.hair) : undefined}
+      text={nextAnswerLine(nextFreeAnswer(rules, new Date()))}
+    >
+      <PrimaryButton
+        compact
+        label={pointsButton(me.points)}
+        onPress={() => {
+          phCapture('lock_tapped', { source: 'compat' })
+          openOffer('compat', { count: me.points, hair: me.hair })
+        }}
+      />
+    </Waiting>
+  )
+}
+
 export const CompatibilityCard: FC<Props> = ({
-  analysisId,
-  initialCompatibility,
-  initialBlocks,
-  initialBlocksKey,
-  restrictedCount = 0,
+  state,
+  onCheck,
+  me,
+  premium,
+  rules,
+  answersLeft,
+  avoided,
   onManageRestrictions,
   onShowRestrictedFamilies,
-  onReady,
 }) => {
   const router = useRouter()
-  const hasInitial = Boolean(initialCompatibility && initialBlocks)
-  const [state, setState] = useState<State>(
-    hasInitial
-      ? { status: 'ready', blocks: initialBlocks as PersonalBlocks, compatibility: initialCompatibility ?? null }
-      : { status: 'loading' },
-  )
   const [modalOpen, setModalOpen] = useState(false)
-  const fetchedRef = useRef(false)
-  const readyFiredRef = useRef(false)
+  const [consentOpen, setConsentOpen] = useState(false)
 
-  useEffect(() => {
-    if (state.status === 'ready' && !readyFiredRef.current) {
-      readyFiredRef.current = true
-      onReady?.()
-    }
-  }, [state.status, onReady])
-
-  // Blocs persistés sous un ANCIEN prompt → rafraîchissement silencieux (gratuit).
-  const stale =
-    hasInitial && (!initialBlocksKey || !initialBlocksKey.startsWith(`v${PERSONAL_BLOCKS_VERSION}:`))
-
-  const run = (background = false) => {
-    if (!analysisId) {
-      if (!background) setState({ status: 'error' })
-      return
-    }
-    if (!background) setState({ status: 'loading' })
-    void (async () => {
-      try {
-        const { data, error, response } = await supabase.functions.invoke('personal-insights', {
-          body: { analysisId, compat: true },
-        })
-        if (error) {
-          if (background) return
-          const res: Response | undefined =
-            response ?? ((error as { context?: Response }).context as Response | undefined)
-          if (res?.status === 429) {
-            // Chargé tout seul à l'ouverture de l'analyse : bloc verrouillé, sans
-            // feuille. Un rate-limit (429 sans crédits) reste une erreur simple.
-            let body: unknown = null
-            try {
-              body = await res.clone().json()
-            } catch {
-              /* illisible */
-            }
-            setState({ status: isNoCreditsRefusal(res.status, body) ? 'locked' : 'error' })
-            return
-          }
-          setState({ status: 'error' })
-          return
-        }
-        const r = data as {
-          blocks?: PersonalBlocks
-          compatibility?: Compatibility | null
-          profileIncomplete?: boolean
-          missingSection?: MissingSection
-        } | null
-        if (r?.profileIncomplete) {
-          if (background) return
-          setState({ status: 'profileIncomplete', missingSection: r.missingSection ?? 'skin' })
-          return
-        }
-        if (r?.blocks?.goals && r.blocks.skin && r.blocks.watch) {
-          setState({ status: 'ready', blocks: r.blocks, compatibility: r.compatibility ?? null })
-        } else if (!background) {
-          setState({ status: 'error' })
-        }
-      } catch {
-        if (!background) setState({ status: 'error' })
-      }
-    })()
-  }
-
-  useEffect(() => {
-    if (fetchedRef.current) return
-    if (!hasInitial) {
-      fetchedRef.current = true
-      run()
-      return
-    }
-    if (stale) {
-      fetchedRef.current = true
-      run(true)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [analysisId])
-
-  const goComplete = (section: MissingSection) => {
-    // Écran d'édition CIBLÉ (groupe profile) — PAS l'onboarding : un utilisateur
-    // déjà onboardé serait rejeté de /(onboarding) par l'AuthGuard. « Enregistrer »
-    // y fait router.back() → retour au produit → bouton Recharger ci-dessous.
-    router.push((`${ROUTES.PROFILE.BEAUTY}?section=${section}`) as Href)
-  }
-
-  // ── Ligne restrictions (toujours affichée) ─────────────────────────────────
-  const hasRestriction = restrictedCount > 0
+  // ── Ce qu'elle évite (toujours affiché, avec les noms) ─────────────────────
+  const hasRestriction = avoided.length > 0
   const restrictionText = hasRestriction
-    ? `Contient ${restrictedCount} de tes restrictions`
+    ? `Contient ce que tu évites : ${avoided}`
     : 'Ne contient aucune de tes restrictions'
   const restrictionTint = hasRestriction ? colors.rating.rouge.text : colors.rating.vert.text
-  const restrictionLine = (
-    <Pressable
-      onPress={hasRestriction ? onShowRestrictedFamilies : onManageRestrictions}
-      disabled={!(hasRestriction ? onShowRestrictedFamilies : onManageRestrictions)}
-      accessibilityRole="button"
-      accessibilityLabel={restrictionText}
-      style={({ pressed }) => [styles.restrictionRow, pressed && { opacity: 0.7 }]}
-    >
-      <Ionicons name="heart" size={15} color={restrictionTint} />
-      <Text style={[styles.restrictionText, { color: restrictionTint }]} numberOfLines={2}>
-        {restrictionText}
-      </Text>
-      <Ionicons name="chevron-forward" size={14} color={colors.inkLight} />
-    </Pressable>
-  )
+  const onRestriction = hasRestriction ? onShowRestrictedFamilies : onManageRestrictions
 
   return (
     <WhiteCard padding={spacing.lg}>
-      {/* Titre de carte, en gros — TOUJOURS le même (exigence user) : le cercle
-          est un score de compatibilité au profil, jamais « de qualité ». */}
       {/* Couleur du titre = couleur du score dès qu'il est calculé (28/09/2026). */}
       <Text
         style={[
@@ -417,7 +372,7 @@ export const CompatibilityCard: FC<Props> = ({
             : null,
         ]}
       >
-        Score de compatibilité à ton profil
+        {state.status === 'ready' ? 'Score de compatibilité à ton profil' : checkTitle(me.hair)}
       </Text>
 
       {state.status === 'loading' ? (
@@ -431,94 +386,41 @@ export const CompatibilityCard: FC<Props> = ({
         </View>
       ) : null}
 
-      {state.status === 'error' ? (
-        <View style={styles.centerArea}>
-          <Text style={styles.errorText}>Compatibilité indisponible.</Text>
-          <Pressable onPress={() => run()} hitSlop={8}>
-            <Text style={styles.retry}>Réessayer</Text>
-          </Pressable>
-        </View>
+      {state.status === 'ask' ? (
+        <Waiting text={checkLine(me)}>
+          <PrimaryButton compact label={checkButton(me.hair)} onPress={onCheck} />
+          {answersLeft !== null ? <Text style={styles.small}>{answersLeftLine(answersLeft, rules.period)}</Text> : null}
+        </Waiting>
+      ) : null}
+
+      {state.status === 'consent' ? (
+        <Waiting text={CONSENT_ASK.text}>
+          <PrimaryButton compact label={CONSENT_ASK.button} onPress={() => setConsentOpen(true)} />
+        </Waiting>
       ) : null}
 
       {state.status === 'profileIncomplete' ? (
-        <View style={styles.centerArea}>
-          <View style={styles.profileBadge}>
-            <Ionicons name="person-add" size={22} color={colors.accent} />
-          </View>
-          <Text style={styles.lockTitle}>Complète ton profil</Text>
-          <Text style={styles.lockSub}>
-            {state.missingSection === 'hair'
-              ? 'Renseigne tes cheveux pour voir ta compatibilité avec ce produit.'
-              : 'Renseigne ta peau pour voir ta compatibilité avec ce produit.'}
-          </Text>
-          <Pressable
-            onPress={() => goComplete(state.missingSection)}
-            haptic="primary"
-            accessibilityRole="button"
-            style={({ pressed }) => [styles.ctaPill, pressed && { opacity: 0.9 }]}
-          >
-            <Text style={styles.ctaPillText}>Compléter mon profil</Text>
-            <Ionicons name="arrow-forward" size={14} color={colors.surface} />
-          </Pressable>
-          {/* Recharger : au retour de l'édition, relance l'analyse. Profil
-              complété → score ; sinon → même blocage. */}
-          <Pressable
-            onPress={() => run()}
-            accessibilityRole="button"
-            accessibilityLabel="Recharger la compatibilité"
-            hitSlop={8}
-            style={({ pressed }) => [styles.reloadBtn, pressed && { opacity: 0.6 }]}
-          >
-            <Ionicons name="refresh" size={15} color={colors.accent} />
-            <Text style={styles.reloadText}>Recharger</Text>
-          </Pressable>
-        </View>
+        <Waiting text={profileAsk(state.missingSection === 'hair')}>
+          {/* Écran d'édition CIBLÉ (groupe profile), PAS l'onboarding : un compte déjà
+              passé par le parcours en serait rejeté par l'AuthGuard. « Enregistrer » y
+              fait router.back() : la carte voit le profil changer et se relance. */}
+          <PrimaryButton
+            compact
+            label="Répondre"
+            onPress={() => router.push(`${ROUTES.PROFILE.BEAUTY}?section=${state.missingSection}` as Href)}
+          />
+        </Waiting>
       ) : null}
 
-      {state.status === 'locked' ? (
-        <Pressable
-          onPress={() => openOffer('compat')}
-          haptic="primary"
-          accessibilityRole="button"
-          accessibilityLabel="Débloquer ta compatibilité avec Premium"
-          style={styles.lockedWrap}
-        >
-          {/* Aperçu FACTICE en fond (anneau coloré + note + lignes), flouté :
-              donne envie sans rien révéler. Positionné en absolu : ce n'est
-              PAS lui qui fixe la hauteur du bloc. */}
-          <View style={styles.lockTeaser} pointerEvents="none">
-            <View style={styles.teaserRing}>
-              <Text style={styles.teaserScore}>82</Text>
-            </View>
-            <View style={styles.rightCol}>
-              <View style={styles.teaserPill} />
-              <View style={[styles.skelLine, { width: 150 }]} />
-              <View style={[styles.skelLine, { width: 110 }]} />
-            </View>
-          </View>
-          <BlurView
-            intensity={45}
-            tint="light"
-            // Android : sans cette méthode, BlurView ne floute pas (simple voile).
-            experimentalBlurMethod="dimezisBlurView"
-            style={styles.lockBlur}
-            pointerEvents="none"
-          />
-          <View style={styles.lockScrim} pointerEvents="none" />
-          {/* Contenu EN FLUX : c'est lui qui donne la hauteur du bloc, donc le
-              cadenas ne peut plus déborder sur le titre de la carte. */}
-          <View style={styles.lockContent} pointerEvents="none">
-            <View style={styles.profileBadge}>
-              <Ionicons name="lock-closed" size={20} color={colors.accent} />
-            </View>
-            <Text style={styles.lockTitle}>Ta compatibilité</Text>
-            <Text style={styles.lockSub}>Découvre à quel point ce produit te correspond.</Text>
-            <View style={[styles.ctaPill, { backgroundColor: colors.accent }]}>
-              <Ionicons name="sparkles" size={13} color={colors.surface} />
-              <Text style={styles.ctaPillText}>Débloquer avec Premium</Text>
-            </View>
-          </View>
-        </Pressable>
+      {state.status === 'locked' ? <Closed me={me} premium={premium} rules={rules} /> : null}
+
+      {state.status === 'error' ? (
+        <View style={styles.centerArea}>
+          <Text style={styles.errorText}>Perle n'a pas pu répondre.</Text>
+          <Pressable onPress={onCheck} hitSlop={8} accessibilityRole="button">
+            <Text style={styles.retry}>Réessayer</Text>
+          </Pressable>
+        </View>
       ) : null}
 
       {state.status === 'ready' ? (
@@ -573,25 +475,33 @@ export const CompatibilityCard: FC<Props> = ({
           </Pressable>
         ) : (
           // Blocs présents mais score non produit (rare) : accès aux 3 blocs conservé.
-          <Pressable onPress={() => setModalOpen(true)} accessibilityRole="button">
-            <View style={styles.centerArea}>
-              <View style={styles.profileBadge}>
-                <Ionicons name="sparkles" size={20} color={colors.accent} />
-              </View>
-              <Text style={styles.lockTitle}>Analyse personnalisée</Text>
-              <Text style={styles.lockSub}>Découvre ce qu'il faut retenir pour toi.</Text>
-            </View>
-            <View style={[styles.retainBlock, styles.retainRowCentered]}>
-              <Text style={styles.retainText}>Ce qu'il faut retenir</Text>
-              <Ionicons name="chevron-forward" size={14} color={colors.inkLight} />
-            </View>
+          <Pressable
+            onPress={() => setModalOpen(true)}
+            accessibilityRole="button"
+            style={[styles.retainBlock, styles.retainRowCentered]}
+          >
+            <Text style={styles.retainText}>Ce qu'il faut retenir</Text>
+            <Ionicons name="chevron-forward" size={14} color={colors.inkLight} />
           </Pressable>
         )
       ) : null}
 
-      {/* Ligne restrictions — toujours présente, sous le score */}
       <View style={styles.divider} />
-      {restrictionLine}
+      <Pressable
+        onPress={onRestriction}
+        disabled={!onRestriction}
+        accessibilityRole="button"
+        accessibilityLabel={restrictionText}
+        style={styles.restrictionRow}
+      >
+        <Ionicons name={hasRestriction ? 'alert-circle' : 'checkmark-circle'} size={17} color={restrictionTint} />
+        <Text style={[styles.restrictionText, { color: restrictionTint }]} numberOfLines={3}>
+          {restrictionText}
+        </Text>
+        <Ionicons name="chevron-forward" size={14} color={colors.inkLight} />
+      </Pressable>
+
+      <ConsentSheet visible={consentOpen} hair={me.hair} onClose={() => setConsentOpen(false)} />
 
       {/* Modal « Ce qu'il faut retenir » : détail du calcul + les 3 blocs IA */}
       <Modal
@@ -708,8 +618,7 @@ const styles = StyleSheet.create({
     fontFamily: fontFamilies.bold,
     fontSize: 18,
     letterSpacing: -0.3,
-    // Violet accent (demande user, parité web/mobile).
-    color: colors.accent,
+    color: colors.ink,
     marginBottom: spacing.md,
   },
   // Rangée principale : anneau gauche + colonne texte droite
@@ -737,12 +646,6 @@ const styles = StyleSheet.create({
   ringCenter: { flexDirection: 'row', alignItems: 'baseline' },
   ringScore: { fontFamily: fontFamilies.bold, fontSize: 42, letterSpacing: -1, color: colors.gray900 },
   ringPct: { fontFamily: fontFamilies.bold, fontSize: 20, color: colors.gray900, marginLeft: 1 },
-  eyebrow: {
-    fontFamily: fontFamilies.bold,
-    fontSize: 11,
-    letterSpacing: 0.8,
-    color: colors.inkMuted,
-  },
   subtitle: {
     fontFamily: fontFamilies.regular,
     fontSize: 13,
@@ -810,79 +713,26 @@ const styles = StyleSheet.create({
   },
   restrictionRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   restrictionText: { flex: 1, fontFamily: fontFamilies.semiBold, fontSize: 13 },
-  // skeleton verrou
-  ringSkeleton: {
-    width: RING_SIZE,
-    height: RING_SIZE,
-    borderRadius: RING_SIZE / 2,
+  // Avant la réponse : même place et même taille que l'anneau du score.
+  emptyRing: {
+    width: RING_SIZE - 28,
+    height: RING_SIZE - 28,
+    borderRadius: RING_SIZE,
     borderWidth: RING_STROKE,
-    borderColor: colors.gray100,
+    borderColor: colors.gray200,
+    alignItems: 'center',
+    justifyContent: 'center',
     flexShrink: 0,
   },
-  skelLine: { height: 12, borderRadius: 6, backgroundColor: colors.gray100 },
-  // error
+  emptyRingFound: { borderColor: colors.rating.orange.DEFAULT },
+  emptyMark: { fontFamily: fontFamilies.bold, fontSize: 40, lineHeight: 48, color: colors.inkLight },
+  emptyMarkFound: { color: colors.ink },
+  waitStrong: { fontFamily: fontFamilies.bold, fontSize: 17, lineHeight: 23, color: colors.ink },
+  waitText: { fontFamily: fontFamilies.regular, fontSize: 15, lineHeight: 21, color: colors.ink },
+  waitAction: { marginTop: spacing.base, gap: spacing.sm },
+  small: { fontFamily: fontFamilies.regular, fontSize: 13.5, lineHeight: 19, color: colors.inkMuted, textAlign: 'center' },
   errorText: { fontFamily: fontFamilies.regular, fontSize: 13, color: colors.inkMuted },
-  retry: { fontFamily: fontFamilies.semiBold, fontSize: 13, color: colors.accent, marginTop: 6 },
-  // profile / locked overlays
-  profileBadge: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: colors.accentSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: spacing.sm,
-  },
-  lockTitle: { fontFamily: fontFamilies.bold, fontSize: 16, color: colors.ink, textAlign: 'center' },
-  lockSub: {
-    fontFamily: fontFamilies.regular,
-    fontSize: 13,
-    lineHeight: 19,
-    color: colors.inkMuted,
-    textAlign: 'center',
-    marginTop: 2,
-    maxWidth: 260,
-  },
-  ctaPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: colors.accent,
-    borderRadius: radius.full,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: 10,
-    marginTop: spacing.base,
-  },
-  ctaPillText: { fontFamily: fontFamilies.semiBold, fontSize: 14, color: colors.surface },
-  reloadBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: spacing.md },
-  reloadText: { fontFamily: fontFamilies.semiBold, fontSize: 13, color: colors.accent },
-  lockedWrap: { position: 'relative', borderRadius: radius.lg, overflow: 'hidden' },
-  lockTeaser: {
-    ...StyleSheet.absoluteFillObject,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.base,
-    paddingHorizontal: spacing.sm,
-  },
-  teaserRing: {
-    width: RING_SIZE,
-    height: RING_SIZE,
-    borderRadius: RING_SIZE / 2,
-    borderWidth: RING_STROKE,
-    borderColor: colors.accent,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
-  teaserScore: { fontFamily: fontFamilies.bold, fontSize: 34, color: colors.accent },
-  teaserPill: { width: 110, height: 26, borderRadius: 13, backgroundColor: colors.accentSoft },
-  lockBlur: { ...StyleSheet.absoluteFillObject },
-  lockScrim: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(255,255,255,0.4)' },
-  lockContent: {
-    alignItems: 'center',
-    paddingVertical: spacing.lg,
-    paddingHorizontal: spacing.lg,
-  },
+  retry: { fontFamily: fontFamilies.semiBold, fontSize: 15, color: colors.roseDeep, marginTop: 6 },
   // modal
   modalSafe: { flex: 1, backgroundColor: colors.bg },
   modalHeader: {
@@ -933,6 +783,4 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     color: colors.inkMuted,
   },
-  bdBase: { fontFamily: fontFamilies.semiBold, fontSize: 14, color: colors.ink },
-  bdPoints: { fontFamily: fontFamilies.semiBold, fontSize: 14 },
 })

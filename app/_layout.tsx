@@ -45,6 +45,7 @@ import {
 } from '@/lib/notifications/pendingRoute'
 import { isDraftPendingFlush, subscribeDraft } from '@/lib/onboarding/draft'
 import { OnboardingDraftFlusher } from '@/components/onboarding/flow/DraftFlusher'
+import { OfferSince } from '@/components/offer/OfferSince'
 import { useAuth } from '@/hooks/useAuth'
 import { useProfile } from '@/hooks/useProfile'
 import { initRevenueCat, loginUser } from '@/lib/revenucat/client'
@@ -447,6 +448,7 @@ export default function RootLayout() {
             <CacheJanitor />
             <BackgroundPollers />
             <OnboardingDraftFlusher />
+            <OfferSince />
             <RevenueCatInit />
             <PurchaseLinker />
             <NotificationsInit />

@@ -278,6 +278,16 @@ describe('écriture du profil', () => {
     expect(prefs.review_replay).toBe(true)
   })
 
+  it('la date de la nouvelle règle est écrite une fois, jamais repoussée', () => {
+    expect(buildOnboardingPreferences({}, draft({}), NOW).offer_since).toBe(NOW)
+    expect(buildOnboardingPreferences({ offer_since: '2026-12-01' }, draft({}), NOW).offer_since).toBe('2026-12-01')
+  })
+
+  it('une famille à part s ajoute à celles des cases', () => {
+    const d = draft({ consent: { granted: true, at: NOW, version: 1 }, restrictions: ['silicones'], families: ['a-part', 'silicone'] })
+    expect(readRestrictions(buildOnboardingPreferences({}, d, NOW)).families).toEqual(['silicone', 'a-part'])
+  })
+
   it('consentement refusé : AUCUNE donnée de peau, mais le parcours est marqué vu', () => {
     const d = draft({
       consent: { granted: false, at: NOW, version: 1 },

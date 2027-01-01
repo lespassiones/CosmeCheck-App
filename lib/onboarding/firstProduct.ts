@@ -119,6 +119,11 @@ async function save(item: FirstProduct, queryClient: QueryClient): Promise<strin
 }
 
 let running = false
+let firstId: string | null = null
+
+/** L'analyse du produit du parcours, tant que sa réponse promise n'est pas arrivée : sa fiche la prend toute seule. */
+export const isFirstAnalysis = (analysisId: string | null | undefined): boolean =>
+  firstId !== null && firstId === analysisId
 
 /** Fait ce qui reste à faire pour cette personne. Ne lève jamais. */
 export async function flushFirstProduct(userId: string, queryClient: QueryClient): Promise<void> {
@@ -132,6 +137,7 @@ export async function flushFirstProduct(userId: string, queryClient: QueryClient
     await write({ ...item, launches: item.launches + 1 })
 
     const analysisId = await withRetries(() => save(item, queryClient), RETRY_MS)
+    if (item.personal) firstId = analysisId
     if (item.replaced && item.product.ean) await askAccess(item.product.ean, true)
     if (item.personal) {
       // `ready`, ou un refus qui ne changera pas : dans les deux cas c'est fini.
@@ -144,6 +150,7 @@ export async function flushFirstProduct(userId: string, queryClient: QueryClient
     // Gardé sur l'appareil : repris à la prochaine ouverture.
   } finally {
     running = false
+    firstId = null
     setPending(false)
   }
 }

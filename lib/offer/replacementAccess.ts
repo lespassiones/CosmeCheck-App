@@ -20,6 +20,31 @@ import { ALL_REPLACEMENTS } from '@/lib/offer/rules'
  */
 export type ReplacementAccess = 'all' | 'one' | 'free' | 'none'
 
+/**
+ * Le code sous lequel un produit est compté. Sans code-barres (photo d'étiquette,
+ * saisie), un code à lui, tiré de son analyse : 13 chiffres commençant par 2, une
+ * série réservée aux usages internes, qu'aucun produit vendu ne porte.
+ */
+export function accessCode(ean: string | null | undefined, analysisId: string): string {
+  const code = canonicalCode(ean)
+  if (code) return code
+  let n = 0
+  for (const c of analysisId) n = (n * 31 + c.charCodeAt(0)) % 999_999_999_989
+  return `2${String(n).padStart(12, '0')}`
+}
+
+/**
+ * Analyse faite avant la nouvelle règle : elle reste ouverte en entier, remplaçants
+ * compris. La date est écrite dans le profil au premier lancement de cette version
+ * (`components/offer/OfferSince.tsx`) ; tant qu'elle manque, rien n'est « d'avant ».
+ */
+export function madeBefore(preferences: unknown, createdAt: string | null | undefined): boolean {
+  const said = (preferences as { offer_since?: unknown } | null | undefined)?.offer_since
+  const since = typeof said === 'string' ? Date.parse(said) : Number.NaN
+  const made = createdAt ? Date.parse(createdAt) : Number.NaN
+  return Number.isFinite(since) && Number.isFinite(made) && made < since
+}
+
 /** Réponse du serveur. `null` : illisible, la mémoire du profil décide. */
 export function readAccess(data: unknown): ReplacementAccess | null {
   const r = (data ?? {}) as { ok?: unknown; access?: unknown; why?: unknown }

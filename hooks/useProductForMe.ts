@@ -1,0 +1,58 @@
+/**
+ * Ce que l'appli sait dire d'un produit déjà analysé, POUR elle, sans IA : le même
+ * calcul que le parcours, avec les réponses de son profil. Rien n'est dépensé.
+ */
+import { useMemo } from 'react'
+
+import { useProfile } from '@/hooks/useProfile'
+import type { AnalyseItem } from '@/lib/analysis/types'
+import { draftFromProfile, pointsToWatch, readFromItems } from '@/lib/offer/profileDraft'
+import { compatFor } from '@/lib/onboarding/alternative'
+import { SKIN_TYPE_SHORT } from '@/lib/onboarding/content'
+import type { OnboardingDraft, ScannedProduct } from '@/lib/onboarding/draft'
+import { productPart } from '@/lib/onboarding/product'
+import { myConcerns } from '@/lib/onboarding/promiseVerdict'
+
+export interface ProductForMe {
+  draft: OnboardingDraft
+  /** Accord santé donné. Sinon, tout ce qui suit ne parle que du produit. */
+  personal: boolean
+  hair: boolean
+  /** « ta peau sèche ». `null` : peau normale, pas dite, ou produit pour les cheveux. */
+  mine: string | null
+  concerns: string | null
+  avoids: boolean
+  /** Score calculé ici, 0 à 100. `null` : produit sans note. */
+  score: number | null
+  /** Points à regarder, comptés. */
+  points: number
+}
+
+const BODY_SKIN: Record<string, string> = { ...SKIN_TYPE_SHORT, tres_seche: 'très sèche' }
+
+/** La peau que ce produit touche, si elle a quelque chose de particulier. */
+function mySkin(draft: OnboardingDraft, part: 'visage' | 'corps' | 'cheveux'): string | null {
+  const type = part === 'cheveux' ? null : part === 'corps' ? (draft.bodySkin ?? draft.skinTest) : draft.skinTest
+  return type && type !== 'normale' && type !== 'inconnu' ? `ta peau ${BODY_SKIN[type]}` : null
+}
+
+export function useProductForMe(product: ScannedProduct, items: readonly AnalyseItem[]): ProductForMe {
+  const { profile } = useProfile()
+  const read = useMemo(() => readFromItems(items), [items])
+  return useMemo(() => {
+    const draft = draftFromProfile(profile?.preferences, product)
+    const compat = compatFor(draft, product, read)
+    const part = productPart(product)
+    return {
+      draft,
+      personal: draft.consent?.granted === true,
+      hair: part === 'cheveux',
+      mine: mySkin(draft, part),
+      // Un souci de peau n'a rien à faire à côté d'un shampooing.
+      concerns: part === 'cheveux' ? null : myConcerns(draft.concerns),
+      avoids: draft.restrictions.length + (draft.families?.length ?? 0) + draft.restrictionIngredients.length > 0,
+      score: compat?.score ?? null,
+      points: pointsToWatch(draft, compat, read),
+    }
+  }, [profile?.preferences, product, read])
+}

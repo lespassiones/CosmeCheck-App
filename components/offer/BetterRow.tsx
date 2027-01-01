@@ -14,7 +14,7 @@ import { HapticPressable as Pressable } from '@/components/shared/HapticPressabl
 import { scoreColor } from '@/components/offer/ProductTile'
 import { rowTiles, type RowProduct } from '@/lib/offer/betterRow'
 
-const Tile: FC<{ product: RowProduct; unit: string }> = ({ product, unit }) => (
+const Tile: FC<{ product: RowProduct; text: string }> = ({ product, text }) => (
   <View style={styles.tile}>
     <Ionicons name="lock-closed" size={11} color={colors.inkLight} style={styles.lock} />
     <View style={styles.photo}>
@@ -31,8 +31,7 @@ const Tile: FC<{ product: RowProduct; unit: string }> = ({ product, unit }) => (
       )}
     </View>
     <Text style={[styles.score, { color: scoreColor(product.score) }]} numberOfLines={1}>
-      {product.score}
-      {unit}
+      {text}
     </Text>
   </View>
 )
@@ -42,8 +41,10 @@ export const BetterRow: FC<{
   products: readonly RowProduct[]
   /** Ce que lit un lecteur d'écran : « 5 autres te vont mieux ». */
   label: string
+  /** Sans accord santé : la note du produit sur 20, jamais « pour toi ». */
+  personal?: boolean
   onPress: () => void
-}> = ({ products, label, onPress }) => {
+}> = ({ products, label, personal = true, onPress }) => {
   const { shown, more } = rowTiles(products)
   if (shown.length === 0) return null
   return (
@@ -54,7 +55,7 @@ export const BetterRow: FC<{
       style={styles.row}
     >
       {shown.map((p) => (
-        <Tile key={p.ean} product={p} unit={'\u00a0%'} />
+        <Tile key={p.ean} product={p} text={personal ? `${p.score}\u00a0%` : `${Math.round(p.score / 5)}/20`} />
       ))}
       {more > 0 ? (
         <View style={[styles.tile, styles.moreTile]}>

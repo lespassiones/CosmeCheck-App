@@ -5,9 +5,10 @@
  * `goals-coverage` selon TOUS les produits de la routine et le profil. États :
  *   - no_goals      : verrouillé, CTA « Remplis tes objectifs » → /profile/objectives
  *   - empty_routine : invite à ajouter des produits
- *   - needs_eval    : bouton « Évaluer la couverture de mes objectifs » (3 crédits)
+ *   - needs_eval    : bouton « Évaluer la couverture de mes objectifs » (3 réponses)
  *   - ready         : les jauges + bouton reload (grisé si routine inchangée)
- *   - crédits épuisés : upsell → /offre
+ *   - en gratuit    : fermé, avec ce que Premium regarde (`OFFRE.md`, partie 2). Un
+ *                     calcul déjà fait reste affiché, sans pouvoir le refaire.
  *
  * Le design suit la maquette validée (barres horizontales, libellés courts) et le
  * design system (WhiteCard, tokens rating). Épuré, une jauge par ligne.
@@ -26,7 +27,12 @@ import { colors } from '@/constants/colors'
 import { radius, spacing } from '@/constants/spacing'
 import { fontFamilies } from '@/constants/typography'
 import { ROUTES } from '@/constants/routes'
+import { PrimaryButton } from '@/components/onboarding/flow/ui'
+import { useIsPremium } from '@/hooks/useIsPremium'
+import { useOfferRules } from '@/hooks/useOfferRules'
+import { phCapture } from '@/lib/analytics/posthog'
 import { openOffer } from '@/lib/offer/openOffer'
+import { GOALS_CLOSED, premiumUsedLine } from '@/lib/offer/words'
 import { useGoalsCoverage } from '@/hooks/useGoalsCoverage'
 import type { CoverageItem, CoverageTone } from '@/lib/routine/goalsCoverage'
 
@@ -119,8 +125,15 @@ export const GoalsCoverageCard: FC = () => {
     isEvaluating,
     noCredits,
     errored,
+    goalCount,
     evaluate,
   } = useGoalsCoverage()
+  const premium = useIsPremium()
+  const rules = useOfferRules()
+  const closed = !premium && state === 'needs_eval'
+  useEffect(() => {
+    if (closed) phCapture('lock_viewed', { source: 'goals' })
+  }, [closed])
 
   // « Voir tous mes objectifs » : par défaut on masque les objectifs à 0 % ;
   // déplié au tap, replié tout seul après 8 s (animation d'enroulement), mais le
@@ -146,7 +159,7 @@ export const GoalsCoverageCard: FC = () => {
     return clearTimer
   }, [expanded, scheduleCollapse, clearTimer])
 
-  const showReload = state === 'ready'
+  const showReload = state === 'ready' && premium
 
   return (
     <WhiteCard padding={spacing.lg}>
@@ -233,22 +246,25 @@ export const GoalsCoverageCard: FC = () => {
       )
     }
 
-    if (noCredits) {
+    if (closed) {
       return (
-        <Pressable style={styles.ctaBlock} onPress={() => openOffer('goals')}>
-          <View style={[styles.lockIconWrap, { backgroundColor: colors.roseSoft }]}>
-            <Ionicons name="lock-closed-outline" size={20} color={colors.rose} />
-          </View>
-          <Text style={styles.ctaText}>
-            Tu as utilisé tous tes crédits. Passe à Premium pour évaluer la couverture de tes objectifs.
-          </Text>
-          <View style={styles.ctaLinkRow}>
-            <Text style={[styles.ctaLink, { color: colors.rose }]}>Voir l'offre</Text>
-            <Ionicons name="chevron-forward" size={15} color={colors.rose} />
-          </View>
-        </Pressable>
+        <View style={styles.evalBlock}>
+          <Text style={styles.closedText}>{GOALS_CLOSED.text(goalCount)}</Text>
+          <PrimaryButton
+            compact
+            icon="lock-closed"
+            label={GOALS_CLOSED.button}
+            onPress={() => {
+              phCapture('lock_tapped', { source: 'goals' })
+              openOffer('goals')
+            }}
+          />
+        </View>
       )
     }
+
+    // Une abonnée qui a tout utilisé aujourd'hui : rien à lui vendre.
+    if (noCredits) return <Text style={styles.hint}>{premiumUsedLine(rules)}</Text>
 
     if (state === 'ready') {
       const shown = coverage.filter((c) => c.percent > 0)
@@ -260,10 +276,10 @@ export const GoalsCoverageCard: FC = () => {
       return (
         <Animated.View style={styles.gaugeList} layout={LinearTransition.duration(280)}>
           {/* La couverture ne bouge PAS toute seule quand on ajoute un produit :
-              elle est recalculée au tap sur ↻ (3 crédits). `reloadEnabled` savait
+              elle est recalculée au tap sur ↻ (3 réponses). `reloadEnabled` savait
               déjà que la routine avait changé mais ne le disait nulle part, d'où
               la question de la bêta (« quand est-ce que ça change ? »). */}
-          {reloadEnabled && (
+          {reloadEnabled && premium && (
             <Pressable
               style={({ pressed }) => [styles.staleBanner, pressed && styles.staleBannerPressed]}
               onPress={() => {
@@ -443,6 +459,7 @@ const styles = StyleSheet.create({
 
   // Évaluation
   evalBlock: { gap: spacing.md },
+  closedText: { fontFamily: fontFamilies.regular, fontSize: 15, lineHeight: 21, color: colors.ink },
   evalIntro: {
     fontFamily: fontFamilies.regular,
     fontSize: 13,

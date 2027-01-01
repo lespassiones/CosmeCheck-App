@@ -51,6 +51,11 @@ describe('shouldPersistQueryKey', () => {
     expect(shouldPersistQueryKey(['ingredientsCount'])).toBe(true)
   })
 
+  it('exclut les remplaçants et le droit de les voir (lus à chaque fiche)', () => {
+    expect(shouldPersistQueryKey(['better', '3141380054911', 60])).toBe(false)
+    expect(shouldPersistQueryKey(['replacement-access', 'u1', '3141380054911'])).toBe(false)
+  })
+
   it('exclut la config app (flags + maintenance, toujours frais)', () => {
     expect(shouldPersistQueryKey(['appConfig'])).toBe(false)
     expect(shouldPersistQueryKey(['routine-eligible-analyses', 'u1'])).toBe(false)

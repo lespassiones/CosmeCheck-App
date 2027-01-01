@@ -1,12 +1,15 @@
 /**
- * Page « Voir tout » des alternatives — grille paginée façon Yuka.
+ * Page « Voir tout le rayon » : grille paginée façon Yuka.
  *
- * Reçoit l'EAN du produit courant en paramètre (résolu en amont par le
- * carrousel), affiche d'abord 15 recommandations puis « Voir plus » charge les
- * 10 suivantes (et ainsi de suite). Même filtrage restrictions/profil et même
- * pastille que le carrousel (via useAlternatives + CatalogPastille).
+ * Reçoit l'EAN du produit courant en paramètre, affiche d'abord 15 recommandations
+ * puis « Voir plus » charge les 10 suivantes (et ainsi de suite). Même filtrage
+ * restrictions/profil et même pastille que le carrousel de Perle.
+ *
+ * Elle s'ouvre avec Premium, ou depuis une analyse faite avant la nouvelle règle
+ * (`from`, l'identifiant de cette analyse). Aucun bouton n'y mène autrement ; un vieux
+ * lien montre une page fermée, jamais une liste ouverte par erreur.
  */
-import { type FC } from 'react'
+import { useEffect, useState, type FC } from 'react'
 import {
   ActivityIndicator,
   FlatList,
@@ -28,8 +31,16 @@ import { BackgroundGlow } from '@/components/design/BackgroundGlow'
 import { PressableScale, StaggerItem } from '@/components/design/motion'
 import { ProcessingOverlay } from '@/components/shared/ProcessingOverlay'
 import { CatalogPastille } from '@/components/shared/CatalogPastille'
+import { PrimaryButton } from '@/components/onboarding/flow/ui'
 import { useAlternatives } from '@/hooks/useAlternatives'
+import { useIsPremium } from '@/hooks/useIsPremium'
 import { useLaunchAlternative } from '@/hooks/useLaunchAlternative'
+import { useProfile } from '@/hooks/useProfile'
+import { phCapture } from '@/lib/analytics/posthog'
+import { openOffer } from '@/lib/offer/openOffer'
+import { madeBefore } from '@/lib/offer/replacementAccess'
+import { AISLE_CLOSED, BETTER } from '@/lib/offer/words'
+import { getCachedAnalysisRow } from '@/lib/storage/session'
 import type { AlternativeProduct } from '@/lib/analysis/alternativesFilter'
 import { applyColorCap, scoreLabelFromScore } from '@/lib/analysis/scoreCap'
 
@@ -92,15 +103,47 @@ const GridCard: FC<{
   )
 }
 
+/** `null` : on ne sait pas encore. */
+function useAisleOpen(from: string | undefined): boolean | null {
+  const premium = useIsPremium()
+  const { profile } = useProfile()
+  const [madeAt, setMadeAt] = useState<string | null | undefined>(from ? undefined : null)
+  useEffect(() => {
+    if (!from) return
+    void getCachedAnalysisRow(from)
+      .then((row) => setMadeAt(row?.created_at ?? null))
+      .catch(() => setMadeAt(null))
+  }, [from])
+  if (premium) return true
+  return profile && madeAt !== undefined ? madeBefore(profile.preferences, madeAt) : null
+}
+
+const Closed: FC = () => {
+  useEffect(() => phCapture('lock_viewed', { source: 'replacement' }), [])
+  return (
+    <View style={styles.closed}>
+      <Text style={styles.closedText}>{AISLE_CLOSED}</Text>
+      <PrimaryButton
+        label={BETTER.open}
+        onPress={() => {
+          phCapture('lock_tapped', { source: 'replacement' })
+          openOffer('replacement')
+        }}
+      />
+    </View>
+  )
+}
+
 const AlternativesScreen: FC = () => {
-  const { ean } = useLocalSearchParams<{ ean: string }>()
+  const { ean, from } = useLocalSearchParams<{ ean: string; from?: string }>()
+  const open = useAisleOpen(from)
   const router = useRouter()
   const { analyze, isAnalyzing } = useLaunchAlternative()
   // Pas de `sourceIngredients` ici : le hook lit `ingredients_text` de la ligne
   // catalogue de cet EAN (déjà chargée pour la catégorie) pour le filtre de forme
   // galénique (même formule d'abord, jamais une forme opposée).
   const { products, isInitialLoading, isLoadingMore, hasMore, isEmpty, loadMore } =
-    useAlternatives({ ean, initialCount: INITIAL_COUNT, step: STEP })
+    useAlternatives({ ean, enabled: open === true, initialCount: INITIAL_COUNT, step: STEP })
 
   const back = () => {
     if (router.canGoBack()) router.back()
@@ -117,9 +160,11 @@ const AlternativesScreen: FC = () => {
           <Text style={styles.backText}>Retour</Text>
         </Pressable>
       </View>
-      <Text style={styles.title}>Alternatives</Text>
+      <Text style={styles.title}>Tout le rayon</Text>
 
-      {isInitialLoading ? (
+      {open === false ? (
+        <Closed />
+      ) : open === null || isInitialLoading ? (
         <View style={styles.center}>
           <ActivityIndicator color={colors.rose} />
         </View>
@@ -191,6 +236,8 @@ const styles = StyleSheet.create({
     marginBottom: spacing.sm,
   },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl },
+  closed: { paddingHorizontal: spacing.base, paddingTop: spacing.sm, gap: spacing.lg },
+  closedText: { ...typography.body, color: colors.ink },
   emptyText: { ...typography.body, color: colors.inkMuted, textAlign: 'center' },
   listContent: { paddingHorizontal: spacing.base, paddingBottom: spacing.xl, gap: spacing.md },
   column: { gap: spacing.md },

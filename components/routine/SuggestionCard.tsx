@@ -1,8 +1,6 @@
 /**
- * SuggestionCard — carte « Alternative plus clean » (avant → après).
- * Présentational : ton produit (gauche, élément le plus dangereux) → alternative
- * (droite, respecte tes restrictions). Pastilles de tier (pas de note chiffrée).
- * Bouton « Garder en favori » + lien « Voir l'analyse ».
+ * Un produit de sa routine et ce qu'elle peut mettre à la place : le sien à gauche, le
+ * mieux à droite, avec les deux scores calculés pareil. Affichage seulement.
  */
 import { type FC } from 'react'
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
@@ -13,20 +11,19 @@ import { colors } from '@/constants/colors'
 import { radius, spacing } from '@/constants/spacing'
 import { typography } from '@/constants/typography'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
-import { TierDots } from './TierDots'
+import { scoreColor } from '@/components/offer/ProductTile'
+import { InciLine } from '@/components/shared/InciLine'
 import type { AlternativeProduct } from '@/lib/analysis/alternativesFilter'
+import { MINE_LABEL, betterLabel, scoreText } from '@/lib/offer/words'
 
 interface Props {
   productTitle: string
-  productScore: number | null
+  productScore: number
   /** Photo du produit de la routine (catalogue), sinon placeholder. */
   productImageUrl?: string | null
-  dangerLabel: string | null
-  dangerColor: 'rouge' | 'orange' | null
   alternative: AlternativeProduct
-  /** Score plafonné de l'alternative (pour les pastilles). */
   alternativeScore: number
-  /** Justification IA personnalisée (« pour ta peau sensible… »). */
+  personal: boolean
   reason?: string | null
   keeping: boolean
   /** Comparaison en cours de préparation (crée l'analyse alt + débit) → spinner sur le lien. */
@@ -42,10 +39,9 @@ export const SuggestionCard: FC<Props> = ({
   productTitle,
   productScore,
   productImageUrl,
-  dangerLabel,
-  dangerColor,
   alternative,
   alternativeScore,
+  personal,
   reason,
   keeping,
   comparing,
@@ -57,22 +53,10 @@ export const SuggestionCard: FC<Props> = ({
   const altTitle = alternative.name ?? 'Alternative'
   return (
     <View style={styles.card}>
-      {/* En-tête */}
-      <View style={styles.header}>
-        <Ionicons name="sparkles" size={15} color={colors.accent} />
-        <Text style={styles.headerText}>Alternative plus clean</Text>
-        <Ionicons name="trending-up" size={16} color={colors.success} />
-      </View>
-
-      {reason ? (
-        <Text style={styles.reason} numberOfLines={3}>
-          {reason}
-        </Text>
-      ) : null}
-
       {/* Avant → Après */}
       <View style={styles.compareRow}>
         <View style={styles.side}>
+          <Text style={styles.label}>{MINE_LABEL}</Text>
           {productImageUrl ? (
             <Image
               source={{ uri: productImageUrl }}
@@ -87,19 +71,7 @@ export const SuggestionCard: FC<Props> = ({
             </View>
           )}
           <Text style={styles.sideTitle} numberOfLines={2}>{productTitle}</Text>
-          <TierDots score={productScore} />
-          {dangerColor ? (
-            <View
-              style={[
-                styles.badge,
-                dangerColor === 'rouge' ? styles.badgeRouge : styles.badgeOrange,
-              ]}
-            >
-              <Text style={styles.badgeRougeText} numberOfLines={1}>
-                {dangerColor === 'rouge' ? 'À éviter' : 'À surveiller'}
-              </Text>
-            </View>
-          ) : null}
+          <Text style={[styles.score, { color: scoreColor(productScore) }]}>{scoreText(productScore, personal)}</Text>
         </View>
 
         <View style={styles.arrowWrap}>
@@ -107,6 +79,7 @@ export const SuggestionCard: FC<Props> = ({
         </View>
 
         <Pressable style={styles.side} onPress={onOpenAlternative} accessibilityRole="button">
+          <Text style={styles.label}>{betterLabel(personal)}</Text>
           {alternative.imageUrl ? (
             <Image
               source={{ uri: alternative.imageUrl }}
@@ -121,12 +94,11 @@ export const SuggestionCard: FC<Props> = ({
             </View>
           )}
           <Text style={styles.sideTitle} numberOfLines={2}>{altTitle}</Text>
-          <TierDots score={alternativeScore} />
-          <View style={[styles.badge, styles.badgeVert]}>
-            <Text style={styles.badgeVertText} numberOfLines={1}>Respecte tes restrictions</Text>
-          </View>
+          <Text style={[styles.score, { color: scoreColor(alternativeScore) }]}>{scoreText(alternativeScore, personal)}</Text>
         </Pressable>
       </View>
+
+      {reason ? <InciLine text={reason} size={15} style={styles.reason} /> : null}
 
       {/* Bouton garder en favori (verrouillé une fois ajouté → anti-doublon) */}
       <Pressable
@@ -178,19 +150,9 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 12 },
     elevation: 6,
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.sm,
-    backgroundColor: '#F3EEFF',
-    borderRadius: radius.full,
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.base,
-    marginBottom: spacing.base,
-  },
-  headerText: { ...typography.bodySemiBold, color: colors.accent },
-  reason: { ...typography.small, color: colors.inkMuted, marginTop: spacing.xs, marginBottom: spacing.sm },
+  reason: { ...typography.small, color: colors.ink, textAlign: 'center', marginTop: spacing.base },
+  label: { ...typography.xsSemiBold, color: colors.inkMuted },
+  score: { ...typography.h3 },
   compareRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
   side: { flex: 1, alignItems: 'center', gap: spacing.sm },
   arrowWrap: {
@@ -204,15 +166,9 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
   sideTitle: { ...typography.xsSemiBold, color: colors.ink, textAlign: 'center', minHeight: 34 },
-  badge: { borderRadius: radius.full, paddingHorizontal: spacing.sm, paddingVertical: 4, maxWidth: '100%' },
-  badgeRouge: { backgroundColor: colors.rose },
-  badgeOrange: { backgroundColor: '#F97316' },
-  badgeRougeText: { ...typography.xs, color: colors.surface, fontWeight: '600' },
-  badgeVert: { backgroundColor: '#F0FDF4', borderWidth: 1, borderColor: '#BBF7D0' },
-  badgeVertText: { ...typography.xs, color: '#15803D', fontWeight: '600' },
   keepBtn: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm,
-    backgroundColor: colors.success, borderRadius: radius.full, paddingVertical: spacing.md,
+    backgroundColor: colors.rose, borderRadius: radius.full, paddingVertical: spacing.md,
     marginTop: spacing.lg, minHeight: 50,
   },
   keepBtnDone: { backgroundColor: colors.success },

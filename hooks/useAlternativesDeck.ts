@@ -1,14 +1,13 @@
 /**
- * useAlternativesDeck — logique partagée du deck « Proposer de meilleures
- * alternatives » (Ma routine soin ET Produits du quotidien).
+ * useAlternativesDeck : « par quoi remplacer les produits de ma routine ».
  *
- * Envoie les produits du bucket courant à l'Edge `routine-smart-suggest` (1
- * crédit par produit qualifié côté serveur), récupère les alternatives, et gère
- * le deck feuilletable (garder en favori / comparer / ouvrir l'alternative).
+ * La recherche est celle de la fiche (`lib/offer/routineSwaps.ts`) : de vrais produits
+ * du catalogue, notés pour elle, sans IA et sans réponse dépensée (avant le
+ * 01/01/2027 : un appel à l'IA par produit, jusqu'à 45 secondes).
  *
- * La RÈGLE de qualification (quels produits méritent une alternative) est
- * appliquée CÔTÉ SERVEUR (orange|rouge -> toujours ; sinon jaune >> vert), pour
- * rester cohérente entre mobile et web et ne pas gaspiller de crédits.
+ * Premium, et tout ce qu'elle avait analysé avant la nouvelle règle : le jeu de cartes
+ * s'ouvre (garder en favori, comparer, voir la fiche). Gratuit : l'offre s'ouvre, avec
+ * le vrai nombre de produits remplaçables. Zéro trouvé : on le dit, on ne vend rien.
  */
 
 import { useCallback, useState } from 'react'
@@ -16,15 +15,20 @@ import { router } from 'expo-router'
 import { useQueryClient } from '@tanstack/react-query'
 
 import { ROUTES } from '@/constants/routes'
-import { supabase, db } from '@/lib/supabase/client'
-import { decodeHtml } from '@/lib/decodeHtml'
-import { parseAnalyseResponse, type AnalyseResponse } from '@/lib/analysis/types'
-import { applyRestrictions } from '@/lib/analysis/analyser'
-import { applyColorCap } from '@/lib/analysis/scoreCap'
+import { db } from '@/lib/supabase/client'
+import { phCapture } from '@/lib/analytics/posthog'
+import { canonicalCode } from '@/lib/history/codes'
+import { readCatalogRows } from '@/lib/history/catalogRows'
+import { openOffer } from '@/lib/offer/openOffer'
+import { madeBefore } from '@/lib/offer/replacementAccess'
+import { findRoutineSwaps, type RoutineSwap } from '@/lib/offer/routineSwaps'
+import { ROUTINE_SWAPS } from '@/lib/offer/words'
+import { asCatalogProduct, reasonsFor } from '@/lib/onboarding/alternative'
 import { readAiCache, compareInsightsKey, TTL_COMPARE_INSIGHTS_MS } from '@/lib/storage/aiCache'
 import { showToast } from '@/components/shared/Toast'
 import { useAuth } from '@/hooks/useAuth'
 import { creditsQueryOptions } from '@/hooks/useCredits'
+import { useIsPremium } from '@/hooks/useIsPremium'
 import { useProfile } from '@/hooks/useProfile'
 import { useKeepFavorite } from '@/hooks/useKeepFavorite'
 import { useLaunchAlternative } from '@/hooks/useLaunchAlternative'
@@ -33,8 +37,11 @@ import type { RoutineItem } from '@/hooks/useRoutine'
 import { showCreditsExhausted } from '@/lib/credits/exhaustedStore'
 import { runAfterModalClose } from '@/lib/navigation/afterModalClose'
 
-function titleFor(item: RoutineItem): string {
-  return decodeHtml(item.analysis?.product_label?.trim() || item.analysis?.name?.trim()) || 'Produit'
+/** Les photos de ses produits, lues au catalogue. Ratées : les cartes s'ouvrent sans. */
+async function photosOf(swaps: readonly RoutineSwap[]): Promise<Map<string, string>> {
+  const codes = swaps.map((s) => s.analysis.ean).filter((e): e is string => Boolean(e))
+  const rows = codes.length > 0 ? await readCatalogRows(codes).catch(() => []) : []
+  return new Map(rows.flatMap((r) => (r.image_url ? [[canonicalCode(r.ean) ?? r.ean, r.image_url] as const] : [])))
 }
 
 export interface UseAlternativesDeckResult {
@@ -54,7 +61,8 @@ export interface UseAlternativesDeckResult {
 export function useAlternativesDeck(items: RoutineItem[]): UseAlternativesDeckResult {
   const qc = useQueryClient()
   const { user } = useAuth()
-  const { restrictions } = useProfile()
+  const { profile, dataConsentGiven } = useProfile()
+  const premium = useIsPremium()
   const { keep, ensureAnalysisId } = useKeepFavorite()
   const { analyze: launchAlternative } = useLaunchAlternative()
 
@@ -100,155 +108,48 @@ export function useAlternativesDeck(items: RoutineItem[]): UseAlternativesDeckRe
 
   const openSuggestions = useCallback(async () => {
     if (deckLoading) return
+    if (!premium) phCapture('lock_tapped', { source: 'routine' })
     setDeckLoading(true)
     try {
-      const reqItems = items
-        .map((it) => {
-          const a = it.analysis
-          const parsed = a?.result_json ? parseAnalyseResponse(a.result_json) : null
-          if (!parsed || !a?.id) return null
-          const withR = applyRestrictions(parsed, restrictions) as AnalyseResponse
-          const rItems = (Array.isArray(withR.items) ? withR.items : []) as { is_restricted?: boolean }[]
-          const restrictedCount = rItems.filter((x) => x.is_restricted).length
-          const counts = withR.counts ?? { vert: 0, jaune: 0, orange: 0, rouge: 0 }
-          const score = typeof withR.score === 'number' ? withR.score : 20
-          const cappedScore = applyColorCap(score, counts.orange ?? 0, counts.rouge ?? 0)
-          return {
-            analysisId: a.id,
-            name: titleFor(it),
-            ean: a.ean ?? null,
-            category: a.category_precise ?? null,
-            productType: a.product_type ?? null,
-            // Tête de liste INCI (noms triés par position) : le serveur en déduit
-            // la FORME de la formule (crème, gel lavant, savon solide, huile...)
-            // pour ne suggérer que des alternatives de même forme.
-            ingredients: (Array.isArray(parsed.items) ? parsed.items : [])
-              .slice()
-              .sort((x, y) => (x.position ?? 0) - (y.position ?? 0))
-              .map((x) => x.name || x.input)
-              .filter((s): s is string => typeof s === 'string' && s.length > 0)
-              .slice(0, 15),
-            counts: {
-              vert: counts.vert ?? 0,
-              jaune: counts.jaune ?? 0,
-              orange: counts.orange ?? 0,
-              rouge: counts.rouge ?? 0,
-            },
-            cappedScore,
-            restrictedCount,
-          }
-        })
-        .filter((x): x is NonNullable<typeof x> => x !== null)
-
-      if (reqItems.length === 0) {
-        showToast('Ajoute des produits pour recevoir des suggestions.', 'info')
+      const analyses = items.flatMap((it) => (it.analysis ? [it.analysis] : []))
+      const { swaps, low, unread } = await findRoutineSwaps(profile?.preferences, analyses)
+      if (swaps.length === 0) {
+        if (unread > 0) showToast(ROUTINE_SWAPS.unread, 'error')
+        else showToast(low > 0 ? ROUTINE_SWAPS.nothing : ROUTINE_SWAPS.allGood(dataConsentGiven), low > 0 ? 'info' : 'success')
         return
       }
-
-      const { data, error } = await supabase.functions.invoke('routine-smart-suggest', {
-        body: { items: reqItems },
-        // Plafond : pendant l'appel, un overlay modal SANS bouton bloque tout
-        // l'écran. Réseau muet = « Suggestions indisponibles » au bout de 45 s
-        // au lieu d'une app figée jusqu'au délai réseau d'iOS.
-        timeout: 45_000,
-      })
-      if (error) {
-        showToast('Suggestions indisponibles. Réessaie.', 'error')
+      // Ce qu'elle avait analysé avant la nouvelle règle reste ouvert, remplaçants compris.
+      const open = premium ? swaps : swaps.filter((s) => madeBefore(profile?.preferences, s.analysis.created_at))
+      if (open.length === 0) {
+        // Différé : l'écran d'attente (une Modal) est en train de se fermer.
+        runAfterModalClose(() => openOffer('routine', { count: swaps.length }))
         return
       }
-      void qc.invalidateQueries({ queryKey: ['credits'] })
-
-      type AltOut = {
-        ean: string
-        brand: string | null
-        name: string | null
-        image_url: string | null
-        score: number
-        score_label: string
-        score_tone: string
-        ingredients_text: string | null
-      }
-      type SuggestionOut = {
-        analysisId: string
-        productName: string
-        productScore: number | null
-        productImageUrl: string | null
-        dangerColor: 'rouge' | 'orange' | null
-        alternative: AltOut | null
-        reason: string | null
-        locked: boolean
-      }
-      const resp = (data ?? {}) as { suggestions?: SuggestionOut[]; aiUnavailable?: boolean }
-      const suggestions = resp.suggestions ?? []
-      const withAlt = suggestions.filter((s) => s.alternative)
-      const anyLocked = suggestions.some((s) => s.locked)
-
-      if (withAlt.length === 0) {
-        if (anyLocked) {
-          // Des produits méritaient une suggestion mais les crédits sont épuisés
-          // (le serveur n'a lancé AUCUNE IA : vérification du solde en amont).
-          // Différé : l'overlay de chargement (une Modal) est en train de se fermer.
-          runAfterModalClose(showCreditsExhausted)
-        } else if (suggestions.length === 0) {
-          // AUCUN produit ne qualifie (pas d'orange/rouge, pas de restriction, vert ≥ jaune)
-          // → la routine est réellement propre.
-          showToast('Rien à optimiser ✨ tes produits sont déjà propres.', 'success')
-        } else if (resp.aiUnavailable) {
-          // L'IA s'est abstenue (indispo ponctuelle) : rien n'a été conclu, ne
-          // SURTOUT pas dire « aucune alternative » (ce serait faux).
-          showToast('Analyse momentanément indisponible. Réessaie dans un instant.', 'info')
-        } else {
-          // L'IA a réellement évalué et rien n'était à la fois plus propre ET
-          // compatible (souvent à cause des restrictions). Message honnête.
-          showToast(
-            'Aucune alternative plus propre trouvée pour l’instant (compte tenu de ton profil et de tes restrictions).',
-            'info',
-          )
-        }
-        return
-      }
-
-      const deckData: DeckSuggestion[] = withAlt.map((s) => {
-        const alt = s.alternative!
-        return {
-          key: s.analysisId,
-          productAnalysisId: s.analysisId,
-          productTitle: s.productName,
-          productScore: s.productScore,
-          productImageUrl: s.productImageUrl,
-          dangerLabel:
-            s.dangerColor === 'rouge' ? 'À éviter' : s.dangerColor === 'orange' ? 'À surveiller' : null,
-          dangerColor: s.dangerColor,
-          alternative: {
-            ean: alt.ean,
-            brand: alt.brand,
-            name: alt.name,
-            imageUrl: alt.image_url,
-            score: alt.score,
-            scoreLabel: alt.score_label,
-            scoreTone: alt.score_tone,
-            countTotal: null,
-            ingredientsText: alt.ingredients_text,
-            countOrange: 0,
-            countRouge: 0,
-          },
-          alternativeScore: alt.score,
-          reason: s.reason,
-        }
-      })
+      const photos = await photosOf(open)
+      const deckData: DeckSuggestion[] = open.map((s) => ({
+        key: s.analysis.id,
+        productAnalysisId: s.analysis.id,
+        productTitle: s.title,
+        productScore: s.score,
+        productImageUrl: photos.get(canonicalCode(s.analysis.ean) ?? '') ?? null,
+        alternative: asCatalogProduct(s.best),
+        alternativeScore: s.best.score,
+        personal: dataConsentGiven,
+        reason: reasonsFor(s.best)[0] ?? null,
+      }))
+      phCapture('alternative_shown', { count: deckData.length, free: false, where: 'app' })
       await seedKept(deckData)
       setDeck(deckData)
-      // L'overlay de chargement (Modal) et le deck (Modal) ne doivent pas
-      // basculer dans le même rendu : sur iOS le deck ne s'affichait parfois pas.
+      // L'écran d'attente (Modal) et le jeu (Modal) ne doivent pas basculer dans le
+      // même rendu : sur iOS le jeu ne s'affichait parfois pas.
       setDeckLoading(false)
       runAfterModalClose(() => setDeckOpen(true))
-      if (anyLocked) showToast('Crédits épuisés pour certains produits. Reviens demain.', 'info')
     } catch {
-      showToast('Suggestions indisponibles. Réessaie.', 'error')
+      showToast(ROUTINE_SWAPS.unread, 'error')
     } finally {
       setDeckLoading(false)
     }
-  }, [items, restrictions, deckLoading, qc, seedKept])
+  }, [items, profile?.preferences, dataConsentGiven, premium, deckLoading, seedKept])
 
   const handleKeep = useCallback(
     async (s: DeckSuggestion) => {

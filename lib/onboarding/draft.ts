@@ -79,6 +79,8 @@ export interface OnboardingDraft {
   goalsTouched?: boolean
   otherGoals?: string
   restrictions: RestrictionKey[]
+  /** Familles évitées sans case dans le parcours : elles viennent du profil d'un compte. */
+  families?: string[]
   /** Ingrédients précis choisis dans les suggestions de « + Autre ». `fr` : pour les lui redire en français. */
   restrictionIngredients: { slug: string; name: string; fr?: string | null }[]
   restrictionsNone?: boolean

@@ -77,6 +77,7 @@ export function draftRestrictionFamilies(d: OnboardingDraft): string[] {
     const opt = RESTRICTION_OPTIONS.find((o) => o.key === key)
     for (const f of opt?.families ?? []) if (!out.includes(f)) out.push(f)
   }
+  for (const f of d.families ?? []) if (!out.includes(f)) out.push(f)
   return out
 }
 
@@ -125,6 +126,9 @@ export function buildOnboardingPreferences(
   // Paywall déjà montré dans le parcours invité : l'AuthGuard ne le remontre pas
   // après l'inscription.
   if (d.paywallSeen) next.paywall_shown = true
+
+  // Début de la nouvelle règle pour ce compte : ses analyses d'avant restent ouvertes.
+  next.offer_since = current.offer_since ?? nowIso
 
   // Son remplaçant offert est celui du parcours. Le serveur tient le compte ; cette
   // mémoire sert quand il ne répond pas (`lib/offer/replacementAccess.ts`).

@@ -26,7 +26,7 @@ import { BetterRow } from '@/components/offer/BetterRow'
 import { InciLine } from '@/components/shared/InciLine'
 import { phCapture } from '@/lib/analytics/posthog'
 import { haptic } from '@/lib/haptics'
-import { GOOD_FOR_YOU, type BetterProduct } from '@/lib/onboarding/alternative'
+import { GOOD_FOR_YOU, reasonsFor, type BetterProduct } from '@/lib/onboarding/alternative'
 import type { ScannedProduct } from '@/lib/onboarding/draft'
 import { fade, fadeUp, softScaleIn } from '@/components/onboarding/flow/motion'
 import { ProductPhoto } from '@/components/onboarding/flow/product'
@@ -107,14 +107,6 @@ const Why: FC<{ text: string; at: number }> = ({ text, at }) => {
   )
 }
 
-/** Au plus trois raisons : sa promesse tenue, puis ce qui lui va. Jamais deux fois la même chose. */
-function reasons(best: BetterProduct): string[] {
-  const promise = best.promise?.replace(/\.$/, '') ?? null
-  const cited = promise ? /: ([^,]+), \d/.exec(promise)?.[1] : undefined
-  const others = best.goodPoints.filter((g) => !cited || !g.toLowerCase().includes(cited.toLowerCase()))
-  return [...(promise ? [promise] : []), ...others].slice(0, 3)
-}
-
 const Found: FC<{
   mine: ScannedProduct
   mineScore: number
@@ -126,7 +118,7 @@ const Found: FC<{
   const fit = useFit()
   const best = better[0]
   const closed = better.slice(1)
-  const why = reasons(best)
+  const why = reasonsFor(best)
   const moreAt = WHY_AT + why.length * WHY_STEP + 200
 
   useEffect(() => {

@@ -26,6 +26,14 @@ export interface RestrictionGroup {
   ingredients: RestrictionGroupIngredient[]
 }
 
+/** « parfum, alcool et 2 autres » : leurs noms, jamais seulement leur nombre. */
+export function restrictionNames(groups: readonly RestrictionGroup[], max = 2): string {
+  const names = groups.map((g) => (g.kind === 'family' ? g.label.charAt(0).toLowerCase() + g.label.slice(1) : g.label))
+  if (names.length <= max) return names.join(' et ')
+  const more = names.length - max
+  return `${names.slice(0, max).join(', ')} et ${more} autre${more > 1 ? 's' : ''}`
+}
+
 export function groupRestrictionMatches(
   matches: RestrictionMatch[],
   items: CheckableItem[],

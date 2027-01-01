@@ -20,7 +20,7 @@
  * parent (app/analyse/[id].tsx) au-dessus du panel.
  */
 
-import { useCallback, useMemo, useRef, useState, type FC } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FC } from 'react'
 import { Platform, StyleSheet, Text, View } from 'react-native'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 import { Ionicons } from '@expo/vector-icons'
@@ -40,7 +40,7 @@ import {
   type ColorRating,
 } from '@/lib/analysis/types'
 import { checkRestrictions } from '@/lib/restrictions/check'
-import { groupRestrictionMatches } from '@/lib/restrictions/group'
+import { groupRestrictionMatches, restrictionNames } from '@/lib/restrictions/group'
 import { putIngredientList } from '@/lib/analysis/ingredientListHandoff'
 import { ROUTES } from '@/constants/routes'
 
@@ -50,8 +50,8 @@ import { IngredientSpectrum } from './IngredientSpectrum'
 import { ObservationsCard } from './ObservationsCard'
 import { PenaltySummaryStrip } from './PenaltySummaryStrip'
 import { RestrictionsSheet } from './RestrictionsSheet'
-import { type PersonalBlocks } from './PersonalInsightsCards'
-import { CompatibilityCard, type Compatibility } from './CompatibilityCard'
+import { CompatibilityCard } from './CompatibilityCard'
+import { ReplacementsCard } from '@/components/offer/ReplacementsCard'
 import { ReviewPromptCard } from '@/components/review/ReviewPromptCard'
 import { loadReviewState, saveReviewState } from '@/lib/review/storage'
 import { markDone, markShown, reviewChannel, shouldAskReview } from '@/lib/review/prompt'
@@ -67,20 +67,31 @@ import { loadNotifPromptState, readScanCount, saveNotifPromptState } from '@/lib
 import { readNotificationPrefs } from '@/lib/notifications/prefs'
 import { requestPermission } from '@/lib/notifications/scheduler'
 import { registerPushToken } from '@/lib/notifications/pushToken'
-import { AlternativesCarousel } from './AlternativesCarousel'
 import { ProductToolsSection } from './ProductToolsSection'
-import { supabase } from '@/lib/supabase/client'
 import { ProcessingOverlay } from '@/components/shared/ProcessingOverlay'
-import { useAlternatives } from '@/hooks/useAlternatives'
+import { useCredits } from '@/hooks/useCredits'
+import { useIsPremium } from '@/hooks/useIsPremium'
 import { useLaunchAlternative } from '@/hooks/useLaunchAlternative'
+import { useOfferRules } from '@/hooks/useOfferRules'
+import { usePersonalCheck } from '@/hooks/usePersonalCheck'
+import { useProductForMe } from '@/hooks/useProductForMe'
 import { useProfile } from '@/hooks/useProfile'
 import { useIngredientFamilies } from '@/hooks/useIngredientFamilies'
+import { useReplacements } from '@/hooks/useReplacements'
+import { GOOD_FOR_YOU } from '@/lib/offer/goodForYou'
+import { offerOpened } from '@/lib/offer/openOffer'
+import { asCatalogProduct, type BetterProduct } from '@/lib/onboarding/alternative'
+import type { ScannedProduct } from '@/lib/onboarding/draft'
 import type { EssentielData } from '@/lib/essentiel/engine'
 import { useCappedPush } from '@/lib/navigation/useCappedPush'
 
 interface Props {
-  /** ID de l'analyse Supabase : nécessaire pour générer la synthèse lazy. */
+  /** ID de l'analyse Supabase : sa vérification « pour toi » y est gardée. */
   analysisId?: string
+  /** Date de l'analyse : faite avant la nouvelle règle, elle reste ouverte en entier. */
+  createdAt?: string | null
+  /** La liste d'ingrédients telle que lue. */
+  inciText?: string
   result: AnalyseResponse
   essentiel: EssentielData
   /** Navigue vers la fiche ingrédient (/ingredient/[slug]). */
@@ -112,6 +123,8 @@ interface Props {
 
 export const AnalysisResultPanel: FC<Props> = ({
   analysisId,
+  createdAt,
+  inciText,
   result,
   essentiel,
   onIngredientPress,
@@ -141,7 +154,7 @@ export const AnalysisResultPanel: FC<Props> = ({
   // ARBITRAGE : jamais deux cartes en même temps. La re-demande notifications
   // (2e scan, onboarding passé) est prioritaire sur l'avis store : la permission
   // vaut plus tôt, et l'avis se re-propose de lui-même à J+1.
-  const handleBlocksReady = useCallback(() => {
+  const handleBlocksReady = useCallback((score: number | null) => {
     if (reviewCheckedRef.current) return
     reviewCheckedRef.current = true
     void (async () => {
@@ -157,7 +170,9 @@ export const AnalysisResultPanel: FC<Props> = ({
         setShowNotifPrompt(true)
         return
       }
-      // 2. Sinon : avis store (fréquence gérée par lib/review/prompt.ts).
+      // 2. Sinon : avis store (fréquence gérée par lib/review/prompt.ts). Seulement sur
+      // une bonne nouvelle, jamais dans la visite où un écran fermé lui a été montré.
+      if (score === null || score < GOOD_FOR_YOU || offerOpened()) return
       const now = Date.now()
       const st = await loadReviewState()
       if (!shouldAskReview(st, now)) return
@@ -208,50 +223,44 @@ export const AnalysisResultPanel: FC<Props> = ({
     setShowReview(false)
   }, [])
 
-  // ── Alternatives (recommandations same-category, filtrées restrictions/profil) ──
-  // On passe l'EAN stocké en priorité : la résolution par marque+nom échoue pour
-  // les noms de niche (ex. « Typologie … »), ce qui laissait le carrousel vide.
-  // `category` sert de repli quand le produit n'a pas d'EAN (trouvé sur internet,
-  // absent du catalogue) → alternatives de la même catégorie via l'index inversé.
-  //
-  // `sourceIngredients` : noms INCI de l'analyse triés par position, pour ne
-  // proposer que des formules comparables (crème eau-première pour une crème
-  // eau-première, jamais une huile ni un savon solide à la place d'un gel).
-  const altSourceIngredients = useMemo(
-    () =>
-      [...result.items]
-        .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
-        .map((it) => it.name || it.input)
-        .filter((s): s is string => typeof s === 'string' && s.length > 0),
-    [result.items],
+  // ── « Est-ce qu'il te va ? », et par quoi le remplacer ─────────────────────
+  const scanned = useMemo<ScannedProduct>(
+    () => ({
+      ean: productEan ?? null,
+      brand: brand ?? null,
+      name: productName ?? '',
+      imageUrl: productImageUrl ?? null,
+      ingredientsText: inciText ?? '',
+      score: verdictScore ?? null,
+      scoreLabel: null,
+      category: category ?? null,
+    }),
+    [productEan, brand, productName, productImageUrl, inciText, verdictScore, category],
   )
-  const alternatives = useAlternatives({
-    ean: productEan,
-    brand,
-    productName,
-    productType,
-    category,
-    // Graine = ID de l'analyse → alternatives mélangées DANS chaque tier de
-    // pastille, différentes à chaque analyse mais stables pour celle-ci.
-    seed: analysisId ?? null,
-    sourceIngredients: altSourceIngredients,
-    initialCount: 10,
-    step: 10,
-  })
+  const premium = useIsPremium()
+  const rules = useOfferRules()
+  const { credits } = useCredits()
+  const me = useProductForMe(scanned, result.items)
+  const { state: checkState, check } = usePersonalCheck({ analysisId, result, hair: me.hair })
+  const replacements = useReplacements({ me, check: checkState, analysisId, createdAt: createdAt ?? null })
+
+  const checked = checkState.status === 'ready'
+  const checkedScore = checkState.status === 'ready' ? (checkState.compatibility?.score ?? null) : null
+  useEffect(() => {
+    if (checked) handleBlocksReady(checkedScore)
+  }, [checked, checkedScore, handleBlocksReady])
+
   const { analyze, isAnalyzing } = useLaunchAlternative()
-  // « Voir tout » fait partie de la chaîne fiche → alternatives → fiche : plafonnée.
+  // « Voir tout le rayon » fait partie de la chaîne fiche → rayon → fiche : plafonnée.
   const cappedPush = useCappedPush()
 
-  // Synthèse SUPPRIMÉE : remplacée par les 3 blocs IA personnalisés
-  // (<PersonalInsightsCards/>, rendus juste sous L'ESSENTIEL). « Voir l'analyse
-  // complète » ne génère plus d'IA → gratuit, déroule uniquement le détail
-  // déterministe (liste d'ingrédients, observations, spectre).
-  const personalBlocks =
-    (result as { personalBlocks?: PersonalBlocks | null }).personalBlocks ?? null
-  const personalBlocksKey =
-    (result as { personalBlocksKey?: string | null }).personalBlocksKey ?? null
-  const compatibility =
-    (result as { compatibility?: Compatibility | null }).compatibility ?? null
+  const openReplacement = useCallback(
+    (p: BetterProduct) => void analyze(asCatalogProduct(p)),
+    [analyze],
+  )
+  const seeAisle = productEan
+    ? () => cappedPush({ pathname: '/alternatives/[ean]', params: { ean: productEan, from: analysisId ?? '' } })
+    : undefined
 
   // Couleur dérivée UNIQUEMENT du score (source unique ; jamais du scoreTone
   // stocké) → la même pastille partout (analyse = reco = recherche = browse).
@@ -277,10 +286,6 @@ export const AnalysisResultPanel: FC<Props> = ({
     () => groupRestrictionMatches(restrictionMatches, result.items),
     [restrictionMatches, result.items],
   )
-
-  // Compte = familles uniques + ingrédients restreints uniques présents.
-  // Même formule que le web → "Contient N de tes restrictions" identique.
-  const restrictedCount = restrictionGroups.length
 
   // Map nom-d'ingrédient → slug pour les liens dans les observations.
   const slugByName = useMemo(() => {
@@ -347,31 +352,8 @@ export const AnalysisResultPanel: FC<Props> = ({
 
   const counts = result.counts
 
-  // Carrousel d'alternatives : rendu soit replié (sous le bouton), soit déplié
-  // (tout en bas après la liste d'ingrédients). Une seule branche monte à la fois.
-  const altCarousel = (
-    <AlternativesCarousel
-      products={alternatives.products}
-      isInitialLoading={alternatives.isInitialLoading}
-      isEmpty={alternatives.isEmpty}
-      analyzing={isAnalyzing}
-      showSeeAll={alternatives.hasMore && !!alternatives.currentEan}
-      onSelect={(p) => void analyze(p)}
-      onSeeAll={() => {
-        if (alternatives.currentEan) {
-          // Forme objet (idiome expo-router pour route dynamique) : robuste vs typegen.
-          cappedPush({
-            pathname: '/alternatives/[ean]',
-            params: { ean: alternatives.currentEan },
-          })
-        }
-      }}
-    />
-  )
-
-  // Bloc « Outils » : rendu tout en bas, APRÈS les alternatives (dans les deux
-  // états replié/déplié). hasImage masque l'outil photo si le produit a déjà
-  // une image.
+  // Bloc « Outils » : tout en bas, replié ou déplié. hasImage masque l'outil photo si
+  // le produit a déjà une image.
   const toolsSection = (
     <ProductToolsSection
       productEan={productEan ?? null}
@@ -386,20 +368,26 @@ export const AnalysisResultPanel: FC<Props> = ({
 
   return (
     <View style={styles.root}>
-      {/* Score de compatibilité (« Pour toi ») : MÊME appel IA que les 3 blocs
-          (1 crédit à la génération, gratuit en relecture). Le tap ouvre le modal
-          « Ce qu'il faut retenir » (les 3 blocs). La ligne restrictions vit dans
-          cette carte. Verrous : /offre si 0 crédit ; « compléter le profil »
-          (deep-link section exacte) si l'axe requis n'est pas renseigné. */}
+      {/* Son score, puis par quoi le remplacer : la réponse, puis ce qu'elle en fait.
+          Une réponse gratuite ne part que quand elle touche le bouton. */}
       <CompatibilityCard
-        analysisId={analysisId}
-        initialCompatibility={compatibility}
-        initialBlocks={personalBlocks}
-        initialBlocksKey={personalBlocksKey}
-        restrictedCount={restrictedCount}
+        state={checkState}
+        onCheck={check}
+        me={me}
+        premium={premium}
+        rules={rules}
+        answersLeft={credits?.remaining ?? null}
+        avoided={restrictionNames(restrictionGroups)}
         onManageRestrictions={onViewRestrictionsPress}
         onShowRestrictedFamilies={() => setRestrictionsSheetOpen(true)}
-        onReady={handleBlocksReady}
+      />
+
+      <ReplacementsCard
+        replacements={replacements}
+        me={me}
+        offered={rules.replacements}
+        onOpen={openReplacement}
+        onSeeAisle={seeAisle}
       />
 
       {/* Cartes de sollicitation (exclusives, cf. handleBlocksReady) : re-demande
@@ -416,9 +404,6 @@ export const AnalysisResultPanel: FC<Props> = ({
           onToggle={() => setDetailsExpanded((v) => !v)}
         />
       </View>
-
-      {/* Replié : alternatives juste sous le bouton (façon Yuka) */}
-      {!detailsExpanded ? altCarousel : null}
 
       {detailsExpanded ? (
         <View style={styles.details}>
@@ -485,13 +470,9 @@ export const AnalysisResultPanel: FC<Props> = ({
               </View>
             </WhiteCard>
           </Pressable>
-
-          {/* 10. Déplié : alternatives tout en bas, après la liste d'ingrédients */}
-          {altCarousel}
         </View>
       ) : null}
 
-      {/* 11. Outils : tout en bas, après les alternatives (les deux états) */}
       {toolsSection}
 
       {/* Feuille : restrictions présentes dans le produit (familles + ingrédients) */}

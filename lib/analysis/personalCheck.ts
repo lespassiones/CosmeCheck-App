@@ -8,9 +8,9 @@
  * fiche au même moment. Le serveur ne voit une analyse payée qu'une fois écrite : deux
  * appels en même temps prendraient deux réponses. Ici, le second attend le premier.
  */
-import type { Compatibility } from '@/components/analysis/CompatibilityCard'
-import type { PersonalBlocks } from '@/components/analysis/PersonalInsightsCards'
+import { withCheck, type Compatibility, type PersonalBlocks } from '@/lib/analysis/personalBlocks'
 import { isNoCreditsRefusal } from '@/lib/credits/noCreditsCore'
+import { cacheAnalysisRow, getCachedAnalysisRow } from '@/lib/storage/session'
 import { supabase } from '@/lib/supabase/client'
 
 export type PersonalCheck =
@@ -26,6 +26,13 @@ interface Answer {
   compatibility?: Compatibility | null
   profileIncomplete?: boolean
   missingSection?: 'skin' | 'hair'
+}
+
+/** L'analyse gardée sur l'appareil la porte aussi : la fiche rouverte s'affiche déjà vérifiée. */
+async function remember(analysisId: string, check: { blocks: PersonalBlocks; compatibility: Compatibility | null }) {
+  const row = await getCachedAnalysisRow(analysisId)
+  if (!row) return
+  await cacheAnalysisRow({ ...row, result_json: withCheck(row.result_json, check) as typeof row.result_json })
 }
 
 async function ask(analysisId: string): Promise<PersonalCheck> {
@@ -61,6 +68,7 @@ export function checkForMe(analysisId: string): Promise<PersonalCheck> {
   const known = running.get(analysisId)
   if (known) return known
   const work = ask(analysisId).finally(() => running.delete(analysisId))
+  void work.then((c) => (c.status === 'ready' ? remember(analysisId, c) : undefined)).catch(() => {})
   running.set(analysisId, work)
   return work
 }

@@ -58,24 +58,41 @@ const BLOCKS = [
 ]
 
 export const ConsentStep: FC<StepProps & { asSheet: boolean }> = ({ draft, update, next, asSheet }) => {
+  const part = draft.scanned ? productPart(draft.scanned) : 'visage'
+  return (
+    <ConsentForm
+      asSheet={asSheet}
+      title={
+        draft.scanned
+          ? `Pour te répondre, j'ai quelques questions sur ${yours(part)}.`
+          : "Pour choisir ce qui va à ta peau, j'ai quelques questions."
+      }
+      where="onboarding"
+      onDecide={(granted) => {
+        update({ consent: { granted, at: new Date().toISOString(), version: CONSENT_VERSION } })
+        next()
+      }}
+    />
+  )
+}
+
+/** Le même accord, dans le parcours ou redemandé sur une fiche (`components/consent/ConsentSheet.tsx`). */
+export const ConsentForm: FC<{
+  title: string
+  asSheet: boolean
+  where: 'onboarding' | 'app'
+  onDecide: (granted: boolean) => void
+}> = ({ title, asSheet, where, onDecide }) => {
   const insets = useSafeAreaInsets()
   const [checked, setChecked] = useState(false)
   const [legalDoc, setLegalDoc] = useState<LegalDoc | null>(null)
   const [detailsOpen, setDetailsOpen] = useState(false)
 
-  const part = draft.scanned ? productPart(draft.scanned) : 'visage'
-  const title = draft.scanned
-    ? `Pour te répondre, j'ai quelques questions sur ${yours(part)}.`
-    : "Pour choisir ce qui va à ta peau, j'ai quelques questions."
-
   const decide = (granted: boolean) => {
-    phCapture('consent_answered', { granted, where: 'onboarding' })
+    phCapture('consent_answered', { granted, where })
     if (granted) haptic.success()
     else haptic.selection()
-    update({
-      consent: { granted, at: new Date().toISOString(), version: CONSENT_VERSION },
-    })
-    next()
+    onDecide(granted)
   }
 
   const toggle = () => {

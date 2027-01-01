@@ -187,6 +187,100 @@ export function offerTitle(source: PaywallSource, f: OfferFacts): OfferTitle {
   }
 }
 
+// ── La fiche d'un produit ────────────────────────────────────────────────
+
+/** « ta peau » ou « tes cheveux ». */
+const part = (hair: boolean): string => (hair ? 'tes cheveux' : 'ta peau')
+
+export const checkTitle = (hair: boolean): string => (hair ? 'Est-ce qu\'il va à tes cheveux ?' : 'Est-ce qu\'il te va ?')
+export const checkButton = (hair: boolean): string => `Vérifier pour ${hair ? 'mes cheveux' : 'ma peau'}`
+
+/** « Perle lit sa liste pour ta peau sèche et tes rougeurs, sans oublier ce que tu évites. » */
+export function checkLine(f: { hair: boolean; mine: string | null; concerns: string | null; avoids: boolean }): string {
+  const who = [f.mine ?? part(f.hair), ...(f.concerns ? [f.concerns] : [])].join(', ')
+  return `Perle lit sa liste pour ${who}${f.avoids ? ', et cherche ce que tu évites' : ''}.`
+}
+
+/** « Il te reste 2 réponses de Perle cette semaine ». */
+export const answersLeftLine = (n: number, period: string): string => `Il te reste ${answers(n)} ${now(period)}`.trim()
+
+/** Plus de réponse gratuite : le vrai nombre de points, sans les dire. */
+export const pointsLine = (n: number, hair: boolean): string => `point${s(n)} à regarder pour ${part(hair)}`
+export const pointsButton = (n: number): string => (n > 1 ? 'Voir lesquels' : n === 1 ? 'Voir lequel' : 'Le vérifier maintenant')
+export const nextAnswerLine = (when: string | null): string =>
+  when ? `Ta prochaine réponse gratuite arrive ${when}.` : 'Tu as utilisé tes réponses gratuites.'
+/** Une abonnée qui a tout utilisé aujourd'hui : rien à lui vendre. */
+export const premiumUsedLine = (rules: OfferRules): string =>
+  `Tu as utilisé ${rules.premiumPerDay ? `tes ${rules.premiumPerDay} réponses` : 'tes réponses'} d'aujourd'hui. Elles reviennent demain.`
+
+export const CONSENT_ASK = {
+  text: "Pour savoir s'il te va, j'ai besoin de ton accord sur tes réponses.",
+  button: 'Lire et décider',
+}
+export const profileAsk = (hair: boolean): string =>
+  `Dis-moi comment ${hair ? 'sont tes cheveux' : 'est ta peau'}, et je te réponds.`
+
+/** Son score sur ce produit : « 88 % » avec l'accord santé, « 17 sur 20 » sans. */
+export const scoreText = (score: number, personal: boolean): string =>
+  personal ? `${score}${NB}%` : `${Math.round(score / 5)}${NB}sur${NB}20`
+
+/** « 4 produits te vont mieux. » puis « Même usage, sans ce que tu évites. Le meilleur : 88 %. » */
+export function betterTitle(f: { count: number; best: number; personal: boolean; avoids: boolean }): OfferTitle {
+  const many = f.count > 1
+  const strong = products(f.count)
+  return {
+    text: f.personal ? `${strong} te ${many ? 'vont' : 'va'} mieux` : `${strong} ${many ? 'sont' : 'est'} mieux noté${s(f.count)}`,
+    strong,
+    sub: `Même usage${f.personal && f.avoids ? ', sans ce que tu évites' : ''}. ${many ? 'Le meilleur' : 'Son score'} : ${scoreText(f.best, f.personal)}.`,
+  }
+}
+
+export const BETTER = {
+  open: 'Voir par quoi le remplacer',
+  gift: 'Voir mon remplaçant offert',
+  /** Sous le bouton : la règle, avant qu'elle s'en serve. */
+  giftLine: (n: number): string => `Tu en as ${n} offert${s(n)}. Ensuite, c'est avec Premium.`,
+  sheet: 'Voir sa fiche',
+  all: (n: number): string => `Voir ${n > 1 ? `les ${n} autres` : "l'autre"}`,
+  aisle: 'Voir tout le rayon',
+  nothing: (personal: boolean): string =>
+    personal ? "Je n'ai pas trouvé mieux pour toi dans ce rayon." : "Je n'ai pas trouvé mieux noté dans ce rayon.",
+}
+
+/** « Et 3 autres te vont mieux aussi. » */
+export const othersLine = (n: number, personal: boolean): string =>
+  n > 1
+    ? `Et ${n} autres ${personal ? 'te vont mieux' : 'sont mieux notés'} aussi.`
+    : `Et un autre ${personal ? 'te va mieux' : 'est mieux noté'} aussi.`
+
+/** Les remplaçants de toute sa routine, d'un seul bouton. */
+export const ROUTINE_SWAPS = {
+  button: 'Voir par quoi les remplacer',
+  searching: 'Je cherche mieux pour ta routine…',
+  title: 'Par quoi les remplacer',
+  allGood: (personal: boolean): string =>
+    personal ? 'Rien à remplacer : tes produits te vont.' : 'Rien à remplacer : tes produits sont bien notés.',
+  nothing: "Je n'ai pas trouvé mieux pour l'instant.",
+  unread: "Je n'ai pas pu chercher. Réessaie dans un instant.",
+}
+
+/** Ce que sa routine fait pour ses objectifs : avec Premium. */
+export const GOALS_CLOSED = {
+  text: (goals: number): string =>
+    `${goals > 1 ? `Tes ${goals} objectifs sont-ils couverts ?` : 'Ton objectif est-il couvert ?'} Premium regarde produit par produit : ce qui aide, ce qui manque.`,
+  button: 'Voir ma routine en entier',
+}
+
+/** Tout le rayon, trié pour elle : avec Premium. */
+export const AISLE_CLOSED = 'Premium te montre tous les produits du rayon qui te vont mieux, sans ce que tu évites.'
+
+/** À 70 ou plus, on ne vend rien : c'est ce qui rend le reste crédible. */
+export const keepTitle = (personal: boolean, hair: boolean): OfferTitle => ({
+  text: `${!personal ? 'Celui-là est bien noté' : hair ? 'Celui-là va à tes cheveux' : 'Celui-là te va'}. Garde-le.`,
+  strong: 'Garde-le.',
+  sub: null,
+})
+
 // ── Le bilan ─────────────────────────────────────────────────────────────
 
 /** « 3 produits vérifiés : 1 à garder, 2 à remplacer ». `null` : rien de vérifié. */

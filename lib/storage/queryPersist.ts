@@ -30,6 +30,9 @@ function rootKey(queryKey: unknown): string | null {
  *                          — réponses IA cachées séparément avec leur TTL.
  *  - 'catalog-search'      — résultats de recherche, transients (staleTime 60s).
  *                          Aucun intérêt à les garder 7 jours sur disque.
+ *  - 'better', 'replacement-access'
+ *                          : ses remplaçants et ce qui lui est ouvert. Un achat
+ *                          ou une réponse changée doit se voir tout de suite.
  *  - 'alternatives', 'eanAnalysis', 'productByEan'
  *                          — pages de produits candidats et JSON d'analyses
  *                          complets, transients (staleTime 5-30 min). Persistés,
@@ -73,6 +76,9 @@ export const NON_PERSISTED_ROOT_KEYS: ReadonlySet<string> = new Set<string>([
   'alternatives',
   'eanAnalysis',
   'productByEan',
+  // Remplaçants trouvés avec son profil, et ce qui lui est ouvert : à relire.
+  'better',
+  'replacement-access',
   'ingredientsAlpha',
   'ingredientsSearch',
   'appConfig',

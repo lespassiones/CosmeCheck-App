@@ -1,6 +1,6 @@
 /** La porte des remplaçants : un seul offert, jamais tout ouvert par erreur. */
 import { ALL_REPLACEMENTS } from '@/lib/offer/rules'
-import { localAccess, openedReplacements, readAccess, withOpened } from '@/lib/offer/replacementAccess'
+import { accessCode, localAccess, madeBefore, openedReplacements, readAccess, withOpened } from '@/lib/offer/replacementAccess'
 
 describe('réponse du serveur', () => {
   it.each([
@@ -46,4 +46,30 @@ it('mémoire abîmée : vide, jamais un plantage', () => {
     expect(openedReplacements(prefs)).toEqual([])
   }
   expect(openedReplacements({ replacements: ['1'] })).toEqual(['1'])
+})
+
+describe('le code d un produit', () => {
+  it('son code-barres, toujours écrit pareil', () => {
+    expect(accessCode('3141380054911', 'x')).toBe('3141380054911')
+    expect(accessCode('30159839', 'x')).toBe('0000030159839')
+  })
+  it('sans code-barres : 13 chiffres à lui, qu aucun produit vendu ne porte', () => {
+    const a = accessCode(null, 'f3b0c0de-0000-4000-8000-000000000001')
+    const b = accessCode(null, 'f3b0c0de-0000-4000-8000-000000000002')
+    expect(a).toMatch(/^2\d{12}$/)
+    expect(a).not.toBe(b)
+    expect(accessCode('', 'f3b0c0de-0000-4000-8000-000000000001')).toBe(a)
+  })
+})
+
+describe('analyse d avant la nouvelle règle', () => {
+  const prefs = { offer_since: '2027-01-02T09:00:00.000Z' }
+  it('avant : ouverte ; après : la règle', () => {
+    expect(madeBefore(prefs, '2026-12-20T10:00:00.000Z')).toBe(true)
+    expect(madeBefore(prefs, '2027-01-02T09:00:01.000Z')).toBe(false)
+  })
+  it('une date manque ou est abîmée : rien ne s ouvre par erreur', () => {
+    for (const p of [null, {}, { offer_since: 12 }, { offer_since: 'hier' }]) expect(madeBefore(p, '2026-12-20T10:00:00.000Z')).toBe(false)
+    for (const d of [null, undefined, '', 'hier']) expect(madeBefore(prefs, d)).toBe(false)
+  })
 })

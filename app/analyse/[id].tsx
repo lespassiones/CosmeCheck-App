@@ -87,6 +87,7 @@ type LoadState =
       brand: string | null
       productLabel: string | null
       productType: string | null
+      createdAt: string | null
       inciText: string
       /** EAN stocké sur la ligne (scan / clic reco / recherche) — fiable pour les
        *  alternatives, contrairement à la résolution par marque+nom. */
@@ -225,6 +226,7 @@ const AnalyseDetailScreen: FC = () => {
         brand: decodeHtml(row.brand?.trim()) || null,
         productLabel: decodeHtml(catalogTitle(row, '')) || null,
         productType: row.product_type ?? result.productType ?? null,
+        createdAt: row.created_at ?? null,
         inciText: row.input_text ?? '',
         ean: (row as { ean?: string | null }).ean ?? null,
       }
@@ -634,6 +636,8 @@ const AnalyseDetailScreen: FC = () => {
 
           <AnalysisResultPanel
             analysisId={id}
+            createdAt={state.createdAt}
+            inciText={state.inciText}
             result={state.result}
             essentiel={state.essentiel}
             onIngredientPress={handleIngredientPress}

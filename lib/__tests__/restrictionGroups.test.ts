@@ -4,7 +4,7 @@
  * « Contient N de tes restrictions » (familles uniques + ingrédients uniques).
  */
 import { checkRestrictions, type IngredientFamily } from '@/lib/restrictions/check'
-import { groupRestrictionMatches } from '@/lib/restrictions/group'
+import { groupRestrictionMatches, restrictionNames } from '@/lib/restrictions/group'
 import type { UserRestrictions } from '@/lib/supabase/types'
 
 const FAMILIES: IngredientFamily[] = [
@@ -58,4 +58,12 @@ describe('groupRestrictionMatches', () => {
   it('aucune restriction présente → aucune ligne', () => {
     expect(groupRestrictionMatches([], ITEMS)).toEqual([])
   })
+})
+
+it('restrictionNames : leurs noms, jamais seulement leur nombre', () => {
+  const groups = groupRestrictionMatches(checkRestrictions(ITEMS, RESTRICTIONS, FAMILIES), ITEMS)
+  expect(restrictionNames([])).toBe('')
+  expect(restrictionNames(groups.slice(0, 1))).toBe('allergènes parfumants')
+  expect(restrictionNames(groups.slice(0, 2))).toBe('allergènes parfumants et parfums de synthèse')
+  expect(restrictionNames(groups)).toBe('allergènes parfumants, parfums de synthèse et 1 autre')
 })

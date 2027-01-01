@@ -105,6 +105,32 @@ export interface BetterProduct {
   goodPoints: string[]
   /** « Pour hydrater, il a de quoi : glycérine, 2e sur 18. », quand sa liste l'affirme. */
   promise: string | null
+  /** Pour ouvrir sa fiche : sa note au catalogue, sur 20, et sa liste. */
+  note?: number | null
+  ingredientsText?: string | null
+}
+
+/** Pour ouvrir sa fiche ou le garder en favori, comme n'importe quel produit du catalogue. */
+export const asCatalogProduct = (b: BetterProduct): AlternativeProduct => ({
+  ean: b.ean,
+  brand: b.brand,
+  name: b.name,
+  imageUrl: b.imageUrl,
+  score: b.note ?? null,
+  scoreLabel: null,
+  scoreTone: null,
+  countTotal: null,
+  ingredientsText: b.ingredientsText ?? null,
+  countOrange: 0,
+  countRouge: 0,
+})
+
+/** Au plus trois raisons : sa promesse tenue, puis ce qui lui va. Jamais deux fois la même chose. */
+export function reasonsFor(best: BetterProduct): string[] {
+  const promise = best.promise?.replace(/\.$/, '') ?? null
+  const cited = promise ? /: ([^,]+), \d/.exec(promise)?.[1] : undefined
+  const others = best.goodPoints.filter((g) => !cited || !g.toLowerCase().includes(cited.toLowerCase()))
+  return [...(promise ? [promise] : []), ...others].slice(0, 3)
 }
 
 /** Lignes d'un score : à surveiller et bons points, 3 de chaque au plus, 5 en tout. */
@@ -338,6 +364,8 @@ export function keepBetter(input: {
       tone: compat.tone,
       goodPoints: compat.goodPoints,
       promise: promiseKept(input.draft.promise, family, read.list),
+      note: p.score,
+      ingredientsText: p.ingredientsText,
     })
   }
   const ranked = out
@@ -466,14 +494,16 @@ export interface BetterSearch {
 }
 const NOTHING: BetterSearch = { list: [], looked: 0 }
 
-async function search(draft: OnboardingDraft, product: ScannedProduct, mine: number): Promise<BetterSearch> {
-  const families = draft.consent?.granted === true ? draftRestrictionFamilies(draft) : []
+async function search(asked: OnboardingDraft, scanned: ScannedProduct, mine: number): Promise<BetterSearch> {
+  const families = asked.consent?.granted === true ? draftRestrictionFamilies(asked) : []
   const [category, familyNames] = await Promise.all([
     // Un brouillon d'avant le 31/12/2026 n'a pas gardé son rayon : on le relit.
-    product.category || !product.ean ? Promise.resolve(product.category ?? null) : fetchCategory(product.ean),
+    scanned.category || !scanned.ean ? Promise.resolve(scanned.category ?? null) : fetchCategory(scanned.ean),
     // Raté : la composition lue (familles de chaque ingrédient) écarte quand même.
     fetchFamilyIngredientNames(families).catch(() => [] as string[]),
   ])
+  const product = { ...scanned, category }
+  const draft = { ...asked, scanned: product }
   const query = resolveAlternativesQuery({ catalogCategory: category, productName: product.name })
   if (!query || isMisfiled({ name: product.name, category })) return NOTHING
   const exclusion = buildExclusionSet({
@@ -515,14 +545,22 @@ async function search(draft: OnboardingDraft, product: ScannedProduct, mine: num
   return { list: [], looked: byEan.size }
 }
 
+/**
+ * En dessous, l'écart demandé est toujours tenu : un produit à 12 % et un autre à 55 %
+ * se cherchent pareil. Le score calculé ici et celui de la fiche partagent donc la
+ * même recherche.
+ */
+export const searchFloor = (mine: number): number => Math.max(mine, GOOD_FOR_YOU - MIN_GAIN)
+
 const memo = new Map<string, Promise<BetterSearch>>()
 
 /**
  * Cherche de meilleurs produits pour ce brouillon. Une seule recherche par
  * produit et par réponses identiques. Ne lève jamais : tout échec vaut « rien ».
  */
-export function findBetter(draft: OnboardingDraft, mine: number): Promise<BetterSearch> {
+export function findBetter(draft: OnboardingDraft, score: number): Promise<BetterSearch> {
   const product = draft.scanned
+  const mine = searchFloor(score)
   if (!product || mine >= GOOD_FOR_YOU) return Promise.resolve(NOTHING)
   const key = JSON.stringify([
     product.ean ?? product.name,
@@ -531,6 +569,7 @@ export function findBetter(draft: OnboardingDraft, mine: number): Promise<Better
     draft.skinSensitive,
     draft.bodySkin,
     draft.restrictions,
+    draft.families ?? [],
     draft.restrictionIngredients.map((i) => i.slug),
     draft.allergiesFreeform ?? '',
     draft.concerns,
