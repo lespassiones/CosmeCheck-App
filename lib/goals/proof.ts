@@ -12,7 +12,7 @@
  * Pur, essayé dans `lib/__tests__/goalPick.test.ts`.
  */
 import { isSunscreen } from '@/lib/catalog/sameUse'
-import type { Look } from '@/lib/goals/needs'
+import type { Look, Need } from '@/lib/goals/needs'
 import { productFamily } from '@/lib/onboarding/product'
 import { answerPromise, harshWash, type Ing, type PromiseKey } from '@/lib/onboarding/promise'
 
@@ -73,3 +73,7 @@ export function levelOf(look: Look, product: { name: string; category: string | 
   if (!answer) return 0
   return answer.cites?.main || made ? 2 : 1
 }
+
+/** Ce qu'il coche pour ce souhait. Lu de deux façons : s'il répond à la deuxième, il est fait pour elle. */
+export const needLevel = (need: Pick<Need, 'look' | 'also'>, product: { name: string; category: string | null }, list: readonly Ing[]): Level =>
+  need.also && levelOf(need.also, product, list) > 0 ? 2 : levelOf(need.look, product, list)

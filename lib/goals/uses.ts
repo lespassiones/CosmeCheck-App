@@ -102,13 +102,16 @@ export const USES: Record<Use, UseRow> = {
 
 export const USE_ORDER = Object.keys(USES) as Use[]
 
+/** Ce qu'un souhait fait chercher : une chose, parfois deux. */
+export const looksOf = (n: Pick<Need, 'look' | 'also'>): Look[] => (n.also ? [n.look, n.also] : [n.look])
+
 /** Ce qu'elle cherche et que cet usage peut servir, dans l'ordre de ses objectifs. */
 export const needsOf = (use: Use, needs: readonly Need[]): Need[] =>
-  needs.filter((n) => n.zone === USES[use].zone && USES[use].looks.includes(n.look))
+  needs.filter((n) => n.zone === USES[use].zone && looksOf(n).some((l) => USES[use].looks.includes(l)))
 
 /** Les rayons à lire pour elle. Vide : cet usage ne sert aucun de ses objectifs. */
 export function aislesOf(use: Use, needs: readonly Need[]): Aisle[] {
-  const looks = needsOf(use, needs).map((n) => n.look)
+  const looks = needsOf(use, needs).flatMap(looksOf)
   return looks.length === 0 ? [] : USES[use].aisles.filter((a) => !a.only || a.only.some((l) => looks.includes(l)))
 }
 

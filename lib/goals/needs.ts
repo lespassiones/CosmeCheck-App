@@ -45,7 +45,11 @@ export interface Need {
   key: string
   zone: GoalZone
   look: Look
+  /** Le même souhait se lit aussi comme ça : « Un cuir chevelu sain », quand elle a des pellicules. */
+  also?: Look
   label: string
+  /** « tes boutons » : de quoi le dire quand elle n'a pas choisi. Vide sinon. */
+  mine: readonly string[]
 }
 
 /** Son « Autre » qu'on ne sait pas chercher. `doctor` : ça ne se règle pas avec un cosmétique. */
@@ -58,8 +62,6 @@ export interface GoalNeeds {
   list: Need[]
   /** Elle a donné ses objectifs. Sinon ils viennent de ses soucis, et on ne dit jamais « tes objectifs ». */
   chosen: boolean
-  /** « tes boutons », « tes cheveux secs » : de quoi le dire quand elle n'a pas choisi. */
-  mine: string[]
   /** Demandé, et on ne connaît aucun ingrédient assez sûr : « Moins de chute ». */
   unsure: string[]
   unread: Unread[]
@@ -112,8 +114,9 @@ const GOAL_ORDER = Object.keys(FROM_GOAL) as ProfileGoal[]
 function fromGoals(goals: readonly ProfileGoal[], hair: readonly HairConcern[]): Need[] {
   return GOAL_ORDER.filter((g) => goals.includes(g)).map((g) => {
     const { zone, look } = FROM_GOAL[g] as { zone: GoalZone; look: Look }
-    // Un cuir chevelu sain, pour qui a des pellicules : on cherche ce qui agit sur elles.
-    return { key: g, zone, look: look === 'cuir' && hair.includes('pellicules') ? 'pellicules' : look, label: goalName(g) }
+    const need: Need = { key: g, zone, look, label: goalName(g), mine: [] }
+    // Un cuir chevelu sain, pour qui a des pellicules : ce qui agit sur elles compte aussi.
+    return look === 'cuir' && hair.includes('pellicules') ? { ...need, also: 'pellicules' } : need
   })
 }
 
@@ -137,7 +140,7 @@ const UNSURE_CONCERN: Partial<Record<SkinConcern, string>> = {
 const concernWord = (c: SkinConcern): string | null => CONCERN_OPTIONS.find((o) => o.key === c)?.mine ?? null
 
 /** Deux soucis que les mêmes ingrédients aident ne font qu'une ligne : « Pour tes boutons et ta brillance ». */
-function fromConcerns(skin: SkinProfile): { list: Need[]; mine: string[] } {
+function fromConcerns(skin: SkinProfile): Need[] {
   const hair = skin.hairConcerns ?? []
   const asked: { zone: GoalZone; look: Look; words: string[]; label?: string }[] = []
   const add = (zone: GoalZone, look: Look, word: string) => {
@@ -159,19 +162,26 @@ function fromConcerns(skin: SkinProfile): { list: Need[]; mine: string[] } {
   if (skin.skinTypeBody === 'seche' || skin.skinTypeBody === 'tres_seche') {
     asked.push({ zone: 'corps', look: 'nourrit', words: ['ta peau sèche'], label: 'Pour la peau sèche de ton corps' })
   }
-  // « tes cheveux secs » et « tes cheveux ternes » se disent une fois : « tes cheveux ».
-  const words = asked.flatMap((a) => (a.zone === 'cheveux' && /^tes cheveux/.test(a.words[0]) ? hairWord(asked) : a.words))
-  return {
-    list: asked.map((a) => ({ key: `${a.zone}:${a.look}`, zone: a.zone, look: a.look, label: a.label ?? `Pour ${joinFr(a.words)}` })),
-    // « ta sécheresse » dit déjà « ta peau sèche ».
-    mine: [...new Set(words)].filter((w) => w !== 'ta peau sèche' || !words.includes('ta sécheresse')),
-  }
+  return asked.map((a) => ({
+    key: `${a.zone}:${a.look}`,
+    zone: a.zone,
+    look: a.look,
+    label: a.label ?? `Pour ${joinFr(a.words)}`,
+    mine: a.words,
+  }))
 }
 
-/** Un seul souci de cheveux garde son mot ; plusieurs se disent « tes cheveux ». */
-function hairWord(asked: readonly { zone: GoalZone; words: string[] }[]): string {
-  const words = asked.filter((a) => a.zone === 'cheveux').flatMap((a) => a.words.filter((w) => w.startsWith('tes cheveux')))
-  return words.length === 1 ? words[0] : 'tes cheveux'
+const isHairWord = (w: string): boolean => w.startsWith('tes cheveux')
+
+/** « tes boutons », « tes taches » : ses mots, chacun une fois. */
+export function mineOf(needs: readonly Need[]): string[] {
+  const words = needs.flatMap((n) => n.mine)
+  // « tes cheveux secs » et « tes cheveux ternes » se disent une fois : « tes cheveux ».
+  const hair = words.filter(isHairWord).length > 1
+  return [...new Set(words.map((w) => (hair && isHairWord(w) ? 'tes cheveux' : w)))].filter(
+    // « ta sécheresse » dit déjà « ta peau sèche ».
+    (w) => w !== 'ta peau sèche' || !words.includes('ta sécheresse'),
+  )
 }
 
 // ── « Autre », avec ses mots ─────────────────────────────────────────────
@@ -235,7 +245,7 @@ function zoneOf(text: string): Exclude<GoalZone, 'soleil'> {
 const WORDS_MAX = 40
 
 /** Ses mots ramenés à ce qu'on sait chercher. `null` : on ne sait pas, et on le dira. */
-export function readWords(words: string, zone: Exclude<GoalZone, 'soleil'>): Omit<Need, 'key'>[] | null {
+export function readWords(words: string, zone: Exclude<GoalZone, 'soleil'>): Omit<Need, 'key' | 'mine'>[] | null {
   const text = fold(words)
   if (DOCTOR.test(text) || NOT_HERE.test(text)) return null
   if (SUN.test(text)) return [{ zone: 'soleil', look: 'soleil', label: capital(words) }]
@@ -274,7 +284,7 @@ function fromOwnWords(skin: SkinProfile): { list: Need[]; unread: Unread[]; fewe
         continue
       }
       const read = readWords(words, zone ?? zoneOf(fold(words)))
-      if (read) list.push(...read.map((n, i) => ({ ...n, key: `own:${list.length + i}` })))
+      if (read) list.push(...read.map((n, i) => ({ ...n, key: `own:${list.length + i}`, mine: [] })))
       else unread.push({ words, doctor: DOCTOR.test(fold(words)) })
     }
   }
@@ -305,12 +315,11 @@ export function readNeeds(preferences: unknown): GoalNeeds | null {
   if (!chosen) {
     const unsure = (skin.concerns ?? []).flatMap((c) => UNSURE_CONCERN[c] ?? [])
     if (hair.includes('chute')) unsure.push(goalName('reduire_chute'))
-    return { ...fromConcerns(skin), chosen: false, unsure, unread: [], fewer: false, clean: false }
+    return { list: fromConcerns(skin), chosen: false, unsure, unread: [], fewer: false, clean: false }
   }
   return {
     list: [...fromGoals(goals, hair), ...own.list],
     chosen: true,
-    mine: [],
     unsure: UNSURE_GOAL.filter((g) => goals.includes(g)).map(goalName),
     unread: own.unread,
     fewer: own.fewer || goals.includes('simplifier_routine'),

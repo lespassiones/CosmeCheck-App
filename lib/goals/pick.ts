@@ -17,8 +17,8 @@ import { hasCleanPhoto } from '@/lib/catalog/photo'
 import { isForOtherSkin, isSameUse, kindOf } from '@/lib/catalog/sameUse'
 import { MIN_NOTE, type Candidate } from '@/lib/goals/candidates'
 import type { Look, Need } from '@/lib/goals/needs'
-import { levelOf, type Level } from '@/lib/goals/proof'
-import { needsOf, USES, type Use } from '@/lib/goals/uses'
+import { needLevel, type Level } from '@/lib/goals/proof'
+import { looksOf, needsOf, USES, type Use } from '@/lib/goals/uses'
 import { RETINOID_SLUGS } from '@/lib/inci/activesDictionary'
 import { readInciList } from '@/lib/inci/list'
 import { GOOD_FOR_YOU } from '@/lib/offer/goodForYou'
@@ -63,7 +63,7 @@ export interface GoalGroup {
 /** Comparés au plus, par usage : trois côte à côte, puis les trois suivants. */
 export const PICKS_MAX = 6
 /** Listes vraiment lues, par usage. */
-const READ_MAX = 14
+const READ_MAX = 12
 const FLAG_READ = 4
 export const FLAG_MAX = 2
 
@@ -77,7 +77,13 @@ const FOREIGN = /[łśżźćńąęőűščřžýěůđğşıæøå]|nacht|gesich
 const SEVERAL = /\b(ma routine|routine|programme|coffret|pack)\b/
 const SIZE = /(\d+(?:[.,]\d+)?)\s?(?:ml|g|gr)\b/i
 /** En dessous, c'est un format d'essai. Un soin ciblé se vend parfois en 15 ml. */
-const SMALL: Partial<Record<Use, number>> = { creme: 20, corps: 50, shampooing: 75, cheveux: 30, soleil: 25 }
+const SMALL: Partial<Record<Use, number>> = { creme: 20, cible: 15, corps: 50, shampooing: 75, cheveux: 30, soleil: 25 }
+/** Au-dessus, c'est un pot pour le corps rangé au visage. */
+const BIG: Partial<Record<Use, number>> = { creme: 100, cible: 100 }
+
+/** Du rétinol, une maladie, un enfant : jamais proposé, quoi que dise sa note. */
+const NEVER =
+  /retr?in|keratose|actinique|eczema|psoria|dermatite|couperose|rosacee|mycose|cicatri|\bmed\b|\bkids?\b|\w+kids\b|\benfants?\b|\bbebes?\b|\bbaby\b|\bjunior\b|nourrisson|pediatr|\bmamans?\b/
 
 /** Ce qu'un nom dit viser. Si elle ne l'a pas demandé, il n'est pas pour elle. */
 const AIMED: readonly [Look, RegExp][] = [
@@ -90,7 +96,7 @@ const AIMED: readonly [Look, RegExp][] = [
   ['boucles', /boucl|\bfrises?\b|crepu|\bafro|\blocks/],
 ]
 /** Jamais proposé : on ne promet rien contre la chute, et la couleur est une autre question. */
-const HAIR_NEVER = /chute|colore|blond|dejaun|\bgris\b|\bblancs\b|meches/
+const HAIR_NEVER = /chute|colore|blond|dejaun|\bgris\b|\bblancs\b|meches|\bcouleurs?\b|\bcolor\b|reflets?/
 
 export interface Wanted {
   needs: readonly Need[]
@@ -102,12 +108,13 @@ export interface Wanted {
 export function isForHer(p: Candidate, use: Use, like: string, wanted: Wanted): boolean {
   const name = fold(p.name ?? '')
   if (!isShowable(p) || (p.score ?? 0) < MIN_NOTE) return false
-  if (FOREIGN.test(p.name ?? '') || !readsInFrench(p) || SEVERAL.test(name)) return false
+  if (FOREIGN.test(p.name ?? '') || !readsInFrench(p) || SEVERAL.test(name) || NEVER.test(name)) return false
   const size = Number(SIZE.exec(p.name ?? '')?.[1]?.replace(',', '.') ?? NaN)
-  if (size < (SMALL[use] ?? 0)) return false
+  // Pas de taille dans le nom : il passe.
+  if (size < (SMALL[use] ?? 0) || size > (BIG[use] ?? Infinity)) return false
   if (!isSameUse(p, { name: like, ingredientsText: null, category: p.category })) return false
   const { zone } = USES[use]
-  const asked = wanted.needs.filter((n) => n.zone === zone).map((n) => n.look)
+  const asked = wanted.needs.filter((n) => n.zone === zone).flatMap(looksOf)
   if (AIMED.some(([look, re]) => re.test(name) && !asked.includes(look))) return false
   if (zone === 'cheveux' && (HAIR_NEVER.test(name) || (asked.includes('boucles') && /\bliss/.test(name)))) return false
   return zone !== 'visage' || !isForOtherSkin(p.name, wanted.skin)
@@ -129,7 +136,7 @@ const described = (p: Candidate) => ({ name: p.name ?? '', category: p.category 
 function ticksOf(p: Candidate, needs: readonly Need[], list: readonly Ing[]): Ticks {
   const ticks: Ticks = {}
   for (const n of needs) {
-    const level = levelOf(n.look, described(p), list)
+    const level = needLevel(n, described(p), list)
     if (level > 0) ticks[n.key] = level
   }
   return ticks
@@ -139,8 +146,14 @@ function ticksOf(p: Candidate, needs: readonly Need[], list: readonly Ing[]): Ti
 const worth = (ticks: Ticks): number => Object.values(ticks).reduce<number>((sum, l) => sum + (l === 2 ? 38 : 30), 0)
 
 /** Une marque qu'elle connaît, une photo nette, un produit vendu ici : elle le trouvera. */
-const appeal = (p: Pick<Candidate, 'ean' | 'brand' | 'imageUrl'>): number =>
-  (isFamousBrand(p.brand) ? 20 : 8) + (hasCleanPhoto(p.imageUrl) ? 12 : 0) + (isFrenchEan(p.ean) ? 8 : 0)
+const appeal = (p: Pick<Candidate, 'ean' | 'brand' | 'name' | 'imageUrl'>): number =>
+  (isFamousBrand(p.brand) ? 20 : 8) + (hasCleanPhoto(p.imageUrl) ? 12 : 0) + (isFrenchEan(p.ean) ? 8 : 0) - (isEnglish(p.name) ? 15 : 0)
+
+const ENGLISH = /\b(night|day|care|skin|face|cream|toner|moisturi[sz]er|spot|hair|scalp|with|and)\b/
+const FRENCH =
+  /\b(creme|soin|serum|gel|baume|lait|huile|shampo+ing|masque|apres|fluide|emulsion|peaux?|cheveux|visage|hydratante?|nuit|jour|eau|solaire)\b/
+/** Vendu ici, mais son nom est tout en anglais : il passe après les autres. */
+export const isEnglish = (name: string | null): boolean => ENGLISH.test(fold(name ?? '')) && !FRENCH.test(fold(name ?? ''))
 
 const RETINOL = /^retin|retinoate$/
 const hasRetinol = (list: readonly Ing[]): boolean =>
@@ -171,42 +184,40 @@ export interface Shortlist {
   avoided: number
 }
 
-/** Les listes à lire vraiment. `rows` : tout ce que ses rayons ont donné, avec le nom de référence du leur. */
-export function shortlistFor(
-  use: Use,
-  rows: readonly { p: Candidate; like: string }[],
-  wanted: Wanted,
-  exclusion: ExclusionSet,
-): Shortlist {
-  const needs = needsOf(use, wanted.needs)
-  const good: { p: Candidate; rank: number }[] = []
-  const bad: { p: Candidate; rank: number; ticked: number }[] = []
-  let looked = 0
-  let avoided = 0
-  for (const { p, like } of rows) {
-    if (!isForHer(p, use, like, wanted)) continue
-    looked++
-    const contains = productMatchesExclusion(p.ingredientsText ?? '', exclusion)
-    if (contains) avoided++
-    const list = rough(p.ingredientsText)
-    if (hasRetinol(list)) continue
-    const ticks = ticksOf(p, needs, list)
-    const ticked = Object.keys(ticks).length
-    if (ticked === 0) continue
-    const rank = worth(ticks) + (p.score ?? 0) * 2 + appeal(p)
-    if (!contains) good.push({ p, rank })
-    else if (isFamousBrand(p.brand)) bad.push({ p, rank, ticked })
-  }
-  const byRank = (a: { rank: number }, b: { rank: number }) => b.rank - a.rank
-  // « Il coche beaucoup » : tout ce qu'elle cherche ici, ou presque.
-  const many = Math.max(1, needs.length - 1)
+/** Ce que la première lecture retient d'un produit. `null` : pas pour elle, il ne compte même pas. */
+export interface Sorted {
+  p: Candidate
+  rank: number
+  ticked: number
+  /** Il contient ce qu'elle évite. */
+  contains: boolean
+}
+
+export function sortOne(use: Use, p: Candidate, like: string, wanted: Wanted, exclusion: ExclusionSet): Sorted | null {
+  if (!isForHer(p, use, like, wanted)) return null
+  const contains = productMatchesExclusion(p.ingredientsText ?? '', exclusion)
+  const list = rough(p.ingredientsText)
+  const ticks = hasRetinol(list) ? {} : ticksOf(p, needsOf(use, wanted.needs), list)
+  return { p, contains, ticked: Object.keys(ticks).length, rank: worth(ticks) + (p.score ?? 0) * 2 + appeal(p) }
+}
+
+/** « Il coche beaucoup » : tout ce qu'elle cherche ici, ou presque. Un sur deux, ce n'est pas beaucoup. */
+const manyOf = (needs: readonly Need[]): number => (needs.length === 1 ? 1 : Math.max(2, needs.length - 1))
+
+/** Les listes à lire vraiment. `rows` : tout ce que ses rayons ont donné, trié par `sortOne`. */
+export function shortlistFor(use: Use, rows: readonly (Sorted | null)[], wanted: Wanted): Shortlist {
+  const many = manyOf(needsOf(use, wanted.needs))
+  const seen = rows.filter((r): r is Sorted => r !== null)
+  const ranked = seen.filter((r) => r.ticked > 0).sort((a, b) => b.rank - a.rank)
+  const good = ranked.filter((r) => !r.contains)
+  const bad = ranked.filter((r) => r.contains && r.ticked >= many && isFamousBrand(r.p.brand))
   return {
     use,
     // Deux par marque : le deuxième prend la place du premier quand sa liste, vraiment lue, ne va pas.
-    toRead: spread(good.sort(byRank), 2, READ_MAX).map(({ p }) => p),
-    toFlag: spread(bad.filter((b) => b.ticked >= many).sort(byRank), 1, FLAG_READ).map(({ p }) => p),
-    looked,
-    avoided,
+    toRead: spread(good, 2, READ_MAX).map(({ p }) => p),
+    toFlag: spread(bad, 1, FLAG_READ).map(({ p }) => p),
+    looked: seen.length,
+    avoided: seen.filter((r) => r.contains).length,
   }
 }
 
@@ -232,16 +243,32 @@ const KIND_OF_USE: Record<Use, string> = {
 export const kindLabel = (name: string, use: Use): string =>
   use === 'soleil' || use === 'shampooing' ? KIND_OF_USE[use] : (KIND[kindOf(name) ?? ''] ?? KIND_OF_USE[use])
 
+/** Un produit vraiment lu, et son score. */
+export interface Judgement {
+  p: Candidate
+  pick: GoalPick
+  clean: boolean
+  badPoints: readonly string[]
+}
+
 /**
  * `null` : rien à en dire (liste illisible, sans note, qui ne coche rien une fois vraiment
- * lue, ou dont la vérification pourrait donner un autre score que celui-ci).
+ * lue). `'unsure'` : sa fiche pourrait donner un autre score que l'emballage. Si elle existe
+ * déjà, on la lit ; sinon on ne l'annonce pas.
  */
-function judge(p: Candidate, use: Use, needs: readonly Need[], draft: OnboardingDraft, read: IngredientRead | null) {
+export function judgeOne(
+  p: Candidate,
+  use: Use,
+  wanted: Wanted,
+  draft: OnboardingDraft,
+  read: IngredientRead | null,
+): Judgement | 'unsure' | null {
   if (!read?.ok || bannedIn(read.list) || hasRetinol(read.list)) return null
-  const ticks = ticksOf(p, needs, read.list)
-  if (Object.keys(ticks).length === 0) return null
   const compat = compatFor(draft, { name: p.name ?? '', score: p.score, category: p.category }, read)
-  if (!compat?.personal || !compat.sure) return null
+  if (!compat?.personal) return null
+  if (!compat.sure) return 'unsure'
+  const ticks = ticksOf(p, needsOf(use, wanted.needs), read.list)
+  if (Object.keys(ticks).length === 0) return null
   const pick: GoalPick = {
     ean: p.ean,
     brand: p.brand?.trim() || null,
@@ -254,7 +281,8 @@ function judge(p: Candidate, use: Use, needs: readonly Need[], draft: Onboarding
     ticks,
     ingredientsText: p.ingredientsText,
   }
-  return { p, pick, compat, clean: !containsAvoided(read.matches, draft) && !compat.badPoints.some(saysAvoided) }
+  const clean = !containsAvoided(read.matches, draft) && !compat.badPoints.some(saysAvoided)
+  return { p, pick, clean, badPoints: compat.badPoints }
 }
 
 export interface Judged {
@@ -262,35 +290,37 @@ export interface Judged {
   flagged: FlaggedPick[]
 }
 
-/** `read` : chaque liste, telle que la base l'a lue. `draftFor` : ses réponses, pour ce produit. */
-export function judgeUse(
-  short: Shortlist,
-  wanted: Wanted,
-  draftFor: (p: Candidate) => OnboardingDraft,
-  read: (p: Candidate) => IngredientRead | null,
-): Judged {
-  const { use } = short
-  const needs = needsOf(use, wanted.needs)
-  const look = (p: Candidate) => judge(p, use, needs, draftFor(p), read(p))
-  const known = <T>(v: T | null): v is T => v !== null
+/** Il contient ce qu'elle évite. Sinon, c'est son score qui ne va pas. */
+export const isAvoided = (f: FlaggedPick): boolean => saysAvoided(f.why)
 
-  const good = short.toRead
-    .map(look)
-    .filter(known)
+const avoidedFirst = (a: FlaggedPick, b: FlaggedPick): number => Number(isAvoided(b)) - Number(isAvoided(a))
+
+/** La comparaison d'un usage, et ce qu'on y signale. */
+export function judgeUse(use: Use, wanted: Wanted, read: readonly Judgement[]): Judged {
+  const needs = needsOf(use, wanted.needs)
+  const good = read
     .filter((j) => j.clean && j.pick.score >= GOOD_FOR_YOU && (j.pick.note ?? 0) >= MIN_NOTE)
     .map((j) => ({ ...j, rank: worth(j.pick.ticks) + j.pick.score + appeal(j.p) }))
     .sort((a, b) => b.rank - a.rank)
   const picks = spread(good, 1, PICKS_MAX).map((g) => g.pick)
 
-  const flagged = short.toFlag
-    .map(look)
-    .filter(known)
-    // Le texte a cru en voir, la lecture dit que non : rien à signaler.
-    .filter((j) => !j.clean && j.compat.badPoints.some(saysAvoided))
-    .map((j) => ({ ...j.pick, why: j.compat.badPoints.find(saysAvoided) as string }))
-    .sort((a, b) => Object.keys(b.ticks).length - Object.keys(a.ticks).length)
+  const ticked = (p: GoalPick) => Object.keys(p.ticks).length
+  const flagged = read
+    .filter((j) => isFamousBrand(j.p.brand) && ticked(j.pick) >= manyOf(needs))
+    .flatMap((j): FlaggedPick[] => {
+      const why = j.clean ? (j.pick.score < GOOD_FOR_YOU ? j.badPoints[0] : undefined) : j.badPoints.find(saysAvoided)
+      return why ? [{ ...j.pick, why }] : []
+    })
+    .sort((a, b) => avoidedFirst(a, b) || ticked(b) - ticked(a))
 
   return { group: picks.length > 0 ? { use, needs: needs.map((n) => n.key), picks } : null, flagged }
+}
+
+/** Un de chaque usage d'abord : deux crèmes au parfum n'apprennent rien de plus qu'une. */
+export function pickFlagged(byUse: readonly FlaggedPick[][]): FlaggedPick[] {
+  const firsts = byUse.flatMap((list) => list.slice(0, 1))
+  const rest = byUse.flatMap((list) => list.slice(1))
+  return [...firsts, ...rest].sort(avoidedFirst).slice(0, FLAG_MAX)
 }
 
 // ── Par lesquels commencer ───────────────────────────────────────────────
