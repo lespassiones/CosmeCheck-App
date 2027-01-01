@@ -30,6 +30,7 @@
  *     régénéré (et re-débité). Crédits épuisés → produits restants renvoyés `locked`.
  */
 import { profilPourIA } from "../_shared/accordSante.ts";
+import { avecRegle, lignesTextes, MAX_PRECISIONS } from "../_shared/textesLibres.ts";
 import { handleOptions, jsonResponse } from "../_shared/cors.ts";
 import { gate } from "../_shared/gate.ts";
 import { serviceClient } from "../_shared/auth.ts";
@@ -209,7 +210,7 @@ function readSkinProfile(prefs: Record<string, unknown> | null): SkinProfile {
     allergiesFreeform: str(r.allergiesFreeform, 500),
     otherConcerns: str(r.otherConcerns, 300),
     otherHair: str(r.otherHair, 200),
-    otherNotes: str(r.otherNotes, 500),
+    otherNotes: str(r.otherNotes, MAX_PRECISIONS),
     otherGoals: str(r.otherGoals, 300),
   };
 }
@@ -233,21 +234,30 @@ function readUserRestrictions(prefs: Record<string, unknown> | null): UserRestri
 }
 
 /** Résumé profil pour l'IA (le LLM ne retient que ce qui est pertinent par catégorie). */
-function profileSummary(skin: SkinProfile): string {
+function profileSummary(skin: SkinProfile, cite: Record<string, unknown> | null): string {
   const lines: string[] = [];
-  if (skin.skinTypeFace) lines.push(`Peau visage : ${SKIN_TYPE_FACE_LABEL[skin.skinTypeFace] ?? skin.skinTypeFace}${skin.otherSkinTypeFace ? ` (${skin.otherSkinTypeFace})` : ""}`);
-  if (skin.skinTypeBody) lines.push(`Peau corps : ${SKIN_TYPE_BODY_LABEL[skin.skinTypeBody] ?? skin.skinTypeBody}${skin.otherSkinTypeBody ? ` (${skin.otherSkinTypeBody})` : ""}`);
+  if (skin.skinTypeFace) lines.push(`Peau visage : ${SKIN_TYPE_FACE_LABEL[skin.skinTypeFace] ?? skin.skinTypeFace}`);
+  if (skin.skinTypeBody) lines.push(`Peau corps : ${SKIN_TYPE_BODY_LABEL[skin.skinTypeBody] ?? skin.skinTypeBody}`);
   if (skin.concerns?.length) lines.push(`Préoccupations peau : ${skin.concerns.map((c) => SKIN_CONCERN_LABEL[c] ?? c).join(", ")}`);
   if (skin.hairConcerns?.length) lines.push(`Cheveux : ${skin.hairConcerns.map((c) => HAIR_CONCERN_LABEL[c] ?? c).join(", ")}`);
   if (skin.goals?.length) lines.push(`Objectifs : ${skin.goals.map((g) => PROFILE_GOAL_LABEL[g] ?? g).join(", ")}`);
-  if (skin.otherConcerns) lines.push(`Autre préoccupation : ${skin.otherConcerns}`);
-  if (skin.otherGoals) lines.push(`Autre objectif : ${skin.otherGoals}`);
+  if (cite) lines.push(...lignesTextes(cite));
   if (skin.allergiesFreeform) lines.push(`Allergies : ${skin.allergiesFreeform}`);
-  return lines.length ? lines.join(" ; ") : "Aucune information de profil.";
+  return lines.length ? avecRegle(lines.join(" ; ")) : "Aucune information de profil.";
+}
+
+/** Cases que l'empreinte ne lisait pas avant le 01/01/2027. */
+function textesAjoutes(prefs: Record<string, unknown> | null): string[] {
+  const skin = (prefs?.skin ?? {}) as Record<string, unknown>;
+  const parcours = (prefs?.onboarding ?? {}) as Record<string, unknown>;
+  return [
+    skin.otherHairConcerns, skin.otherGoalsFace, skin.otherGoalsBody, skin.otherGoalsHair, skin.otherGoalsRoutine,
+    parcours.otherPains, parcours.otherTried,
+  ].filter((t): t is string => typeof t === "string" && t.trim() !== "");
 }
 
 /** Empreinte stable profil + restrictions (change → régénération des recos). */
-function profileSig(skin: SkinProfile, r: UserRestrictions): string {
+function profileSig(skin: SkinProfile, r: UserRestrictions, autres: string[]): string {
   const canonical = [
     skin.skinTypeFace ?? "", skin.otherSkinTypeFace ?? "",
     skin.skinTypeBody ?? "", skin.otherSkinTypeBody ?? "",
@@ -257,6 +267,8 @@ function profileSig(skin: SkinProfile, r: UserRestrictions): string {
     skin.allergiesFreeform ?? "", skin.otherConcerns ?? "", skin.otherHair ?? "", skin.otherNotes ?? "", skin.otherGoals ?? "",
     [...r.families].sort().join(","),
     [...r.ingredients.map((i) => i.name.toLowerCase())].sort().join(","),
+    // Vide pour qui n'a pas rempli ces cases : sa clé d'avant reste bonne, aucun crédit repris.
+    ...autres,
   ].join("|");
   // FNV-1a 32-bit → hex (suffisant comme clé de cache).
   let h = 0x811c9dc5;
@@ -723,12 +735,13 @@ Deno.serve(async (req: Request): Promise<Response> => {
   const { data: profRow } = await g.supabase
     .schema("cosme_check").from("user_profiles").select("preferences").eq("id", user.id).maybeSingle();
   const prefs = (profRow?.preferences ?? null) as Record<string, unknown> | null;
-  const skin = readSkinProfile(profilPourIA(prefs));
+  const cite = profilPourIA(prefs);
+  const skin = readSkinProfile(cite);
   const restrictions = readUserRestrictions(prefs);
   // Empreinte du profil ENTIER : sans accord, les recos déjà payées restent valables
   // (rien ne part à une IA ici, c'est une clé de cache).
-  const sig = profileSig(readSkinProfile(prefs), restrictions);
-  const profileText = profileSummary(skin);
+  const sig = profileSig(readSkinProfile(prefs), restrictions, textesAjoutes(prefs));
+  const profileText = profileSummary(skin, cite);
 
   // Produits qualifiés, triés par sévérité (les plus pénalisants d'abord).
   const qualifying = items

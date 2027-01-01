@@ -26,7 +26,8 @@ import {
 } from "../advisor-chat/lib.ts";
 import { normalizeAdvisorForm } from "../advisor-chat/normalizeAdvisorForm.ts";
 import { formatRoutineContext, isAnnouncementOnly, isThinAnswer, normalizeRoutineEntries, ROUTINE_FETCH_LIMIT } from "./routineContext.ts";
-import { claudeDevant, reponsesLibres } from "./accord.ts";
+import { allergiesCitees, claudeDevant, reponsesLibres } from "./accord.ts";
+import { avecRegle } from "../_shared/textesLibres.ts";
 import { decodeEntities, productNameKey, restrictionViolation } from "./productGuard.ts";
 
 type ChatMessage = { role: "user" | "assistant"; content: string };
@@ -648,16 +649,19 @@ Deno.serve(async (req: Request): Promise<Response> => {
   const prefs = (prow?.preferences ?? null) as Record<string, unknown> | null;
   const skin = readSkinProfile(prefs);
   const restr = readUserRestrictions(prefs);
-  const faceLabel = skin.skinTypeFace ? SKIN_TYPE_FACE_LABEL[skin.skinTypeFace] : skin.otherSkinTypeFace;
-  const bodyLabel = skin.skinTypeBody ? SKIN_TYPE_BODY_LABEL[skin.skinTypeBody] : skin.otherSkinTypeBody;
-  const profileStr = [
-    faceLabel ? `Peau visage : ${faceLabel}` : "Peau visage : non renseigné",
+  const faceLabel = skin.skinTypeFace ? SKIN_TYPE_FACE_LABEL[skin.skinTypeFace] : "";
+  const bodyLabel = skin.skinTypeBody ? SKIN_TYPE_BODY_LABEL[skin.skinTypeBody] : "";
+  const cheveux = (prefs?.skin as { hairConcerns?: unknown } | undefined)?.hairConcerns;
+  const ecrit = reponsesLibres(prefs);
+  const profileStr = avecRegle([
+    faceLabel ? `Peau visage : ${faceLabel}` : ecrit.some((l) => l.startsWith("Peau du visage")) ? "" : "Peau visage : non renseigné",
     bodyLabel ? `Peau corps : ${bodyLabel}` : "",
     skin.concerns?.length ? `Préoccupations : ${skin.concerns.map((c) => SKIN_CONCERN_LABEL[c] ?? c).join(", ")}` : "",
-    skin.allergiesFreeform ? `Allergies : ${skin.allergiesFreeform}` : "",
-    ...reponsesLibres(prefs),
-    (skin.goals?.length || skin.otherGoals) ? `Objectifs : ${[...(skin.goals ?? []).map((gg) => GOAL_LABEL[gg] ?? gg), skin.otherGoals ?? ""].filter(Boolean).join(", ")}` : "",
-  ].filter(Boolean).join("\n");
+    Array.isArray(cheveux) && cheveux.length ? `Cheveux, cases cochées : ${cheveux.filter((c) => typeof c === "string").slice(0, 8).join(", ").replace(/_/g, " ")}` : "",
+    skin.allergiesFreeform ? `Allergies : ${allergiesCitees(skin.allergiesFreeform)}` : "",
+    ...ecrit,
+    skin.goals?.length ? `Objectifs : ${skin.goals.map((gg) => GOAL_LABEL[gg] ?? gg).join(", ")}` : "",
+  ].filter(Boolean).join("\n"));
   // ── Restrictions : COCHÉES (explicites) OU DÉDUITES par l'IA ──────────────
   // Le worker `profile-restriction-inference` déduit des restrictions PROBABLES
   // à partir du profil (peau sensible → parfum/alcool ; acné → huiles comédogènes…),

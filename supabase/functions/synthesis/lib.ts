@@ -18,6 +18,7 @@
  * personnalisée (mêmes templates que la variante analyser).
  */
 import { profilPourIA } from "../_shared/accordSante.ts";
+import { avecRegle, MAX_PRECISIONS } from "../_shared/textesLibres.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   AI_MODEL,
@@ -221,7 +222,7 @@ export function readSkinProfile(prefs: Record<string, unknown> | null | undefine
     otherConcerns: readShort("otherConcerns", 300),
     otherHair: readShort("otherHair", 200),
     otherHairConcerns: readShort("otherHairConcerns", 200),
-    otherNotes: readShort("otherNotes", 500),
+    otherNotes: readShort("otherNotes", MAX_PRECISIONS),
     goals: goals.length > 0 ? goals : undefined,
     otherGoals: readShort("otherGoals", 300),
     otherGoalsFace: readShort("otherGoalsFace", 200),
@@ -408,7 +409,7 @@ export type RestrictionsContext = {
 export async function loadUserContext(
   sb: SupabaseClient,
   userId: string,
-): Promise<{ profileBlock: string | null; skin: SkinProfile; restrictions: RestrictionsContext }> {
+): Promise<{ profileBlock: string | null; skin: SkinProfile; rempli: SkinProfile; restrictions: RestrictionsContext }> {
   try {
     const { data } = await sb
       .schema("cosme_check")
@@ -420,7 +421,9 @@ export async function loadUserContext(
 
     // Profil peau
     const skin = readSkinProfile(profilPourIA(prefs));
-    const profileBlock = formatSkinProfileForPrompt(skin);
+    // Ce qu'elle a rempli, pour savoir s'il manque une section. Ne va jamais à une IA.
+    const rempli = readSkinProfile(prefs);
+    const profileBlock = avecRegle(formatSkinProfileForPrompt(skin));
 
     // Restrictions
     const restrictions = readUserRestrictions(prefs);
@@ -428,6 +431,7 @@ export async function loadUserContext(
       return {
         profileBlock,
         skin,
+        rempli,
         restrictions: { block: null, restrictions: EMPTY_RESTRICTIONS, families: [] },
       };
     }
@@ -436,6 +440,7 @@ export async function loadUserContext(
     return {
       profileBlock,
       skin,
+      rempli,
       restrictions: {
         block: formatRestrictionsForPrompt(restrictions, labels),
         restrictions,
@@ -446,6 +451,7 @@ export async function loadUserContext(
     return {
       profileBlock: null,
       skin: {},
+      rempli: {},
       restrictions: { block: null, restrictions: EMPTY_RESTRICTIONS, families: [] },
     };
   }

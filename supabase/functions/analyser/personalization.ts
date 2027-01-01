@@ -13,6 +13,7 @@
  * de throw, comme le web (`loadProfileForPrompt` fail-closed).
  */
 import { profilPourIA } from "../_shared/accordSante.ts";
+import { avecRegle, MAX_PRECISIONS } from "../_shared/textesLibres.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 // ─── Skin profile labels (port verbatim) ────────────────────────────────────
@@ -140,7 +141,7 @@ function readSkinProfile(prefs: Record<string, unknown> | null | undefined): Ski
     allergiesFreeform: readShort("allergiesFreeform", 500),
     otherConcerns: readShort("otherConcerns", 300),
     otherHair: readShort("otherHair", 200),
-    otherNotes: readShort("otherNotes", 500),
+    otherNotes: readShort("otherNotes", MAX_PRECISIONS),
   };
 }
 
@@ -196,7 +197,7 @@ export async function loadProfileForPrompt(
       .maybeSingle();
     const prefs = (data?.preferences ?? null) as Record<string, unknown> | null;
     const skin = readSkinProfile(profilPourIA(prefs));
-    return formatSkinProfileForPrompt(skin);
+    return avecRegle(formatSkinProfileForPrompt(skin));
   } catch {
     return null;
   }

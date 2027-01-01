@@ -129,7 +129,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     || (productContext.source === "category" ? guessedCategory : null) || null;
 
   // ── Profil (LIMITÉ à la zone) + restrictions : signature ─────────────────────
-  const { profileBlock: rawProfileBlock, skin, restrictions } = await loadUserContext(supabase, user.id);
+  const { profileBlock: rawProfileBlock, skin, rempli, restrictions } = await loadUserContext(supabase, user.id);
   let profileBlock = buildZoneProfileBlock(skin, productContext);
 
   // Récap IA « sensibilités probables » (worker profile-restriction-inference,
@@ -195,7 +195,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   // (compat:true). RÉTRO-COMPATIBILITÉ : les anciens clients (sans le flag)
   // reçoivent toujours leurs 3 blocs comme avant + le score (qu'ils ignorent) ;
   // ils ne sont jamais bloqués : déploiement edge sûr avant rebuild des apps.
-  const verdict = relevanceVerdictForContext(productContext, skin);
+  const verdict = relevanceVerdictForContext(productContext, skin, rempli);
   if (wantCompat && verdict.kind === "profile_incomplete") {
     return jsonResponse({ profileIncomplete: true, missingSection: verdict.missingSection });
   }

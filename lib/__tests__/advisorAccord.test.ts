@@ -16,14 +16,14 @@ describe('réponses libres envoyées à Perle', () => {
 
   it('avec accord : une ligne par réponse, sans saut de ligne ni accent grave', () => {
     expect(reponsesLibres(avec({ granted: true, version: 1 }))).toEqual([
-      'Autre préoccupation : poils incarnés',
-      'Autres précisions : enceinte de 5 mois',
+      'Autre préoccupation : « poils incarnés »',
+      'Autres précisions : « enceinte de 5 mois »',
     ])
   })
 
   it('une réponse très longue est coupée, une réponse vide disparaît', () => {
     const prefs = { skin: { otherNotes: 'a'.repeat(900), otherConcerns: '  ' }, data_consent: { granted: true, version: 3 } }
-    expect(reponsesLibres(prefs)).toEqual([`Autres précisions : ${'a'.repeat(500)}`])
+    expect(reponsesLibres(prefs)).toEqual([`Autres précisions : « ${'a'.repeat(496)} »`])
   })
 })
 

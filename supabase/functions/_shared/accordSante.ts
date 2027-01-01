@@ -2,6 +2,8 @@
  * L'accord santé, lu au même endroit par toutes les fonctions qui parlent à une IA.
  * Pur : rien n'est lu, écrit ni noté ici.
  */
+import { sansTextes, textesCites } from "./textesLibres.ts";
+
 type Preferences = Record<string, unknown> | null | undefined;
 
 const objet = (v: unknown): Record<string, unknown> =>
@@ -13,16 +15,12 @@ export function versionAccord(prefs: Preferences): number {
   return accord.granted === true && typeof accord.version === "number" ? accord.version : 0;
 }
 
-/** Ce que la personne a écrit avec ses mots : « Autre préoccupation » et « Autres précisions ». */
-const TEXTES_LIBRES = ["otherConcerns", "otherNotes"];
-
 /**
- * Le profil tel qu'une IA peut le lire : entier avec l'accord, sans les textes libres
- * sinon. Le reste ne bouge pas : la fonction répond, un peu moins personnalisée.
+ * Le profil tel qu'une IA peut le lire. Avec l'accord, ce qu'elle a écrit elle-même est
+ * nettoyé et cité à sa place (`textesLibres.ts`) ; sans accord, ces textes n'y sont pas.
+ * Le reste ne bouge pas : la fonction répond, un peu moins personnalisée.
  */
 export function profilPourIA<P extends Preferences>(prefs: P): P {
-  const peau = objet(prefs).skin;
-  if (!prefs || versionAccord(prefs) > 0 || !TEXTES_LIBRES.some((c) => c in objet(peau))) return prefs;
-  const reste = Object.fromEntries(Object.entries(objet(peau)).filter(([c]) => !TEXTES_LIBRES.includes(c)));
-  return { ...prefs, skin: reste };
+  if (!prefs) return prefs;
+  return (versionAccord(prefs) > 0 ? textesCites(prefs) : sansTextes(prefs)) as P;
 }
