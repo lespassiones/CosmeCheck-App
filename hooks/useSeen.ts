@@ -6,10 +6,11 @@
  * le haut de ce qu'il montre sont dans la fenêtre, une fois par état.
  *
  * La page dit quand elle défile (`PageScroll`), le bloc mesure où il est. Rien ne se
- * redessine.
+ * redessine. Une fiche restée sous une autre garde ses mesures : elle ne compte pas.
  */
-import { useEffect, useRef, type RefObject } from 'react'
+import { useCallback, useRef, type RefObject } from 'react'
 import { Dimensions, type View } from 'react-native'
+import { useFocusEffect } from 'expo-router'
 
 /** Son titre et le haut des photos. */
 const ENOUGH = 110
@@ -39,7 +40,7 @@ export function useSeen(block: RefObject<View | null>, page: PageScroll, state: 
   const tell = useRef(onSeen)
   tell.current = onSeen
 
-  useEffect(() => {
+  const watch = useCallback(() => {
     if (state === null || said.current.has(state)) return
     let stop = () => {}
     const look = () =>
@@ -58,4 +59,5 @@ export function useSeen(block: RefObject<View | null>, page: PageScroll, state: 
     }
     return () => stop()
   }, [block, page, state])
+  useFocusEffect(watch)
 }

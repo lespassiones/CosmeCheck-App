@@ -154,11 +154,17 @@ export const ReplacementsCard: FC<{
   const spot = { place: plan?.place ?? 'bottom', case: CASE[aim] } as const
   const closed = access === 'all' ? [] : access === 'one' ? list.slice(1) : list
 
+  // Une fois par ouverture de la fiche : prendre l'offert ne compte pas le verrou deux fois.
+  const told = useRef({ shown: false, lock: false })
   useSeen(block, page, kind === 'found' && access ? `${access} ${aim}` : null, () => {
-    if (access === 'one' || access === 'all') {
+    if ((access === 'one' || access === 'all') && !told.current.shown) {
+      told.current.shown = true
       phCapture('alternative_shown', { count: list.length, free: access === 'one', where: 'app', ...spot })
     }
-    if (closed.length > 0) phCapture('lock_viewed', { source: 'replacement', ...spot })
+    if (closed.length > 0 && !told.current.lock) {
+      told.current.lock = true
+      phCapture('lock_viewed', { source: 'replacement', ...spot })
+    }
   })
 
   if (kind === 'hidden') return null
