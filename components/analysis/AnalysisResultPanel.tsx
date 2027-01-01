@@ -13,6 +13,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FC } from 'react'
 import { Platform, StyleSheet, View, type LayoutChangeEvent } from 'react-native'
 
+import { useQueryClient } from '@tanstack/react-query'
+
 import { QuietButton } from '@/components/design/QuietButton'
 import { spacing } from '@/constants/spacing'
 import type { AnalyseResponse } from '@/lib/analysis/types'
@@ -46,7 +48,9 @@ import { useProfile } from '@/hooks/useProfile'
 import { useIngredientFamilies } from '@/hooks/useIngredientFamilies'
 import { useReplacements } from '@/hooks/useReplacements'
 import type { PageScroll } from '@/hooks/useSeen'
+import { sayShelf, withSaid } from '@/lib/analysis/sayShelf'
 import { whyScore } from '@/lib/analysis/whyScore'
+import { kindsFor, shelfSaid } from '@/lib/catalog/shelfSaid'
 import { GOOD_FOR_YOU } from '@/lib/offer/goodForYou'
 import { offerOpened } from '@/lib/offer/openOffer'
 import { asCatalogProduct, type BetterProduct } from '@/lib/onboarding/alternative'
@@ -88,6 +92,9 @@ interface Props {
   productEan?: string | null
   /** Slug de catégorie catalogue (pour rattacher une photo soumise). */
   category?: string | null
+  /** Le rayon du catalogue seul, et celui que l'analyse a gardé : pour chercher, jamais pour noter. */
+  catalogCategory?: string | null
+  categoryPrecise?: string | null
 }
 
 export const AnalysisResultPanel: FC<Props> = ({
@@ -109,6 +116,8 @@ export const AnalysisResultPanel: FC<Props> = ({
   verdictScore,
   productEan,
   category,
+  catalogCategory,
+  categoryPrecise,
 }) => {
   const { restrictions, profile } = useProfile()
   const [detailsExpanded, setDetailsExpanded] = useState(false)
@@ -223,12 +232,38 @@ export const AnalysisResultPanel: FC<Props> = ({
   const rules = useOfferRules()
   const me = useProductForMe(scanned, result.items)
   const { state: checkState, check } = usePersonalCheck({ analysisId, result, hair: me.hair, asked })
-  const replacements = useReplacements({ me, check: checkState, analysisId, createdAt: createdAt ?? null })
+  // Le rayon où chercher, à part : ni son score ni sa note ne le lisent.
+  const [saidNow, setSaidNow] = useState<string | null>(null)
+  const kept = useMemo(() => (saidNow ? withSaid(result, saidNow) : result), [result, saidNow])
+  const sought = useMemo(
+    () => ({
+      ...me,
+      draft: {
+        ...me.draft,
+        scanned: { ...scanned, ...shelfSaid({ catalog: catalogCategory, json: kept, precise: categoryPrecise, name: scanned.name }) },
+      },
+    }),
+    [me, scanned, catalogCategory, kept, categoryPrecise],
+  )
+  const replacements = useReplacements({ me: sought, check: checkState, analysisId, createdAt: createdAt ?? null })
+  const kinds = useMemo(() => kindsFor(result), [result])
+  const queries = useQueryClient()
+  /** « C'est quoi ? » : la recherche repart tout de suite, sa réponse est gardée dans son analyse. */
+  const sayWhat = useCallback(
+    (shelf: string) => {
+      setSaidNow(shelf)
+      if (!analysisId) return
+      void sayShelf(analysisId, shelf).then((saved) => {
+        if (saved) void queries.invalidateQueries({ queryKey: ['swap-mine'] })
+      })
+    },
+    [analysisId, queries],
+  )
 
   // Il ne lui va pas : par quoi le remplacer, tout de suite sous son score. Il est bon :
   // d'abord la bonne nouvelle, les autres en bas. Rien trouvé : une ligne, en bas.
   const { plan } = replacements
-  const onTop = plan?.place === 'top' && replacements.kind !== 'nothing'
+  const onTop = plan?.place === 'top' && (replacements.kind !== 'nothing' || replacements.last === 'what')
   // L'anneau a déjà sa taille finale pendant qu'il tourne : il ne rétrécit pas quand le
   // score arrive. Le calcul de l'appli suffit à savoir de quel côté il va tomber.
   const waitsLow = checkState.status === 'loading' && me.score !== null && me.score < GOOD_FOR_YOU
@@ -293,6 +328,8 @@ export const AnalysisResultPanel: FC<Props> = ({
       quiet={!onTop || !checked}
       onOpen={openReplacement}
       onSeeAisle={seeAisle}
+      kinds={kinds}
+      onSay={sayWhat}
     />
   )
 

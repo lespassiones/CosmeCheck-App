@@ -23,6 +23,9 @@ import type { CheckState } from '@/hooks/usePersonalCheck'
 import type { ProductForMe } from '@/hooks/useProductForMe'
 import { useProfile } from '@/hooks/useProfile'
 import { useTakeReplacement } from '@/hooks/useTakeReplacement'
+import type { EventProps } from '@/lib/analytics/events'
+import { hasShades, isOtherFormat } from '@/lib/catalog/nextShelf'
+import { aisleSaid } from '@/lib/catalog/shelfSaid'
 import { askAccess } from '@/lib/offer/askAccess'
 import {
   accessCode,
@@ -34,12 +37,14 @@ import {
   type ReplacementAccess,
 } from '@/lib/offer/replacementAccess'
 import { withChecked } from '@/lib/offer/checkedScores'
+import { lastWord, type LastWord } from '@/lib/offer/lastWord'
 import { alternativesPlan, type AlternativesPlan } from '@/lib/offer/sheetAlternatives'
 import type { TitleNo } from '@/lib/offer/titleTurn'
 import { findBetter, searchFloor, sortedForHer, wantedScore, type BetterProduct } from '@/lib/onboarding/alternative'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const NONE: BetterProduct[] = []
+type Via = EventProps<'alternative_shown'>['via']
 
 export interface Replacements {
   /** Où elles vont, et ce qu'on cherche. `null` : sa réponse arrive, on attend son score. */
@@ -55,8 +60,15 @@ export interface Replacements {
   list: BetterProduct[]
   /** Chacun est mieux noté que le sien (`BetterSearch`). */
   higher: boolean
-  /** Rien trouvé parce qu'on ne sait pas dans quel rayon le ranger. */
-  noShelf: boolean
+  /** Le premier vient d'un rayon voisin : ce que c'est, pour le titre. Un simple autre format n'y est pas. */
+  instead: string | null
+  /** On y choisit sa teinte. */
+  shades: boolean
+  /** Rien trouvé : la vraie raison, et le rayon où l'on a cherché. */
+  last: LastWord | null
+  shelf: string | null
+  /** Par quelle marche la première est arrivée : pour la mesure. */
+  via: Via
   access: ReplacementAccess | null
   /** Le titre de ce produit, tant que rien n'est vérifié (`lib/offer/titleTurn.ts`). */
   title: TitleNo
@@ -102,8 +114,13 @@ export function useReplacements(p: {
   const code = accessCode(me.draft.scanned?.ean, p.analysisId ?? '')
   // Ses réponses seulement : la photo et le rayon arrivent après, ils ne relancent rien.
   const answers = { ...me.draft, scanned: null }
+  const own = me.draft.scanned
+  // Sa réponse à « C'est quoi ? » (`shelfSaid`) : elle relance la recherche.
+  const said = own?.shelf && own.shelf === own.category && !own.guessed ? own.shelf : null
+  // Sans code-barres, le catalogue ne dira rien : seul ce rayon compte.
+  const filed = said ?? (own?.ean ? null : (own?.category ?? null))
   const { data: read, fetchStatus, refetch } = useQuery({
-    queryKey: ['better', code, aim, floor, answers],
+    queryKey: ['better', code, aim, floor, answers, filed],
     enabled: ready && sought !== null,
     staleTime: DAY_MS,
     queryFn: async () => {
@@ -148,14 +165,18 @@ export function useReplacements(p: {
   const found = some && access !== null
   const unchecked = plan?.aim === 'rated'
   const higher = data?.higher ?? false
-  const title = useAlternativeTitle({ code, sorted: me.personal && sortedForHer(me.draft), higher, shown: found && unchecked })
+  const top = list[0]
+  const instead = top?.instead && !isOtherFormat(top.instead) ? top.instead : null
+  // « Essaie plutôt… » prend la place du titre : aucun des cinq n'est usé pour rien.
+  const title = useAlternativeTitle({ code, sorted: me.personal && sortedForHer(me.draft), higher, shown: found && unchecked && !instead })
+  const shelf = data?.shelf ?? (own ? aisleSaid({ category: own.category ?? null }, own.name) : null)
 
   const kind = !plan
     ? 'hidden'
     : data
       ? data.list.length === 0
         ? 'nothing'
-        : found && (title || !unchecked)
+        : found && (title || instead || !unchecked)
           ? 'found'
           : 'loading'
       : // Ni réponse, ni recherche en cours : elle a échoué, ou attend le réseau.
@@ -168,7 +189,21 @@ export function useReplacements(p: {
     kind,
     list,
     higher,
-    noShelf: data?.why === 'shelf',
+    instead,
+    shades: hasShades(shelf),
+    last:
+      data && data.list.length === 0
+        ? lastWord({
+            name: own?.name ?? null,
+            category: shelf,
+            note,
+            mine: aim === 'rated' ? null : (known.checked ?? mine),
+            avoidsPerfume: me.draft.restrictions.includes('parfum'),
+            noShelf: data.why === 'shelf' && !said,
+          })
+        : null,
+    shelf,
+    via: top?.instead ? (instead ? 'next' : 'format') : top?.less ? 'simpler' : (data?.reach ?? 'known'),
     access,
     title: title ?? 2,
     retry: () => void refetch(),

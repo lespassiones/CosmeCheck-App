@@ -2,6 +2,7 @@
 import { buildBilan, type CheckedProduct } from '@/lib/offer/bilan'
 import { DEFAULT_RULES } from '@/lib/offer/rules'
 import { reminderDate } from '@/lib/notifications/freeAnswerReminder'
+import { hasShades, isOtherFormat, shortFormat } from '@/lib/catalog/nextShelf'
 import * as W from '@/lib/offer/words'
 
 const NB = String.fromCharCode(0xa0)
@@ -101,7 +102,7 @@ describe('remplacer', () => {
         }
       }
     }
-    for (const t of [W.BETTER.nothing('better', false), W.BETTER.nothing('rated', false), W.keepTitle(false, false).text, W.ROUTINE_SWAPS.allGood(false)]) {
+    for (const t of [W.keepTitle(false, false).text, W.ROUTINE_SWAPS.allGood(false)]) {
       expect(t).not.toMatch(PERSONAL)
     }
   })
@@ -148,8 +149,36 @@ describe('remplacer', () => {
     expect([W.BETTER.open('rated', 4), W.BETTER.open('rated', 1)]).toEqual(['Voir mes alternatives', 'Voir mon alternative'])
   })
   it('rien trouvé : une phrase, jamais un trou', () => {
-    expect(W.BETTER.nothing('better', true)).toBe("Je n'ai pas trouvé mieux pour toi dans ce rayon.")
-    expect(W.BETTER.nothing('also', true)).toBe("Rien d'autre à te proposer dans ce rayon.")
+    const last = (word: Parameters<typeof W.lastLine>[0]['word'], over: Partial<Parameters<typeof W.lastLine>[0]> = {}) =>
+      plain(W.lastLine({ word, aim: 'better', personal: true, warned: false, avoided: ['parfum', 'alcool'], category: null, ...over }))
+    expect(last('treatment')).toBe("C'est un traitement : demande à ton pharmacien.")
+    expect(last('best')).toBe('Il fait déjà partie des mieux notés de son rayon.')
+    expect(last('good')).toBe("Il est déjà bien noté, et je n'ai pas trouvé mieux pour toi.")
+    expect(last('good', { personal: false })).not.toMatch(PERSONAL)
+    expect(last('seek')).toBe('En magasin, cherche 4 étoiles et plus, sans parfum ni alcool.')
+    expect(last('seek', { avoided: null })).toBe('En magasin, cherche 4 étoiles et plus.')
+    expect(last('seek', { aim: 'also' })).toBe("Il te va déjà, et je n'ai pas trouvé mieux.")
+    expect(last('best', { warned: true })).toMatch(/^En magasin/)
+    expect(last('perfume', { category: 'parfum/parfum-mixte/eau-de-cologne-mixte' })).toBe("Une eau de Cologne contient toujours du parfum, et tu l'évites.")
+    expect(last('perfume', { category: 'parfum/parfum-pour-cheveux' })).toBe("C'est un parfum, et tu évites le parfum.")
+    expect(last('tool', { category: 'rasage-et-epilation/rasoir-corps' })).toMatch(/^Un rasoir/)
+  })
+  it('un rayon voisin se dit d abord, un autre format sous le nom seulement', () => {
+    const instead = 'une brume parfumée'
+    for (const aim of ['better', 'rated'] as const) {
+      expect(W.alternativesTitle(facts({ aim, instead })).text).toBe('Essaie plutôt une brume parfumée')
+      expect(W.offeredTitle(facts({ aim, instead })).text).toBe('Essaie plutôt une brume parfumée')
+    }
+    expect(W.alternativesTitle(facts({ aim: 'also', instead })).text).toBe('Essaie aussi une brume parfumée')
+    expect([isOtherFormat('un déodorant en stick'), isOtherFormat('une cire à épiler'), isOtherFormat(instead), isOtherFormat('un solaire')]).toEqual([true, true, false, false])
+    expect([shortFormat('un déodorant en stick'), shortFormat('un déodorant à bille'), shortFormat(instead)]).toEqual(['En stick', 'À bille', 'Brume parfumée'])
+    expect(W.formatLine({ instead: 'un déodorant en stick' })).toBe('Un déodorant en stick')
+    expect(plain(W.formatLine({ less: 'sans exfoliant' })!)).toBe('Plus simple : sans exfoliant')
+    expect(W.formatLine({})).toBeNull()
+  })
+  it('on choisit sa teinte là où il y en a', () => {
+    for (const s of ['maquillage/fond-de-teint-et-poudre/fond-de-teint', 'maquillage/maquillage-a-levres/rouge-a-levres', 'manucure-et-pedicure/vernis-et-base-ongles/vernis-a-ongles', 'coiffure/coloration-capillaire/coloration-capillaire-vegetale']) expect([s, hasShades(s)]).toEqual([s, true])
+    for (const s of ['maquillage/demaquillant/eau-micellaire', 'maquillage/maquillage-a-levres/base-levres', 'maquillage/fond-de-teint-et-poudre/papiers-matifiants', 'parfum/parfum-mixte/eau-fraiche-mixte', null]) expect([s, hasShades(s)]).toEqual([s, false])
   })
   it('sa routine : un seul produit, « le remplacer »', () => {
     expect(W.ROUTINE_SWAPS.button(1)).toBe('Voir par quoi le remplacer')

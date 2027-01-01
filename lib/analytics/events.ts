@@ -75,6 +75,9 @@ const WHERE = ['onboarding', 'app'] as const
 const PLACES = ['top', 'bottom', 'onboarding', 'swaps'] as const
 /** Pourquoi elles sont là : sous 70, à 70 ou plus, ou rien de vérifié. Jamais le score. */
 const CASES = ['below', 'above', 'unchecked'] as const
+/** Même rayon et marque connue, marque d'ici, plus loin dans le rayon, autre format, rayon voisin, plus simple. */
+const VIAS = ['known', 'local', 'near', 'format', 'next', 'simpler'] as const
+const LAST_WORDS = ['treatment', 'what', 'perfume', 'best', 'good', 'tool', 'seek'] as const
 const PLANS = ['monthly', 'yearly'] as const
 const PAY = { plan: PLANS, guest: 'bool', trial: 'bool', source: PAYWALL_SOURCES } as const
 
@@ -104,9 +107,12 @@ export const EVENTS = {
   consent_answered: { granted: 'bool', where: WHERE },
   /**
    * `count` : vrais remplaçants trouvés. `free` : celui qui est offert est montré en entier.
+   * `via` : par quelle marche la première est arrivée. `last` : rien trouvé (`count` 0), et la raison dite.
    * `place` et `case` : la question est « le haut ou le bas de la fiche, lequel donne envie ? ».
    */
-  alternative_shown: { count: 'count', free: 'bool', where: WHERE, place: PLACES, case: CASES },
+  alternative_shown: { count: 'count', free: 'bool', where: WHERE, place: PLACES, case: CASES, via: VIAS, last: LAST_WORDS },
+  /** « C'est quoi ? » : elle a répondu. `other` : sous « Autre ». Jamais quoi. */
+  product_kind_said: { other: 'bool' },
 
   // Les verrous
   /** Un verrou est à l'écran. Une fois par ouverture d'écran. `place` et `case` : les remplaçants d'une fiche. */
@@ -186,7 +192,7 @@ export const EVENTS = {
 } as const satisfies Record<string, Record<string, Rule>>
 
 /** N'ont de sens que pour les remplaçants d'une fiche : leur absence ailleurs n'est pas un oubli. */
-const MAY_MISS: readonly string[] = ['place', 'case', 'title']
+const MAY_MISS: readonly string[] = ['place', 'case', 'title', 'via', 'last']
 
 export type EventName = keyof typeof EVENTS
 type ValueOf<R> = R extends readonly (infer V)[] ? V : R extends 'bool' ? boolean | null : R extends 'count' ? number : string | null

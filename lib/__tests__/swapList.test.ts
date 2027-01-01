@@ -25,6 +25,10 @@ describe('le remplaçant d un produit', () => {
     const list = read(alt('a', 99), alt('b', 80, { helps: ['acne'] }), alt('c', 85, { helps: ['acne'] }))
     expect(picks([ask('p', 40, list)])).toEqual([['p', 'c', 'closed']])
   })
+  it('à égalité, le même format que le sien', () => {
+    const list = read(alt('stick', 90, { instead: 'un déodorant en stick' }), alt('spray', 90))
+    expect(picks([ask('1', 40, list)])[0][1]).toBe('spray')
+  })
   it('au moins 70, mieux que le sien, et une marque qu on peut montrer seule', () => {
     expect(picks([ask('p', 40, read(alt('a', 69), alt('b', 95, { sure: false })))])).toEqual([['p', null, 'none']])
   })

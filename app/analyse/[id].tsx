@@ -472,6 +472,8 @@ const AnalyseDetailScreen: FC = () => {
             verdictScore={effectiveVerdictScore}
             productEan={state.ean ?? catalogEan}
             category={catalogCategorySlug ?? state.categoryPrecise ?? state.categoryText}
+            catalogCategory={catalogCategorySlug}
+            categoryPrecise={state.categoryPrecise}
           />
         </ScrollView>
       )}

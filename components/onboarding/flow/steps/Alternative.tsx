@@ -26,10 +26,11 @@ import { AnimatedGaugeFill, useCountUp } from '@/components/design/motion'
 import { BetterRow } from '@/components/offer/BetterRow'
 import { InciLine } from '@/components/shared/InciLine'
 import { phCapture } from '@/lib/analytics/posthog'
+import { isOtherFormat } from '@/lib/catalog/nextShelf'
 import { haptic } from '@/lib/haptics'
 import { avoidedNames, skinRead } from '@/lib/offer/profileDraft'
 import { helpedConcern } from '@/lib/offer/sheetAlternatives'
-import { othersLine, whyThese, type AlternativesFacts } from '@/lib/offer/words'
+import { formatLine, othersLine, whyThese, type AlternativesFacts } from '@/lib/offer/words'
 import { GOOD_FOR_YOU, reasonsFor, type BetterProduct } from '@/lib/onboarding/alternative'
 import type { OnboardingDraft, ScannedProduct } from '@/lib/onboarding/draft'
 import { fade, fadeUp, softScaleIn } from '@/components/onboarding/flow/motion'
@@ -60,7 +61,7 @@ const scoreTone = (score: number) => colors.rating[toneForScore(score)]
 
 /** Un produit et son score, avec sa barre. */
 const Side: FC<{
-  product: { brand: string | null; name: string; imageUrl: string | null }
+  product: { brand: string | null; name: string; imageUrl: string | null; instead?: string; less?: string }
   score: number
   label: string
   at: number
@@ -72,6 +73,7 @@ const Side: FC<{
   const shown = useCountUp(score, score, best ? COUNT_MS : 500, at + 150)
   const num = fitFont(best ? 38 : 26, fit)
   const name = fitFont(best ? 14.5 : 13, fit)
+  const format = formatLine(product)
   return (
     <Animated.View
       entering={best ? softScaleIn(at, 0.94, 460) : fadeUp(at, 10, 380)}
@@ -81,7 +83,7 @@ const Side: FC<{
         { paddingVertical: fitSize(14, fit), gap: fitSize(8, fit) },
       ]}
       accessible
-      accessibilityLabel={`${label} : ${product.name}, ${score} sur 100`}
+      accessibilityLabel={`${label} : ${product.name}, ${format ? `${format}, ` : ''}${score} sur 100`}
     >
       <Text style={[styles.sideLabel, best && styles.sideLabelBest, { fontSize: fitFont(12, fit) }]}>{label}</Text>
       <ProductPhoto uri={product.imageUrl} size={fitSize(best ? 108 : 78, fit)} dim={!best} />
@@ -98,6 +100,7 @@ const Side: FC<{
       >
         {[product.brand, product.name].filter(Boolean).join(' ')}
       </Text>
+      {format ? <Text style={[styles.format, { fontSize: fitFont(13, fit), lineHeight: fitFont(18, fit) }]}>{format}</Text> : null}
     </Animated.View>
   )
 }
@@ -127,6 +130,7 @@ const Found: FC<{
   const fit = useFit()
   const best = better[0]
   const closed = better.slice(1)
+  const instead = best.instead && !isOtherFormat(best.instead) ? best.instead : null
   const skin = skinRead(draft, mine)
   const others: AlternativesFacts = {
     aim: 'better',
@@ -142,7 +146,7 @@ const Found: FC<{
   const moreAt = WHY_AT + why.length * WHY_STEP + 200
 
   useEffect(() => {
-    phCapture('alternative_shown', { count: better.length, free: true, where: 'onboarding', ...SPOT })
+    phCapture('alternative_shown', { count: better.length, free: true, where: 'onboarding', ...SPOT, via: instead ? 'next' : best.instead ? 'format' : best.less ? 'simpler' : undefined })
     if (closed.length > 0) phCapture('lock_viewed', { source: 'replacement', ...SPOT })
     const t = setTimeout(haptic.success, BEST_AT + COUNT_MS)
     return () => clearTimeout(t)
@@ -160,8 +164,8 @@ const Found: FC<{
       <RevealAt delay={0}>
         <PerleBubble size={58}>
           <BubbleText>
-            {personal ? 'J\'ai trouvé ' : 'J\'ai trouvé un produit '}
-            <Accent>{personal ? 'mieux pour toi' : 'mieux noté'}</Accent>
+            {instead ? 'Essaie plutôt ' : personal ? 'J\'ai trouvé ' : 'J\'ai trouvé un produit '}
+            <Accent>{instead ?? (personal ? 'mieux pour toi' : 'mieux noté')}</Accent>
             {`${who}.`}
           </BubbleText>
         </PerleBubble>
@@ -312,6 +316,7 @@ const styles = StyleSheet.create({
   gauge: { width: '80%', height: 6, borderRadius: 3, backgroundColor: colors.gray200, overflow: 'hidden' },
   sideName: { fontFamily: fontFamilies.regular, color: colors.inkMuted, textAlign: 'center' },
   sideNameBest: { fontFamily: fontFamilies.semiBold, color: colors.ink },
+  format: { fontFamily: fontFamilies.medium, color: colors.ink, textAlign: 'center' },
   keepRow: { alignItems: 'center', width: '62%', alignSelf: 'center', flexDirection: 'row' },
   why: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   whyText: { flex: 1, fontFamily: fontFamilies.medium, color: colors.ink },

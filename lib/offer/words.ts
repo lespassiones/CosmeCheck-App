@@ -18,6 +18,7 @@ import type { PaywallSource } from '@/lib/analytics/events'
 import type { Bilan } from '@/lib/offer/bilan'
 import type { ReplacementKind } from '@/lib/offer/openOffer'
 import { firstAnswers, frenchDay, type OfferRules } from '@/lib/offer/rules'
+import type { LastWord } from '@/lib/offer/lastWord'
 import type { TitleNo } from '@/lib/offer/titleTurn'
 import type { BetterAim } from '@/lib/onboarding/alternative'
 
@@ -358,6 +359,8 @@ export interface AlternativesFacts {
   helped: { count: number; concern: string } | null
   /** En `rated` : le titre de ce produit. Sans lui, le deuxième : vrai pour tout le monde. */
   title?: TitleNo
+  /** Le premier vient d'un rayon voisin : ce que c'est (« une brume parfumée »). Un simple autre format n'est pas ici. */
+  instead?: string | null
 }
 
 /** Notés avec ses réponses : des « % », et « te vont ». Sinon, les étoiles de leur fiche. */
@@ -428,6 +431,7 @@ const alternatives = (n: number): string => (n > 1 ? `${n}${NB}alternatives` : '
  */
 export function alternativesTitle(f: AlternativesFacts): OfferTitle {
   const sub = whyThese(f)
+  if (f.instead) return { ...insteadTitle(f, f.instead), sub }
   if (f.aim === 'rated') {
     return { ...UNCHECKED_TITLES[f.title ?? 2](f.count), sub }
   }
@@ -435,9 +439,24 @@ export function alternativesTitle(f: AlternativesFacts): OfferTitle {
   return { text: `${strong} ${doWell(f)}${f.aim === 'also' && !f.warned ? ' aussi' : ''}`, strong, sub }
 }
 
+/** Ce n'est pas le même produit : on le dit d'abord. Le sien est bon : « aussi », rien à lâcher. */
+const insteadTitle = (f: Pick<AlternativesFacts, 'aim' | 'warned'>, instead: string): { text: string; strong: string } => ({
+  text: `Essaie ${f.aim === 'also' && !f.warned ? 'aussi' : 'plutôt'} ${instead}`,
+  strong: instead,
+})
+
+/** Sous le nom d'un produit ouvert, quand ce n'est pas le même objet que le sien : « Un déodorant en stick ». */
+export const formatLine = (p: { instead?: string; less?: string }): string | null =>
+  p.instead ? upper(p.instead) : p.less ? lessLine(p.less) : null
+/** Plus d'une ligne sous un nom : on garde l'essentiel. */
+const lessLine = (less: string): string => (less.length <= 22 ? `Plus simple${NB}: ${less}` : 'Plus simple')
+
+/** Une teinte ne se compare pas : on donne la gamme, elle choisit sa couleur. */
+export const SHADE = 'Choisis ta teinte dans la gamme'
+
 /** Au-dessus de celui qui est montré en entier. */
 export const offeredTitle = (f: AlternativesFacts): OfferTitle =>
-  f.aim === 'better'
+  f.aim === 'better' && !f.instead
     ? { text: betterLabel(f.personal), strong: 'Mieux', sub: null }
     : { ...alternativesTitle({ ...f, count: 1 }), sub: null }
 
@@ -457,18 +476,59 @@ export const BETTER = {
   sheet: 'Voir sa fiche',
   all: (n: number): string => `Voir ${n > 1 ? `les ${n} autres` : "l'autre"}`,
   aisle: 'Voir tout le rayon',
-  searching: 'Je regarde le même rayon…',
-  /** Cherché, et rien : une phrase vraie, jamais un trou. */
-  nothing: (aim: BetterAim, personal: boolean): string =>
-    aim !== 'better'
-      ? "Rien d'autre à te proposer dans ce rayon."
-      : personal
-        ? "Je n'ai pas trouvé mieux pour toi dans ce rayon."
-        : "Je n'ai pas trouvé mieux noté dans ce rayon.",
-  /** On ne sait pas dans quel rayon ranger le sien. */
-  noShelf: "Je n'ai pas encore d'autre produit à te proposer.",
+  searching: 'Je cherche…',
   unread: "Je n'ai pas pu regarder le rayon.",
   retry: 'Réessayer',
+}
+
+/** La seule question, quand on ne sait pas ce que c'est. */
+export const WHAT = {
+  title: "C'est quoi ?",
+  sub: 'Dis-le-moi, et je cherche mieux.',
+  other: 'Autre',
+}
+
+const SCENTS: readonly [RegExp, string][] = [
+  [/cologne/, 'Une eau de Cologne'],
+  [/eau-de-toilette/, 'Une eau de toilette'],
+  [/eau-de-parfum/, 'Une eau de parfum'],
+  [/brume/, 'Une brume parfumée'],
+  [/eau-fraiche/, 'Une eau fraîche'],
+]
+
+/** Rien trouvé, même en allant plus loin : la vraie raison (`lib/offer/lastWord.ts`), jamais un trou. */
+export function lastLine(f: {
+  word: LastWord
+  aim: BetterAim
+  /** Son profil a servi au calcul : « pour toi » est vrai. */
+  personal: boolean
+  /** Le sien contient ce qu'elle évite : on ne lui dit pas qu'il suffit. */
+  warned: boolean
+  avoided: readonly string[] | null
+  /** Le rayon où l'on a cherché. */
+  category: string | null
+}): string {
+  const word = f.warned && (f.word === 'best' || f.word === 'good') ? 'seek' : f.word
+  switch (word) {
+    case 'treatment':
+      return "C'est un traitement : demande à ton pharmacien."
+    case 'what':
+      return WHAT.title
+    case 'perfume': {
+      const scent = SCENTS.find(([re]) => re.test(f.category ?? ''))?.[1]
+      return scent ? `${scent} contient toujours du parfum, et tu l'évites.` : "C'est un parfum, et tu évites le parfum."
+    }
+    case 'best':
+      return 'Il fait déjà partie des mieux notés de son rayon.'
+    case 'good':
+      return `Il est déjà bien noté, et je n'ai pas trouvé mieux${f.personal ? ' pour toi' : ''}.`
+    case 'tool':
+      return `Un ${/rasoir/.test(f.category ?? '') ? 'rasoir' : 'accessoire'} se choisit à l'usage, pas à sa composition.`
+    default:
+      // Vérifié, et il lui va : rien à chercher en magasin.
+      if (f.aim === 'also' && !f.warned) return "Il te va déjà, et je n'ai pas trouvé mieux."
+      return `En magasin, cherche 4${NB}étoiles et plus${f.avoided === null ? '' : `, sans ${f.avoided.join(' ni ') || 'ce que tu évites'}`}.`
+  }
 }
 
 /** Les remplaçants de toute sa routine, d'un seul bouton. */
@@ -514,8 +574,10 @@ export const SWAPS = {
     failed: "Ta routine n'a pas changé. Réessaie.",
   },
   searching: 'Je cherche…',
-  none: 'Rien de mieux dans ce rayon.',
-  noShelf: "Pas encore d'autre produit à te proposer.",
+  /** Sous le nom du remplaçant : il fait moins de choses que le sien. */
+  simpler: 'Plus simple',
+  /** Sa liste est illisible : rien à chercher. */
+  unreadable: "Pas encore d'autre produit à te proposer.",
   same: 'Même choix que pour un autre produit.',
   unread: "Je n'ai pas pu chercher.",
   empty: { text: 'Rien à remplacer pour le moment.', button: 'Scanner un produit' },

@@ -199,6 +199,8 @@ export const MontageStep: FC<StepProps> = ({ draft, update, next }) => {
   /** `null` : son score n'est pas encore connu, la dernière ligne attend. */
   const [searching, setSearching] = useState<boolean | null>(scored ? null : false)
   const [looked, setLooked] = useState(0)
+  /** Un rayon voisin a servi : on ne dit plus « du même rayon ». */
+  const [beyond, setBeyond] = useState(false)
   const [done, setDone] = useState(0)
   const [answers] = useState(draft)
 
@@ -247,6 +249,7 @@ export const MontageStep: FC<StepProps> = ({ draft, update, next }) => {
         })
       }
       setLooked(found?.looked ?? 0)
+      setBeyond(found?.list.some((b) => b.instead) ?? false)
       setDone(3)
       haptic.success()
       await pause(found?.looked ? 1100 : 650)
@@ -289,7 +292,7 @@ export const MontageStep: FC<StepProps> = ({ draft, update, next }) => {
                 ]}
               >
                 {/* Le compte exact des produits du rayon, une fois regardés. */}
-                {i === 2 && isDone && looked > 0 ? `${looked} produits du même rayon regardés.` : l}
+                {i === 2 && isDone && looked > 0 ? `${looked} produits${beyond ? '' : ' du même rayon'} regardés.` : l}
               </Text>
             </Animated.View>
           )

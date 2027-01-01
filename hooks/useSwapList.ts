@@ -20,6 +20,7 @@ import { useRoutine, type RoutineItem } from '@/hooks/useRoutine'
 import { useRoutineFit } from '@/hooks/useRoutineFit'
 import { useTakeReplacement } from '@/hooks/useTakeReplacement'
 import { readMyProduct } from '@/components/routine/MyProductLine'
+import { aisleSaid } from '@/lib/catalog/shelfSaid'
 import { canonicalCode } from '@/lib/history/codes'
 import { askAccess } from '@/lib/offer/askAccess'
 import type { CheckedProduct } from '@/lib/offer/bilan'
@@ -28,10 +29,11 @@ import { GOOD_FOR_YOU } from '@/lib/offer/goodForYou'
 import { avoidedNames, draftFromProfile, skinRead } from '@/lib/offer/profileDraft'
 import { givenReplacement, localAccess, madeBefore, openedReplacements } from '@/lib/offer/replacementAccess'
 import { helpedConcern } from '@/lib/offer/sheetAlternatives'
+import { lastWord, type LastWord } from '@/lib/offer/lastWord'
 import { inOrder, swapRows, toOffer, type SwapAsk, type SwapRow, type SwapSearch } from '@/lib/offer/swapList'
 import { productKey, readReplaced } from '@/lib/offer/replaced'
 import { findSwaps, readSwapMine, type SwapMine } from '@/lib/offer/swapSource'
-import { SWAPS } from '@/lib/offer/words'
+import { SWAPS, lastLine } from '@/lib/offer/words'
 import { searchFloor, wantedScore } from '@/lib/onboarding/alternative'
 import type { ScannedProduct } from '@/lib/onboarding/draft'
 
@@ -45,6 +47,8 @@ export interface SwapLine extends SwapAsk {
   mine: SwapMine
   /** Vérifié pour elle. Sinon, son score ne s'affiche pas. */
   checked: boolean
+  /** Rien à la place : la vraie raison, en une phrase. `null` : sa liste est illisible. */
+  last: { word: LastWord; text: string } | null
 }
 
 export interface SwapList {
@@ -113,7 +117,7 @@ export function useSwapList(fromRoutine = false): SwapList {
   const scoreOf = new Map(low.map((c) => [c.key, c.score]))
   const searches = useQueries({
     queries: mine.map((m) => ({
-      queryKey: ['swap-found', m.code, scoreOf.get(m.key) ?? 0, answers],
+      queryKey: ['swap-found', m.code, scoreOf.get(m.key) ?? 0, answers, m.product?.category ?? null],
       enabled: ready && m.product !== null,
       staleTime: DAY_MS,
       queryFn: () => findSwaps(read, m.product as ScannedProduct, scoreOf.get(m.key) ?? 0),
@@ -131,6 +135,14 @@ export function useSwapList(fromRoutine = false): SwapList {
     })),
   })
 
+  const lastSaid = (p: ScannedProduct, found: { noShelf: boolean; shelf?: string | null }, score: number): SwapLine['last'] => {
+    const draft = draftFromProfile(preferences, p)
+    const category = found.shelf ?? aisleSaid({ category: p.category ?? null }, p.name)
+    const said = Boolean(p.shelf) && p.shelf === p.category && !p.guessed
+    const word = lastWord({ name: p.name, category, note: p.score, mine: score, avoidsPerfume: draft.restrictions.includes('parfum'), noShelf: found.noShelf && !said })
+    return { word, text: lastLine({ word, aim: 'better', personal: person.personal, warned: false, avoided: avoidedNames(draft), category }) }
+  }
+
   // Déjà vérifié : son vrai score, celui de sa fiche.
   const known = new Map(person.personal ? scored.map((c) => [c.key, c.score]) : [])
   const asks = mine.flatMap((m, i): SwapLine[] => {
@@ -139,6 +151,7 @@ export function useSwapList(fromRoutine = false): SwapList {
     const product = line.imageUrl ? line : { ...line, imageUrl: m.imageUrl }
     const { data: found, isError, fetchStatus } = searches[i]
     const least = wantedScore('better', searchFloor(product.score))
+    const why = m.product && found ? lastSaid(m.product, found, product.score) : null
     const data = found && { ...found, list: withChecked(found.list, known, least) }
     return [
       {
@@ -150,6 +163,7 @@ export function useSwapList(fromRoutine = false): SwapList {
         search: !m.product ? SHELF_UNKNOWN : (data ?? { kind: isError && fetchStatus !== 'fetching' ? 'unread' : 'loading' }),
         access: isOpen(m) ? 'all' : (accesses[i].data ?? null),
         given: givenReplacement(preferences, m.code),
+        last: why,
       },
     ]
   })

@@ -197,3 +197,19 @@ export function nextShelves(p: { name: string | null; category: string | null })
   if (isSunscreen(p.name)) return all.filter((n) => n.shelf.startsWith('produit-solaire/creme-solaire'))
   return all
 }
+
+/**
+ * Un autre format du même objet (déodorant, cire) : le titre habituel reste, on dit seulement
+ * lequel sous son nom. Le reste vient d'un rayon voisin : « Essaie plutôt une brume parfumée ».
+ */
+export const isOtherFormat = (instead: string): boolean => [...DEO_FORMATS, ...WAX_FORMATS].some(([, say]) => say === instead)
+
+/** Le même, en trois mots, sous une petite photo fermée : « En stick », « Brume parfumée ». */
+export const shortFormat = (instead: string): string => {
+  const bare = instead.replace(/^(une?|des) /, '').replace(/^déodorant /, '')
+  return bare.charAt(0).toUpperCase() + bare.slice(1)
+}
+
+/** Un rayon où l'on choisit sa couleur : fond de teint, rouge à lèvres, vernis, coloration. */
+const SHADES = /^maquillage\/(fond-de-teint-et-poudre|maquillage-a-levres|maquillage-des-yeux)\/(?!.*(papiers|base-|fixateur|faux-cils|base$))|vernis-(a-ongles|semi)|^coiffure\/coloration-capillaire\/(?!.*(decolor|eclairc|oxydant-et))/
+export const hasShades = (shelf: string | null | undefined): boolean => SHADES.test(shelf ?? '')

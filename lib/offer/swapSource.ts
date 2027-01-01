@@ -60,7 +60,7 @@ export async function findSwaps(
   const found = await inTurn(() => findBetter(draftFromProfile(preferences, product), score))
   // Réseau coupé : ce n'est pas « rien trouvé », on redemandera.
   if (found.why === 'network') throw new Error('swaps_not_read')
-  return { kind: 'read', list: found.list, noShelf: found.why === 'shelf' }
+  return { kind: 'read', list: found.list, noShelf: found.why === 'shelf', shelf: found.shelf ?? null }
 }
 
 const FIELDS = 'id,name,product_label,brand,score,result_json,category_precise,ean,created_at'

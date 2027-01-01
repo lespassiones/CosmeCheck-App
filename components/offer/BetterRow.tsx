@@ -5,6 +5,7 @@
  * étoiles de leur fiche.
  *
  * Ce sont exactement les produits que Premium ouvre, dans le même ordre (`rowTiles`).
+ * Seule chose dite en plus : ce que c'est, quand ce n'est pas le même objet (« En stick »).
  * Le nom n'est nulle part à l'écran, pas même pour un lecteur d'écran : à sa place, une
  * trace floue qui ne dit rien.
  *
@@ -22,6 +23,7 @@ import { FilledPhoto } from '@/components/design/FilledPhoto'
 import { starsLabel } from '@/components/history/HistoryStars'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 import { scoreColor } from '@/components/offer/ProductTile'
+import { shortFormat } from '@/lib/catalog/nextShelf'
 import { blurFor, noteOf, rowTiles, ROW_MAX, type RowProduct } from '@/lib/offer/betterRow'
 import { scoreText } from '@/lib/offer/words'
 
@@ -63,6 +65,11 @@ const Tile: FC<{ product: RowProduct; personal: boolean; name: number }> = ({ pr
         <NoteStars note={noteOf(product)} />
       </View>
     )}
+    {product.instead ? (
+      <Text style={styles.format} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.8}>
+        {shortFormat(product.instead)}
+      </Text>
+    ) : null}
   </View>
 )
 
@@ -81,7 +88,7 @@ export const BetterRow: FC<{
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${label} : ${shown.map((p) => (personal ? scoreText(p.score, true) : starsLabel(noteOf(p)))).join(', ')}. ${
+      accessibilityLabel={`${label} : ${shown.map((p) => `${p.instead ? `${p.instead}, ` : ''}${personal ? scoreText(p.score, true) : starsLabel(noteOf(p))}`).join(', ')}. ${
         products.length > 1 ? 'Leur nom est fermé' : 'Son nom est fermé'
       }.`}
       style={styles.row}
@@ -141,6 +148,7 @@ const styles = StyleSheet.create({
   score: { alignSelf: 'stretch', textAlign: 'center', fontFamily: fontFamilies.bold, fontSize: 17, lineHeight: 22 },
   // La même hauteur que le « % » : rien ne bouge d'un cas à l'autre.
   stars: { alignSelf: 'stretch', height: 22, justifyContent: 'center' },
+  format: { alignSelf: 'stretch', marginTop: 2, textAlign: 'center', fontFamily: fontFamilies.medium, fontSize: 12, lineHeight: 16, color: colors.inkMuted },
   morePhoto: { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.gray50 },
   more: { fontFamily: fontFamilies.bold, fontSize: 18, lineHeight: 23, color: colors.ink },
   waitingName: { width: '70%', height: 10, marginTop: 13, marginBottom: 12, borderRadius: 5, backgroundColor: colors.gray100 },

@@ -85,6 +85,11 @@ describe('la mesure reste comparable', () => {
       properties: { count: 4, free: false, where: 'app', ...spot },
       problems: [],
     })
+    // Par quelle marche, et la dernière quand il n'y a rien. Jamais le rayon.
+    expect(cleanEvent('alternative_shown', { count: 4, free: false, where: 'app', ...spot, via: 'next' })!.problems).toEqual([])
+    expect(cleanEvent('alternative_shown', { count: 0, free: false, where: 'app', ...spot, last: 'what' })!.problems).toEqual([])
+    expect(cleanEvent('alternative_shown', { count: 1, free: false, where: 'app', ...spot, via: 'parfum/brume' })!.properties.via).toBe('?')
+    expect(cleanEvent('product_kind_said', { other: true })!.problems).toEqual([])
     for (const event of ['lock_viewed', 'lock_tapped']) {
       expect(cleanEvent(event, { source: 'replacement', place: 'bottom', case: 'unchecked' })).toEqual({
         properties: { source: 'replacement', place: 'bottom', case: 'unchecked' },

@@ -25,9 +25,10 @@ import { fontFamilies } from '@/constants/typography'
 import type { SwapPlace } from '@/hooks/useSwapIntoRoutine'
 import type { SwapLine } from '@/hooks/useSwapList'
 import type { BandTone } from '@/lib/analysis/band'
+import { shortFormat } from '@/lib/catalog/nextShelf'
 import { noteOf } from '@/lib/offer/betterRow'
 import type { SwapRow as Row } from '@/lib/offer/swapList'
-import { BETTER, SWAPS, scoreText } from '@/lib/offer/words'
+import { BETTER, SWAPS, WHAT, formatLine, scoreText } from '@/lib/offer/words'
 
 const PHOTO = 84
 const NAME_LINE = 18
@@ -144,23 +145,34 @@ export const SwapRow: FC<{
   const myScore = personal && !ask.checked ? null : product.score
   const nameHeight = Math.ceil((BRAND_LINE + NAME_LINE * lines) * Math.max(1, fontScale)) + 2
 
+  const ease = best ? (best.instead ? shortFormat(best.instead) : best.less ? SWAPS.simpler : null) : null
+  /** Ce que c'est, quand ce n'est pas le même objet. Le sien garde la même place, vide : les repères restent face à face. */
+  const format = (text: string | null) =>
+    ease ? (
+      <Text style={styles.format} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+        {text ?? '\u00a0'}
+      </Text>
+    ) : null
+
   const right = () => {
     if (best && state === 'open') {
       return (
-        <Side label={said(best.brand, best.name, starsSaid(noteOf(best)), scoreText(best.score, personal), why)} onPress={onBest}>
+        <Side label={said(best.brand, best.name, formatLine(best), starsSaid(noteOf(best)), scoreText(best.score, personal), why)} onPress={onBest}>
           <ProductPhoto uri={best.imageUrl} size={PHOTO} />
           <Name brand={best.brand} name={best.name} height={nameHeight} lines={lines} />
+          {format(ease)}
           <Marks note={noteOf(best)} band={best.band ?? null} score={best.score} personal={personal} />
         </Side>
       )
     }
     if (best && state === 'closed') {
       return (
-        <Side label={SWAPS.closed(said(starsSaid(noteOf(best)), scoreText(best.score, personal)))} onPress={onClosed}>
+        <Side label={SWAPS.closed(said(best.instead ?? null, starsSaid(noteOf(best)), scoreText(best.score, personal)))} onPress={onClosed}>
           <ClosedPhoto imageUrl={best.imageUrl} style={styles.closedPhoto} />
           <View style={{ height: nameHeight, justifyContent: 'center' }}>
             <ClosedName name={index} />
           </View>
+          {format(ease)}
           <Marks note={noteOf(best)} band={best.band ?? null} score={best.score} personal={personal} />
         </Side>
       )
@@ -176,10 +188,20 @@ export const SwapRow: FC<{
         </Side>
       )
     }
+    // On ne sait pas ce que c'est : sa fiche pose la question.
+    if (ask.last?.word === 'what' && state !== 'unread' && state !== 'same') {
+      return (
+        <View style={[styles.side, styles.nothing]}>
+          <Pressable onPress={onMine} accessibilityRole="button" style={styles.what}>
+            <Text style={styles.retryText}>{WHAT.title}</Text>
+          </Pressable>
+        </View>
+      )
+    }
     return (
       <View style={[styles.side, styles.nothing]}>
         <Text style={styles.nothingText}>
-          {state === 'unread' ? SWAPS.unread : state === 'shelf' ? SWAPS.noShelf : state === 'same' ? SWAPS.same : SWAPS.none}
+          {state === 'unread' ? SWAPS.unread : state === 'same' ? SWAPS.same : (ask.last?.text ?? SWAPS.unreadable)}
         </Text>
         {state === 'unread' ? (
           <Pressable onPress={onRetry} hitSlop={10} accessibilityRole="button" style={styles.retry}>
@@ -196,6 +218,7 @@ export const SwapRow: FC<{
         <Side label={said(product.brand, product.name, starsSaid(mine.note), myScore === null ? SWAPS.unchecked : scoreText(myScore, personal))} onPress={onMine}>
           <ProductPhoto uri={product.imageUrl} size={PHOTO} />
           <Name brand={product.brand} name={product.name} height={nameHeight} lines={lines} />
+          {format(null)}
           <Marks note={mine.note} band={mine.band} score={myScore} personal={personal} />
         </Side>
         <View style={styles.gap} />
@@ -240,8 +263,10 @@ const styles = StyleSheet.create({
   long: { width: '85%' },
   nothing: { justifyContent: 'center' },
   nothingText: { fontFamily: fontFamilies.regular, fontSize: 14, lineHeight: 19, color: colors.inkMuted, textAlign: 'center' },
+  what: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 18, borderRadius: 22, borderWidth: 1, borderColor: colors.border },
+  format: { alignSelf: 'stretch', fontFamily: fontFamilies.medium, fontSize: 12, lineHeight: 16, color: colors.ink, textAlign: 'center' },
   retry: { paddingVertical: 6 },
-  retryText: { fontFamily: fontFamilies.semiBold, fontSize: 14, lineHeight: 19, color: colors.roseDeep },
+  retryText: { fontFamily: fontFamilies.semiBold, fontSize: 14, lineHeight: 19, color: colors.roseDeep, textAlign: 'center' },
   why: {
     flexDirection: 'row',
     alignItems: 'center',

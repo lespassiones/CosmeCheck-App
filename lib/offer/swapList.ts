@@ -20,7 +20,7 @@ export type SwapSearch =
   | { kind: 'loading' }
   | { kind: 'unread' }
   /** `noShelf` : on ne sait pas dans quel rayon le ranger. */
-  | { kind: 'read'; list: BetterProduct[]; noShelf: boolean }
+  | { kind: 'read'; list: BetterProduct[]; noShelf: boolean; shelf?: string | null }
 
 export interface SwapAsk {
   /** Le code sous lequel son accès est compté (`accessCode`). */
@@ -60,7 +60,8 @@ export function swapChoices(ask: SwapAsk, mine: ReadonlySet<string> = new Set())
   if (ask.search.kind !== 'read') return []
   return ask.search.list
     .filter((p) => p.sure !== false && p.score >= GOOD_FOR_YOU && p.score > ask.score && !mine.has(codeOf(p.ean)))
-    .sort((a, b) => (b.helps?.length ?? 0) - (a.helps?.length ?? 0) || b.score - a.score)
+    // À égalité, le même format que le sien : elle n'a rien à changer à son geste.
+    .sort((a, b) => (b.helps?.length ?? 0) - (a.helps?.length ?? 0) || b.score - a.score || Number(Boolean(a.instead)) - Number(Boolean(b.instead)))
 }
 
 /** Un remplaçant pour chacun, jamais deux fois le même. Dans l'ordre reçu. */
