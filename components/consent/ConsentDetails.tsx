@@ -91,8 +91,10 @@ export const ConsentDetails: FC = () => (
           <Text style={styles.aiStrong}>
             les modèles GPT d'OpenAI, la technologie de ChatGPT
           </Text>
-          , et en secours <Text style={styles.aiStrong}>Claude, d'Anthropic</Text>,
-          puis <Text style={styles.aiStrong}>Mistral AI</Text>.
+          , et <Text style={styles.aiStrong}>Claude, d'Anthropic</Text>, qui
+          peut répondre en premier pour Perle et prend le relais pour le
+          reste, puis en dernier secours{' '}
+          <Text style={styles.aiStrong}>Mistral AI</Text>.
           On leur transmet pour cela{' '}
           <Text style={styles.aiStrong}>ton profil beauté</Text> et la
           composition du produit concerné.
@@ -179,8 +181,9 @@ export const ConsentDetails: FC = () => (
           répondre à une question ouverte demande autre chose qu'un calcul.
           Pour ces parties précises, l'application fait appel à des modèles de
           langage. En principal, les modèles GPT d'OpenAI, ceux qui font
-          tourner ChatGPT. En secours, quand OpenAI ne répond pas, Claude, de
-          la société américaine Anthropic. En complément et en dernier
+          tourner ChatGPT. Claude, de la société américaine Anthropic, peut
+          répondre en premier à tes questions à Perle, et prend le relais
+          partout quand OpenAI ne répond pas. En complément et en dernier
           secours, un modèle de la société française Mistral AI.
         </P>
         <P>
