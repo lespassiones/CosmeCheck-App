@@ -57,7 +57,7 @@ export const GoalsCoverageCard: FC = () => {
 
   if (state === 'empty_routine') return null
 
-  const search = () => router.push({ pathname: ROUTES.GOALS, params: { from: 'routine' } } as Href)
+  const search = () => router.push(`${ROUTES.GOALS}?from=routine` as Href)
 
   const body = () => {
     if (state === 'loading') return <View style={styles.room} />

@@ -14,7 +14,7 @@ describe('la carte de l accueil', () => {
   })
   it('jamais de deuxième bouton rose, et elle ouvre l écran, pas l offre', () => {
     expect(card).not.toMatch(/PrimaryButton|openOffer|lock_/)
-    expect(card).toMatch(/pathname: ROUTES\.GOALS, params: \{ from: 'home' \}/)
+    expect(card).toContain('${ROUTES.GOALS}?from=home')
   })
   it('un produit fermé passe toujours par la rangée floutée', () => {
     expect(card).toMatch(/tiles\.some\(\(t\) => t\.closed\) \? \(\s*<BetterRow/)
@@ -31,7 +31,7 @@ describe('la carte de l accueil', () => {
 describe('les autres portes', () => {
   it('la routine y mène, seulement avec l accord santé', () => {
     const routine = source('components/routine/GoalsCoverageCard.tsx')
-    expect(routine).toMatch(/pathname: ROUTES\.GOALS, params: \{ from: 'routine' \}/)
+    expect(routine).toContain('${ROUTES.GOALS}?from=routine')
     expect(routine).toMatch(/dataConsentGiven \? search :/)
     expect(routine).toMatch(/dataConsentGiven && state !== 'no_goals' \?/)
     expect(GOALS_SEARCH).toBe('Chercher des produits pour toi')

@@ -110,7 +110,7 @@ export const GoalsCard: FC = () => {
   const open = () => {
     phCapture('goal_card_tapped', { state: kind })
     if (kind === 'covered') return router.navigate(ROUTES.TABS.ROUTINE)
-    router.push({ pathname: ROUTES.GOALS, params: { from: 'home' } } as Href)
+    router.push(`${ROUTES.GOALS}?from=home` as Href)
   }
 
   return (
