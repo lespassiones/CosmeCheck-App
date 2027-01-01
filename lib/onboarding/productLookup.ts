@@ -238,7 +238,7 @@ const isRecognized = (r: MatchedIngredient): boolean =>
  * lit une dizaine d'autres entre-temps. Bornée : la plus ancienne sort.
  */
 const reads = new Map<string, IngredientRead>()
-const READS_MAX = 24
+const READS_MAX = 200
 
 const readKey = (ean: string | null, text: string): string => `${ean ?? ''}|${text}`
 function keep(key: string, read: IngredientRead): IngredientRead {
@@ -364,6 +364,116 @@ export function readFromItems(items: readonly AnalyseItem[]): IngredientRead {
     doubts: [],
     firm: true,
   }
+}
+
+/** Bien assez pour vingt-quatre produits, et une seule requête raisonnable. */
+const WORDS_MAX = 400
+/** Sous ce nombre de mots, un paquet qui échoue ne se coupe plus : la base ne répond pas. */
+const WORDS_MIN = 40
+
+/** Ce que chaque mot est dans notre base, pour plusieurs listes à la fois. `missed` : la base n'a pas répondu. */
+async function matchWords(words: readonly string[]): Promise<{ byWord: Map<string, MatchedIngredient>; missed: Set<string> }> {
+  const byWord = new Map<string, MatchedIngredient>()
+  const missed = new Set<string>()
+  const readPack = async (pack: readonly string[]): Promise<boolean> => {
+    try {
+      const { data, error } = await supabase.rpc('cosme_check_match_inci_batch' as never, { p_tokens: pack } as never)
+      if (error || !Array.isArray(data)) return false
+      for (const r of (data as MatchedIngredient[]).filter(Boolean)) byWord.set(pack[r.position_idx], r)
+      return true
+    } catch {
+      return false
+    }
+  }
+  /** Un paquet trop lourd pour la base se relit en deux moitiés : une liste difficile n'efface pas les onze autres. */
+  const readHalves = async (pack: readonly string[]): Promise<void> => {
+    if (await readPack(pack)) return
+    if (pack.length <= WORDS_MIN) return void pack.forEach((w) => missed.add(w))
+    const middle = Math.ceil(pack.length / 2)
+    await Promise.all([readHalves(pack.slice(0, middle)), readHalves(pack.slice(middle))])
+  }
+  await Promise.all(
+    Array.from({ length: Math.ceil(words.length / WORDS_MAX) }, (_, i) => readHalves(words.slice(i * WORDS_MAX, (i + 1) * WORDS_MAX))),
+  )
+  return { byWord, missed }
+}
+
+/** Ce qui suffit d'une analyse pour noter un produit. */
+type Kept = { ean: string; items: unknown; score: unknown; category: string | null; catalogCategory: string | null; productType: string | null }
+
+/** Les analyses déjà faites de plusieurs produits, en une lecture. `null` : pas pu lire. */
+async function readAnalyses(eans: readonly string[]): Promise<Map<string, Kept> | null> {
+  if (eans.length === 0) return new Map()
+  try {
+    const { data, error } = await (db().from('product_analyses' as never) as unknown as CatalogQuery)
+      .select('ean, items:result_json->items, score:result_json->score, category:result_json->>category, catalogCategory:result_json->>catalogCategory, productType:result_json->>productType')
+      .in('ean', [...eans])
+    return error || !Array.isArray(data) ? null : new Map((data as Kept[]).map((a) => [a.ean, a]))
+  } catch {
+    return null
+  }
+}
+
+/** Les rayons de plusieurs produits, en une lecture. Ne lève jamais. */
+async function readShelves(eans: readonly string[]): Promise<Map<string, string>> {
+  if (eans.length === 0) return new Map()
+  try {
+    const { data } = await catalog().select('ean, category').in('ean', [...eans])
+    return new Map(((data as { ean: string; category: string | null }[] | null) ?? []).flatMap((r) => (r.category?.trim() ? [[r.ean, r.category.trim()] as const] : [])))
+  } catch {
+    return new Map()
+  }
+}
+
+const cents = (n: number): number => Math.round(n * 100) / 100
+
+/**
+ * Plusieurs produits du catalogue d'un coup : trois lectures pour douze, au lieu de trois
+ * pour chacun. Le même résultat que `readProduct`, un par un. `score` et `category` : ce
+ * que le catalogue en dit, déjà lu avec eux.
+ */
+export async function readManyProducts(
+  products: readonly (Readable & { score?: number | null; category?: string | null })[],
+): Promise<{ read: IngredientRead; category: string | null }[]> {
+  // Pris tout de suite : la mémoire est petite, une autre recherche peut les en sortir pendant qu'on attend la base.
+  const done = products.map((p) => peekProduct(p))
+  const todo = products.filter((_, i) => !done[i])
+  const [analyses, shelves] = await Promise.all([
+    readAnalyses(todo.flatMap((p) => (p.ean ? [p.ean] : []))),
+    readShelves(products.flatMap((p) => (p.ean && !p.category ? [p.ean] : []))),
+  ])
+  const shelfOf = (p: (typeof products)[number]) => p.category?.trim() || shelves.get(p.ean ?? '') || null
+  const itemsOf = (p: Readable) => {
+    const items = analyses?.get(p.ean ?? '')?.items
+    return Array.isArray(items) && items.length > 0 ? (items as AnalyseItem[]) : null
+  }
+  // Jamais analysés : la liste de l'emballage.
+  const lists = new Map(todo.filter((p) => !itemsOf(p)).map((p) => [p.ingredientsText, { all: parseInciList(p.ingredientsText), shown: readInciList(p.ingredientsText) }]))
+  const { byWord, missed } = await matchWords([...new Set([...lists.values()].flatMap((l) => l.all.map((t) => t.normalized)))])
+  const fromText = (text: string): IngredientRead => {
+    const { all, shown } = lists.get(text) as { all: Token[]; shown: Token[] }
+    if (all.length === 0 || all.some((t) => missed.has(t.normalized))) return { ...UNREAD, count: shown.length }
+    return readFromMatches(all, shown, all.flatMap((t, i) => {
+      const row = byWord.get(t.normalized)
+      return row ? [{ ...row, position_idx: i }] : []
+    }))
+  }
+  return products.map((p, i) => {
+    const category = shelfOf(p)
+    const known = done[i]
+    if (known) return { read: known, category }
+    const key = readKey(p.ean, p.ingredientsText)
+    const items = itemsOf(p)
+    if (!items) {
+      const read = fromText(p.ingredientsText)
+      // Son analyse existe peut-être : on lit, sans rien affirmer de ce qu'elle dira.
+      return { read: analyses ? keep(key, read) : { ...read, firm: false }, category }
+    }
+    const a = analyses?.get(p.ean ?? '') as Kept
+    const note = typeof p.score === 'number' ? cents(p.score) : typeof a.score === 'number' ? a.score : null
+    const sheet: Sheet = { note, categories: [category ?? a.category], catalogCategory: category ?? a.catalogCategory, productType: a.productType }
+    return { read: keep(key, { ...readFromItems(items), sheet }), category }
+  })
 }
 
 export interface IngredientSuggestion {

@@ -45,6 +45,8 @@ export interface ScannedProduct {
   category?: string | null
   /** Ce que sa fiche a gardé, tel que le calcul du score le lit. Absent : jamais analysé. */
   sheet?: Sheet
+  /** Rayon lu par l'IA sur son nom et sa liste, gardé une fois pour toutes : sert quand celui du catalogue n'a rien donné. */
+  shelf?: string | null
 }
 
 /** Une fiche, vue par le calcul du score (`lib/onboarding/exactScore.ts`). */
