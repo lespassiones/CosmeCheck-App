@@ -474,9 +474,13 @@ export const ROUTINE_SWAPS = {
 
 /** L'écran « Tes remplacements » : à gauche le sien, à droite ce qu'on met à la place. */
 export const SWAPS = {
-  /** `null` : on cherche encore, pas de nombre. */
-  title: (n: number | null): string =>
-    n === null ? 'Tes remplacements' : n === 0 ? 'Tes produits à remplacer' : n === 1 ? 'Ton remplacement' : `Tes ${n} remplacements`,
+  /** Le même nombre que la carte de l'accueil : ses produits, qu'ils aient un remplaçant ou non. `null` : pas encore lu. */
+  title: (n: number | null): { title: Said; short: Said } => {
+    const strong = 'à remplacer'
+    if (n === null) return { title: { text: 'Produits à remplacer', strong }, short: { text: 'À remplacer', strong: 'À remplacer' } }
+    if (n === 0) return { title: { text: 'Rien à remplacer', strong: '' }, short: { text: 'Rien à remplacer', strong: '' } }
+    return { title: { text: `${products(n)} ${strong}`, strong }, short: { text: `${n}${NB}${strong}`, strong } }
+  },
   mine: (n: number): string => (n > 1 ? 'Tes produits' : 'Ton produit'),
   /** Ce que ce produit coche, pour elle. Deux faits au plus, tous les deux vérifiés dans sa liste. */
   why: (f: {
@@ -502,7 +506,7 @@ export const SWAPS = {
   failed: 'Je ne peux pas lire tes produits. Vérifie ta connexion.',
   /** `others` : elle en voit déjà un en entier. */
   open: (n: number, others: boolean): string =>
-    others ? (n > 1 ? `Voir les ${n}${NB}autres` : "Voir l'autre") : ROUTINE_SWAPS.button(n),
+    others ? (n > 1 ? `Voir mes ${n}${NB}autres` : 'Voir mon autre remplaçant') : ROUTINE_SWAPS.button(n),
   closed: (score: string): string => `Remplaçant fermé, ${score}. Ouvrir Premium`,
 }
 

@@ -230,6 +230,8 @@ const styles = StyleSheet.create({
   overlay: { flex: 1, justifyContent: 'flex-end' },
   backdrop: { backgroundColor: colors.scrim },
   sheet: {
+    // Le grain s'arrête aux coins arrondis.
+    overflow: 'hidden',
     backgroundColor: colors.bg,
     borderTopLeftRadius: radius.card,
     borderTopRightRadius: radius.card,

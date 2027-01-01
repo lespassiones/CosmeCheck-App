@@ -38,6 +38,8 @@ export interface SwapLine extends SwapAsk {
 export interface SwapList {
   kind: 'loading' | 'failed' | 'empty' | 'ready'
   rows: SwapRow<SwapLine>[]
+  /** Ses produits à remplacer, comme sur l'accueil. `null` : pas encore lus. */
+  count: number | null
   /** Ses réponses ont servi : des « % », et « pour toi ». */
   personal: boolean
   /** Rien ne changera plus tout seul : tout est cherché, et l'offert est choisi. */
@@ -158,6 +160,7 @@ export function useSwapList(): SwapList {
   return {
     kind,
     rows,
+    count: isLoading || failed ? null : low.length,
     personal: person.personal,
     settled: kind === 'ready' && rows.every((r) => r.state !== 'waiting'),
     why,

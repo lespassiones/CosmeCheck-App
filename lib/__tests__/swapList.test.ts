@@ -103,11 +103,14 @@ it('sans remplaçant : en bas, avec la vraie raison', () => {
 
 describe('les mots', () => {
   it('le vrai nombre, singulier compris', () => {
-    expect([3, 1, 0, null].map((n) => plain(SWAPS.title(n)))).toEqual([
-      'Tes 3 remplacements', 'Ton remplacement', 'Tes produits à remplacer', 'Tes remplacements',
+    expect([3, 1, 0, null].map((n) => [plain(SWAPS.title(n).title.text), plain(SWAPS.title(n).short.text)])).toEqual([
+      ['3 produits à remplacer', '3 à remplacer'],
+      ['1 produit à remplacer', '1 à remplacer'],
+      ['Rien à remplacer', 'Rien à remplacer'],
+      ['Produits à remplacer', 'À remplacer'],
     ])
-    expect(plain(SWAPS.open(2, true))).toBe('Voir les 2 autres')
-    expect(SWAPS.open(1, true)).toBe("Voir l'autre")
+    expect(plain(SWAPS.open(2, true))).toBe('Voir mes 2 autres')
+    expect(SWAPS.open(1, true)).toBe('Voir mon autre remplaçant')
     expect(SWAPS.open(1, false)).toBe('Voir par quoi le remplacer')
   })
   it('ce qu il coche, et rien de plus', () => {

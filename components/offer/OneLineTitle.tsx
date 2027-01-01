@@ -12,7 +12,12 @@ import { typography } from '@/constants/typography'
 import { fitOneLine } from '@/lib/offer/oneLine'
 import type { Said } from '@/lib/offer/words'
 
-export const OneLineTitle: FC<{ title: Said; short?: Said }> = ({ title, short = title }) => {
+export const OneLineTitle: FC<{
+  title: Said
+  short?: Said
+  /** À côté d'un bouton : calé à gauche. */
+  left?: boolean
+}> = ({ title, short = title, left = false }) => {
   const [room, setRoom] = useState(0)
   const [widths, setWidths] = useState<Record<string, number>>({})
   const long = widths[title.text]
@@ -39,7 +44,7 @@ export const OneLineTitle: FC<{ title: Said; short?: Said }> = ({ title, short =
         ))}
       </View>
       <Text
-        style={[styles.title, styles.shown, fit ? { fontSize: fit.size } : styles.waiting]}
+        style={[styles.title, !left && styles.shown, fit ? { fontSize: fit.size } : styles.waiting]}
         numberOfLines={1}
         accessibilityRole="header"
       >

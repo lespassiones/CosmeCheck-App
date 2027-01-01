@@ -9,6 +9,7 @@
 import type { FC, ReactNode } from 'react'
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
+import Svg, { Path } from 'react-native-svg'
 
 import { NoteStars } from '@/components/analysis/NoteStars'
 import { Band } from '@/components/design/Band'
@@ -33,6 +34,19 @@ const BRAND_LINE = 16
 /** La place de la flèche, entre les deux colonnes : les titres de l'écran la gardent aussi. */
 export const ARROW_ROOM = 24
 
+/** Verte : on gagne au change. Tracée ici : plus épaisse que celle des icônes. */
+const Arrow: FC = () => (
+  <Svg width={30} height={24} viewBox="0 0 30 24" fill="none">
+    <Path
+      d="M3 12h23M17 3l9 9-9 9"
+      stroke={colors.rating.vert.DEFAULT}
+      strokeWidth={4}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </Svg>
+)
+
 /** Étoiles, bande et score : la même suite des deux côtés. `null` : pas de note, pas de liste lue. */
 const Marks: FC<{ note: number | null; band: readonly BandTone[] | null; score: number; personal: boolean }> = ({
   note,
@@ -50,7 +64,7 @@ const Marks: FC<{ note: number | null; band: readonly BandTone[] | null; score: 
 )
 
 const Name: FC<{ brand: string | null; name: string; height: number }> = ({ brand, name, height }) => (
-  <View style={{ height }}>
+  <View style={[styles.names, { height }]}>
     {brand ? <Text style={styles.brand} numberOfLines={1}>{brand}</Text> : null}
     <Text style={styles.name} numberOfLines={2}>{name}</Text>
   </View>
@@ -112,7 +126,7 @@ export const SwapRow: FC<{
       return (
         <Side label={SWAPS.searching}>
           <View style={styles.waitingPhoto} />
-          <View style={{ height: nameHeight, gap: 8, paddingTop: 4 }}>
+          <View style={{ alignSelf: 'stretch', alignItems: 'center', height: nameHeight, gap: 8, paddingTop: 4 }}>
             <View style={[styles.waitingLine, styles.long]} />
             <View style={styles.waitingLine} />
           </View>
@@ -145,7 +159,7 @@ export const SwapRow: FC<{
         {right()}
         {best ? (
           <View style={styles.arrow} pointerEvents="none">
-            <Ionicons name="arrow-forward" size={22} color={colors.ink} />
+            <Arrow />
           </View>
         ) : null}
       </View>
@@ -161,40 +175,33 @@ export const SwapRow: FC<{
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'stretch' },
-  side: { flex: 1, minWidth: 0, gap: 6 },
+  side: { flex: 1, minWidth: 0, gap: 6, alignItems: 'center' },
   gap: { width: ARROW_ROOM },
-  // Au milieu du vide entre les deux photos, à leur hauteur.
-  arrow: {
-    position: 'absolute',
-    top: 0,
-    left: PHOTO,
-    right: '50%',
-    marginRight: -ARROW_ROOM / 2,
-    height: PHOTO,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  brand: { fontFamily: fontFamilies.medium, fontSize: 12, lineHeight: BRAND_LINE, color: colors.inkMuted },
-  name: { fontFamily: fontFamilies.semiBold, fontSize: 14, lineHeight: NAME_LINE, color: colors.ink },
-  stars: { height: 16, alignSelf: 'flex-start', justifyContent: 'center' },
-  band: { height: 8 },
-  score: { fontFamily: fontFamilies.bold, fontSize: 22, lineHeight: 28, letterSpacing: -0.4 },
-  closedPhoto: { alignSelf: 'flex-start', width: PHOTO, height: PHOTO, borderRadius: Math.round(PHOTO * 0.22) },
+  // Les photos sont au milieu de leur colonne : le milieu de la rangée est à égale distance des deux.
+  arrow: { position: 'absolute', top: 0, left: 0, right: 0, height: PHOTO, alignItems: 'center', justifyContent: 'center' },
+  brand: { fontFamily: fontFamilies.medium, fontSize: 12, lineHeight: BRAND_LINE, color: colors.inkMuted, textAlign: 'center' },
+  name: { fontFamily: fontFamilies.semiBold, fontSize: 14, lineHeight: NAME_LINE, color: colors.ink, textAlign: 'center' },
+  names: { alignSelf: 'stretch' },
+  stars: { height: 16, justifyContent: 'center' },
+  band: { height: 8, alignSelf: 'stretch' },
+  score: { fontFamily: fontFamilies.bold, fontSize: 22, lineHeight: 28, letterSpacing: -0.4, textAlign: 'center' },
+  closedPhoto: { alignSelf: 'center', width: PHOTO, height: PHOTO, borderRadius: Math.round(PHOTO * 0.22) },
   waitingPhoto: { width: PHOTO, height: PHOTO, borderRadius: Math.round(PHOTO * 0.22), backgroundColor: colors.gray100 },
   waitingLine: { width: '55%', height: 10, borderRadius: 5, backgroundColor: colors.gray100 },
   long: { width: '85%' },
   nothing: { justifyContent: 'center' },
-  nothingText: { fontFamily: fontFamilies.regular, fontSize: 14, lineHeight: 19, color: colors.inkMuted },
-  retry: { alignSelf: 'flex-start', paddingVertical: 6 },
+  nothingText: { fontFamily: fontFamilies.regular, fontSize: 14, lineHeight: 19, color: colors.inkMuted, textAlign: 'center' },
+  retry: { paddingVertical: 6 },
   retryText: { fontFamily: fontFamilies.semiBold, fontSize: 14, lineHeight: 19, color: colors.roseDeep },
   why: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+    justifyContent: 'center',
     marginTop: spacing.md,
     paddingTop: spacing.md,
     borderTopWidth: 1,
     borderTopColor: colors.borderMuted,
   },
-  whyText: { flex: 1, fontFamily: fontFamilies.semiBold, fontSize: 14, lineHeight: 19, color: colors.ink },
+  whyText: { flexShrink: 1, fontFamily: fontFamilies.semiBold, fontSize: 14, lineHeight: 19, color: colors.ink },
 })
