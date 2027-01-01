@@ -10,7 +10,7 @@
  * Pur, essayé dans `lib/__tests__/offerView.test.ts`.
  */
 import { SKIN_TYPE_SHORT } from '@/lib/onboarding/content'
-import { myConcerns } from '@/lib/onboarding/promiseVerdict'
+import { concernsBeside, myConcerns } from '@/lib/onboarding/promiseVerdict'
 import { painFixes, storyLine, type SinceKey, type TriedKey } from '@/lib/onboarding/qualify'
 import { canonicalCode } from '@/lib/history/codes'
 import { buildBilan, type Bilan, type CheckedProduct } from '@/lib/offer/bilan'
@@ -36,7 +36,7 @@ export interface OfferPerson {
   personal: boolean
   /** « ta peau mixte », « tes cheveux ». `null` : peau normale, ou pas dit. */
   mine: string | null
-  /** « tes boutons et tes rougeurs ». */
+  /** « tes boutons et tes rougeurs », sans redire sa peau (`mine`). */
   concerns: string | null
   avoids: boolean
   goals: number
@@ -118,7 +118,8 @@ export function readOfferPerson(
   const found = first && first.score < GOOD_FOR_YOU ? readBetter(onboarding) : null
   const wasted = num(onboarding.wastedEuros)
   // Un souci de peau n'a rien à faire à côté d'un shampooing.
-  const concerns = part === 'cheveux' ? null : myConcerns(skin.concerns ?? [])
+  const concerns = part === 'cheveux' ? [] : (skin.concerns ?? [])
+  const mine = mySkin(skin, part)
   const said = STOPPED_SAID[onboarding.abandoned as keyof typeof STOPPED_SAID] as string | undefined
   const name = p.firstName?.trim() ?? ''
 
@@ -126,11 +127,11 @@ export function readOfferPerson(
     // « léa » tapé au clavier devient « Léa ».
     firstName: capital(name) || null,
     personal,
-    mine: mySkin(skin, part),
-    concerns,
+    mine,
+    concerns: concernsBeside(mine, concerns),
     avoids: personal && restrictions.families.length + restrictions.ingredients.length > 0,
     goals: skin.goals?.length ?? 0,
-    story: personal ? readStory(onboarding, concerns) : null,
+    story: personal ? readStory(onboarding, myConcerns(concerns)) : null,
     // Le produit du parcours compte tant que l'appli ne l'a pas vérifié elle-même.
     bilan: buildBilan(first ? [...checked, first] : checked, num(onboarding.productsPerDay)),
     first,

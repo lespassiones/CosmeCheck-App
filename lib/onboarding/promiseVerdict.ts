@@ -108,6 +108,10 @@ export function myConcerns(concerns: readonly SkinConcern[]): string | null {
   return mine.length === 2 ? `${mine[0]} et ${mine[1]}` : `${mine[0]}, ${mine[1]} et le reste`
 }
 
+/** Ses soucis, dits juste après sa peau : « ta peau sèche » dit déjà « ta sécheresse ». */
+export const concernsBeside = (skin: string | null, concerns: readonly SkinConcern[]): string | null =>
+  myConcerns(skin?.includes('sèche') ? concerns.filter((c) => c !== 'secheresse') : concerns)
+
 export function readProduct(input: {
   product: Pick<ScannedProduct, 'name' | 'category' | 'score'>
   /** Réponse à « Qu'est-ce qu'il te promet ? » ; `undefined` : question pas posée. */

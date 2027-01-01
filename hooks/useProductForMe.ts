@@ -11,7 +11,7 @@ import { compatFor } from '@/lib/onboarding/alternative'
 import { SKIN_TYPE_SHORT } from '@/lib/onboarding/content'
 import type { OnboardingDraft, ScannedProduct } from '@/lib/onboarding/draft'
 import { productPart } from '@/lib/onboarding/product'
-import { myConcerns } from '@/lib/onboarding/promiseVerdict'
+import { concernsBeside } from '@/lib/onboarding/promiseVerdict'
 
 export interface ProductForMe {
   draft: OnboardingDraft
@@ -43,13 +43,14 @@ export function useProductForMe(product: ScannedProduct, items: readonly Analyse
     const draft = draftFromProfile(profile?.preferences, product)
     const compat = compatFor(draft, product, read)
     const part = productPart(product)
+    const mine = mySkin(draft, part)
     return {
       draft,
       personal: draft.consent?.granted === true,
       hair: part === 'cheveux',
-      mine: mySkin(draft, part),
+      mine,
       // Un souci de peau n'a rien à faire à côté d'un shampooing.
-      concerns: part === 'cheveux' ? null : myConcerns(draft.concerns),
+      concerns: part === 'cheveux' ? null : concernsBeside(mine, draft.concerns),
       avoids: draft.restrictions.length + (draft.families?.length ?? 0) + draft.restrictionIngredients.length > 0,
       score: compat?.score ?? null,
       points: pointsToWatch(compat),

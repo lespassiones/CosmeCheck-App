@@ -108,7 +108,6 @@ export function useAlternativesDeck(items: RoutineItem[]): UseAlternativesDeckRe
 
   const openSuggestions = useCallback(async () => {
     if (deckLoading) return
-    if (!premium) phCapture('lock_tapped', { source: 'routine' })
     setDeckLoading(true)
     try {
       const analyses = items.flatMap((it) => (it.analysis ? [it.analysis] : []))
@@ -121,6 +120,7 @@ export function useAlternativesDeck(items: RoutineItem[]): UseAlternativesDeckRe
       // Ce qu'elle avait analysé avant la nouvelle règle reste ouvert, remplaçants compris.
       const open = premium ? swaps : swaps.filter((s) => madeBefore(profile?.preferences, s.analysis.created_at))
       if (open.length === 0) {
+        phCapture('lock_tapped', { source: 'routine' })
         // Différé : l'écran d'attente (une Modal) est en train de se fermer.
         runAfterModalClose(() => openOffer('routine', { count: swaps.length }))
         return

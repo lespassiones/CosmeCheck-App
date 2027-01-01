@@ -5,7 +5,7 @@
  * hygiène du quotidien…) sont dans une seule liste, sans distinction de bloc et
  * sans axe matin / soir. Parité avec le web (liste simple ordonnée par ajout).
  *
- * En tête (28/09/2026) : « Retour » + pilule verte « Ajouter un produit » sur
+ * En tête (28/09/2026) : « Retour » + pilule rose « Ajouter un produit » sur
  * une ligne, puis des filtres GROSSIERS Tous / Visage / Corps / Cheveux /
  * Autres (zones présentes seulement, via lib/routine/zoneFilter).
  *
@@ -141,7 +141,7 @@ const ProduitsScreen: FC = () => {
             <Ionicons name="chevron-back" size={16} color={colors.ink} />
             <Text style={styles.backPillText}>Retour</Text>
           </Pressable>
-          {/* Même pilule que « Retour », en vert, sur la même ligne. */}
+          {/* Même pilule que « Retour », en rose, sur la même ligne. */}
           <Pressable
             style={[styles.backPill, styles.addPill]}
             haptic="primary"
@@ -226,8 +226,8 @@ const ProduitsScreen: FC = () => {
           </ScrollView>
         )}
 
-        {/* Barre d'action fixe : toujours visible (hors scroll). Bouton alternatives
-            (vert) + lien « Voir mes favoris » juste en dessous. */}
+        {/* Barre d'action fixe : toujours visible (hors scroll). Bouton des remplaçants
+            + lien « Voir mes favoris » juste en dessous. */}
         {!isLoading && routineItems.length > 0 && (
           <View style={[styles.footer, { paddingBottom: insets.bottom + spacing.sm }]}>
             {appConfig.flag_suggestions && (

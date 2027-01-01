@@ -95,9 +95,12 @@ const KINDS: readonly [kind: string, use: string, re: RegExp][] = [
   ['baume', 'hydrater', /\b(baume|balm)\b/],
   ['huile', 'huiler', /\b(huile|oil)\b/],
   // « Lotion purifiante » ou « astringente » : un tonique, pas un lait pour le corps.
-  ['tonique', 'tonifier', /\b(toniques?|toner|brume|mist|eau florale|hydrolat)\b|\blotion\b.*\b(astringent\w*|purifiant\w*|(anti-?)?imperfections?)\b/],
+  ['tonique', 'tonifier', /\b(toniques?|toner|brume|mist|eaux? florales?|hydrolat)\b|\blotion\b.*\b(astringent\w*|purifiant\w*|(anti-?)?imperfections?)\b/],
   ['lait', 'hydrater', /\b(lait|milk|lotion)\b/],
   ['creme', 'hydrater', /\b(creme|cream|soin|hydratant\w*|moisturi[sz]er)\b/],
+  // En dernier : « Crème à l'eau thermale » reste une crème. Seule, elle n'a presque que
+  // de l'eau, donc « 100 % » pour tout le monde : elle ne remplace pas un baume.
+  ['tonique', 'tonifier', /\b(eaux? (thermale|pure)s?|thermal( spring)? water)\b/],
 ]
 
 const kindRow = (name: string | null) => {

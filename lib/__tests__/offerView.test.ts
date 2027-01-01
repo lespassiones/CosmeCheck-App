@@ -9,6 +9,7 @@ import type { CheckedProduct } from '@/lib/offer/bilan'
 import { readOfferPerson, type OfferPerson } from '@/lib/offer/person'
 import { ALL_REPLACEMENTS, DEFAULT_RULES } from '@/lib/offer/rules'
 import { MAX_SLOTS, buildSlots, offerView, type OfferView, type OfferViewInput } from '@/lib/offer/view'
+import { PLAN } from '@/lib/offer/words'
 
 const NB = String.fromCharCode(0xa0)
 const THURSDAY = new Date(2026, 11, 31, 22, 30)
@@ -99,6 +100,16 @@ describe('fin du parcours', () => {
     expect(v.title.strong).toBe('ta peau mixte')
     expect(v.title.sub).toBe('On regarde chaque produit en pensant à tes boutons.')
     expect(v.finish).toBeNull()
+  })
+
+  it('« ta peau sèche » dit déjà « ta sécheresse » : jamais les deux à la suite', () => {
+    const dry = guest({ productsPerDay: 2, skinTest: 'seche', concerns: ['secheresse', 'rougeurs'] })
+    expect([dry.mine, dry.concerns]).toEqual(['ta peau sèche', 'tes rougeurs'])
+    expect(PLAN.mind(dry)).toBe('Perle lit chaque liste pour ta peau sèche et tes rougeurs.')
+    // Son histoire, elle, ne parle pas de sa peau avant : le souci y reste.
+    expect(dry.story?.text).toContain('Ta sécheresse et tes rougeurs')
+    expect(guest({ skinTest: 'seche', concerns: ['secheresse'] }).concerns).toBeNull()
+    expect(guest({ skinTest: 'mixte', concerns: ['secheresse'] }).concerns).toBe('ta sécheresse')
   })
 
   it('peau normale ou inconnue : la phrase de Stela telle quelle', () => {

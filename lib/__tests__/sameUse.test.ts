@@ -96,6 +96,13 @@ describe('les mauvaises propositions du contrôle du 01/01/2027', () => {
     expect(kindOf('Lotion corporelle au karité')).toBe('lait')
     expect(isSameUse(p('Lotion corporelle au karité'), p('Lotion purifiante'))).toBe(false)
   })
+  it('une eau thermale est « à 100 % » pour tout le monde : elle ne remplace ni un baume, ni une crème, ni un sérum', () => {
+    for (const name of ['Eau Thermale - 300 ml', 'Eaux florales', 'Thermal Spring Water', 'Eau pure en brume']) expect(kindOf(name)).toBe('tonique')
+    for (const mine of ['Baume Hydratant Peaux Sèches', 'Crème hydratante', 'Sérum hydratant']) {
+      expect(isSameUse(p('Eau Thermale - 300 ml', 'AQUA'), p(mine))).toBe(false)
+    }
+    expect(kindOf("Crème apaisante à l'eau thermale")).toBe('creme')
+  })
   it('des croûtes de lait ne se soignent pas à l’arnica, et pour un bébé le nom doit le dire', () => {
     const mine = { name: 'Kelual Émulsion Croûtes de Lait Bébé', category: 'soin-et-hygiene-bebe/soin-bebe' }
     expect(isForSomethingElse('Arnica Crème', mine.name)).toBe(true)

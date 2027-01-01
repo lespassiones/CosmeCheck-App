@@ -34,6 +34,7 @@ import { spacing } from '@/constants/spacing'
 import { fontFamilies } from '@/constants/typography'
 import { useOfferPerson } from '@/hooks/useOfferPerson'
 import { useProfile } from '@/hooks/useProfile'
+import { useScreenFocused } from '@/hooks/useScreenActive'
 import { haptic } from '@/lib/haptics'
 import { planFor } from '@/lib/offer/plan'
 import { bilanSlots } from '@/lib/offer/view'
@@ -50,6 +51,7 @@ const PremiumWelcomeScreen: FC = () => {
   const { profile } = useProfile()
   const { person } = useOfferPerson()
   const [tick, setTick] = useState(0)
+  const focused = useScreenFocused()
 
   useEffect(() => haptic.success(), [])
 
@@ -82,7 +84,7 @@ const PremiumWelcomeScreen: FC = () => {
 
   return (
     <LinearGradient colors={NIGHT_GRADIENT} style={styles.root}>
-      <StatusBar style="light" />
+      {focused ? <StatusBar style="light" /> : null}
       <Confetti />
       <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
         <View style={styles.center}>

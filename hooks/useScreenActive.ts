@@ -10,16 +10,21 @@ import { useCallback, useEffect, useState } from 'react'
 import { AppState } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 
-export function useScreenActive(): boolean {
+/** Vrai quand aucun autre écran n'est posé par-dessus. */
+export function useScreenFocused(): boolean {
   const [focused, setFocused] = useState(true)
-  const [foreground, setForeground] = useState(AppState.currentState !== 'background')
-
   useFocusEffect(
     useCallback(() => {
       setFocused(true)
       return () => setFocused(false)
     }, []),
   )
+  return focused
+}
+
+export function useScreenActive(): boolean {
+  const focused = useScreenFocused()
+  const [foreground, setForeground] = useState(AppState.currentState !== 'background')
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => setForeground(s === 'active'))

@@ -43,6 +43,7 @@ import { FLOW_MAX_WIDTH, PrimaryButton } from '@/components/onboarding/flow/ui'
 import { HapticPressable as Pressable } from '@/components/shared/HapticPressable'
 import { useOfferRules } from '@/hooks/useOfferRules'
 import { STORE_NAME, type usePaywallCheckout } from '@/hooks/usePaywallCheckout'
+import { useScreenFocused } from '@/hooks/useScreenActive'
 import { trackPaywall, type PaywallSource } from '@/lib/analytics/funnel'
 import { getPermissionStatus } from '@/lib/notifications/scheduler'
 import { offerMoney } from '@/lib/offer/money'
@@ -133,11 +134,13 @@ export const OnboardingPaywall: FC<Props> = ({ checkout, person, onLater, number
     onLater()
   }
 
+  const focused = useScreenFocused()
   const cta = isFallbackPrice ? 'Recharger les tarifs' : trial ? trial.cta : BUY_LABEL
 
   return (
     <SafeAreaView style={styles.safe} edges={[]}>
-      <StatusBar style="light" />
+      {/* Une page claire ouverte par-dessus garde sa barre d'état foncée. */}
+      {focused ? <StatusBar style="light" /> : null}
       {/* « Plus tard » reste fixe (Apple 3.1.1) ; l'en-tête sombre défile dessous. */}
       <View style={[styles.topBar, { paddingTop: insets.top + (tight ? 2 : 6) }]}>
         {onSignIn ? (

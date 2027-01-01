@@ -1,4 +1,7 @@
 /** Une vérification déjà payée se relit, et ne se paie jamais deux fois. */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
 import { PERSONAL_BLOCKS_VERSION, isPaidFor, readSavedCheck, withCheck, type Compatibility, type PersonalBlocks } from '@/lib/analysis/personalBlocks'
 
 const blocks = { skin: { text: 'x' } } as unknown as PersonalBlocks
@@ -9,6 +12,10 @@ describe('vérification gardée dans l analyse', () => {
   it('relue avec son score', () => {
     expect(readSavedCheck(kept)).toMatchObject({ compatibility: { score: 84 }, fresh: true })
     expect(isPaidFor(kept)).toBe(true)
+  })
+  it('même numéro que le serveur : sinon chaque ouverture d une fiche vérifiée le rappelle pour rien', () => {
+    const server = readFileSync(join(__dirname, '../../supabase/functions/personal-insights/prompt.ts'), 'utf8')
+    expect(server).toContain(`export const PERSONAL_PROMPT_VERSION = ${PERSONAL_BLOCKS_VERSION};`)
   })
   it('d une ancienne version : montrée, et rafraîchie', () => {
     expect(readSavedCheck({ ...kept, personalBlocksKey: 'v12:abc' })?.fresh).toBe(false)

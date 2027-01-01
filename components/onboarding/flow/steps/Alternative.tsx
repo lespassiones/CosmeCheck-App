@@ -61,7 +61,9 @@ const Side: FC<{
   label: string
   at: number
   best?: boolean
-}> = ({ product, score, label, at, best = false }) => {
+  /** Lignes du nom : deux quand la suite de l'écran doit tenir sans défiler. */
+  lines?: number
+}> = ({ product, score, label, at, best = false, lines = 3 }) => {
   const fit = useFit()
   const shown = useCountUp(score, score, best ? COUNT_MS : 500, at + 150)
   const num = fitFont(best ? 38 : 26, fit)
@@ -88,7 +90,7 @@ const Side: FC<{
       </View>
       <Text
         style={[styles.sideName, best && styles.sideNameBest, { fontSize: name, lineHeight: Math.round(name * 1.3) }]}
-        numberOfLines={3}
+        numberOfLines={lines}
       >
         {[product.brand, product.name].filter(Boolean).join(' ')}
       </Text>
@@ -243,14 +245,14 @@ const Keep: FC<{
       </RevealAt>
       <Gap h={18} />
       <View style={styles.keepRow}>
-        <Side product={product} score={score} label={personal && !avoids ? 'À GARDER' : 'BIEN NOTÉ'} at={MINE_AT} best />
+        <Side product={product} score={score} label={personal && !avoids ? 'À GARDER' : 'BIEN NOTÉ'} at={MINE_AT} best lines={2} />
       </View>
-      <Gap h={26} />
+      <Gap h={18} />
       <TenBottles at={1150} />
-      <Gap h={14} />
+      <Gap h={10} />
       <Animated.View entering={fade(1500, 420)}>
         <Text style={[styles.stat, { fontSize: size, lineHeight: Math.round(size * 1.38) }]}>
-          Mais <Text style={styles.moreNum}>3 produits sur 10</Text> vérifiés ici ne vont pas à la personne qui les
+          {avoids ? 'Et' : 'Mais'} <Text style={styles.moreNum}>3 produits sur 10</Text> vérifiés ici ne vont pas à la personne qui les
           utilise. <Text style={styles.statAsk}>On regarde les autres ?</Text>
         </Text>
       </Animated.View>
